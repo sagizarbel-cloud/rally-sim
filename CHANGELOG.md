@@ -20,6 +20,27 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-21, later (WRC97 real-dimension profile; first Astra model looked stubby and tall)
+
+Grep words: *car looks stubby*, *car too tall*, *real dimensions*, *WRC97 profile*, *body_profile*,
+*wheelbase changed*, *narrower track*, *more body roll*.
+
+sagi on Astra's first model (built to the legacy brief): "a huge improvement and very good
+execution - the dimensions are lacking due to the constraints we gave it". Cause: the legacy car's
+body origin sits 0.67 m above the ground, so the brief's roof (origin +1.05) made a ~1.7 m tall car
+on a 4.2 m box, against the real 1.39 m x 4.34 m.
+
+- `body_profile` on `vehicle_m2.gd`: Legacy (default, unchanged) or WRC97 real (4.34 x 1.77 x 1.39,
+  wheelbase 2.52, track 1.51). Wheel mounts, flares and box now derive from `wheelbase`, `track`,
+  `mount_height` exports instead of literals. WRC97 raises the mounts 0.22 m (body sits lower on its
+  wheels) and moves com_height up with them, so the suspension and CoM-above-ground carry over.
+- Probed after 240 frames, settled: Legacy ground 0.671 below origin, CoM 0.221 above ground, roll
+  gradient 1.47 deg/g. WRC97 ground 0.432 below origin, CoM 0.202 above ground, roll gradient
+  1.74 deg/g - the narrower track rolls more, which is the physics doing its job, not a bug.
+  Corner masses 312.5 kg in both.
+- Brief gets a WRC97 section and prompt (`body_wrc97.glb`). **WRC97 is not driven yet** - wheelbase
+  and track change handling, so it needs a drive verdict before it is more than an option.
+
 ## 2026-12-21 (Arc E-d started: imported car body/wheel loader, GPT-6.3 Astra brief)
 
 Grep words: *imported car model*, *glb car*, *car body from Blender*, *Astra*, *car looks like boxes*,

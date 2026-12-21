@@ -91,3 +91,49 @@ Scale 1 unit = 1 m. Apply all transforms (Ctrl+A > All Transforms) before export
 > export. Use the attached reference photos for proportions, but keep the arch positions above
 > even where the real car differs. After exporting, report each file's triangle count, material
 > names and bounding box.
+
+---
+
+# Realistic profile: WRC97 at true size (`body_wrc97.glb`)
+
+The legacy numbers above make the car ~1.68 m tall and stubby, because they fit the calibrated
+physics car rather than the real one. Setting `body_profile = WRC97 real` on the car switches the
+physics to the real '97 Impreza WRC's geometry (spec: 4340 long, 1770 wide, 1390 high, wheelbase
+2520, track 1510, from juwra.com) and loads `body_wrc97.glb` instead of `body.glb`. Suspension and
+the CoM's height above the ground are carried over, so only the geometry changes. `wheel.glb` is
+shared by both profiles. **Same materials, budget and export rules as above.**
+
+| What (Blender axes: Z up, car faces +Y) | Value |
+|---|---|
+| Physics box | 1.77 in X × 4.34 in Y × 0.50 in Z, centred on the origin |
+| Overall car | 4.34 long, 1.77 wide (body; flares may reach ~1.80), **1.39 high** |
+| Ground | z = −0.43 |
+| Roof | z ≈ +0.96 (1.39 above the ground) |
+| Wheel centres | x = ±0.755, y = +1.26 (front) / −1.26 (rear), z = −0.09 → wheelbase 2.52, track 1.51 |
+| Tyre | radius 0.34, width 0.26 (outer tyre faces at x = ±0.885) |
+| Overhangs | front and rear 0.91 each |
+| Driver's eye | (−0.35, −0.16, 0.72) → 1.15 above the ground |
+| Game's own cockpit, must fit inside | dash top z ≈ 0.55, roll-cage bars at z = 0.80 and x = ±0.74, seats z 0.2–0.7 |
+
+## WRC97 prompt for GPT-6.3 Astra
+
+> First read the brief at
+> https://raw.githubusercontent.com/sagizarbel-cloud/rally-sim/claude/project-thread-4h1o93/assets/car/README.md
+> and use the section "Realistic profile: WRC97 at true size". Reference photos are in
+> https://github.com/sagizarbel-cloud/rally-sim/tree/claude/project-thread-4h1o93/models/WRX_STi_pictures.
+>
+> Rebuild the car you made before, keeping its style, detail and materials, but at the REAL
+> dimensions of the 1997 Subaru Impreza WRC this time, and export it as `body_wrc97.glb` (keep the
+> same `wheel.glb`). Blender, metres, Z up, the car facing +Y, origin at the centre of a box
+> 1.77 m in X, 4.34 m in Y and 0.50 m in Z. Ground at z = −0.43; roof at z = +0.96, so the car is
+> 1.39 m tall. Length 4.34, body width 1.77. Wheel centres at x = ±0.755, y = ±1.26 (front at +Y),
+> z = −0.09, for tyres of radius 0.34 and width 0.26, with arches and flares wrapped tightly around
+> them. Match the real proportions in the photos: a long low bonnet, a low glasshouse, the
+> four-door saloon roofline, the big rear wing and the bonnet scoop. The previous version was too
+> short and too tall; the length, roof height and wheelbase above are the fix. Keep the cabin a
+> hollow shell with no dash, seats, cage or steering wheel, but leave room inside for the game's
+> own: roll-cage bars at z = 0.80 just inside the roof, and the driver's eye at
+> (−0.35, −0.16, 0.72) with a clear view through the windscreen. Materials named exactly `Livery`,
+> `Flare`, `Glass` (alpha blend, alpha 0.2), plus at most three more; at most 50,000 triangles.
+> Apply all transforms before export. Afterwards report the triangle count, material names and
+> bounding box, and render a three-quarter front view and a side view.
