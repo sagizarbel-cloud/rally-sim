@@ -229,6 +229,10 @@ different tool's job (Blender or a bought asset), not this repo's. **The rule wh
 physics must not move.** Wheel mounts, CoM height, wheelbase and track are drive-verified
 calibration; swapping the visual body is a "nothing moves" refactor of exactly the kind D1 and D2
 already have a proven pattern and probe shape for.
+**STATUS 2026-12-21:** loader in place (`car_model_import.gd`, `use_imported_body`, off by default),
+brief and GPT-6.3 Astra prompt in `assets/car/README.md`. Waiting on sagi to generate the model.
+Next pivot step after it: Astra writes stage DATA (routes, `StageDef`) for `stage_gen.gd` - not
+meshes, which would break the ground map, streaming and seed repeatability.
 
 **E-e. CAR PROFILES — and this one is NOT art, it is physics, and it is unblocked today.** A `CarDef`
 in the same spirit as `StageDef`: mass, wheelbase, CoM, power curve, gear ratios, drive mode, tyre

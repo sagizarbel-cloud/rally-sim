@@ -20,6 +20,29 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-21 (Arc E-d started: imported car body/wheel loader, GPT-6.3 Astra brief)
+
+Grep words: *imported car model*, *glb car*, *car body from Blender*, *Astra*, *car looks like boxes*,
+*car invisible after model swap*, *wheels wrong size*, *livery colour not changing*.
+
+sagi asked to pivot toward GPT-6.3 Astra's "map and model making". Research finding that shapes
+the plan: Astra outputs TEXT only (Google's model card lists output "Text"); its 3D work is done by
+writing Blender/CAD code, with no native mesh or heightmap output found. So the pivot feeds the
+existing pipeline rather than replacing it. sagi chose: car body first, then stage designs.
+
+- `scripts/car_model_import.gd` + `use_imported_body` / `body_model_path` / `wheel_model_path` on
+  `vehicle_m2.gd`. OFF by default; a missing .glb falls back to the primitive car.
+- Visual only - the physics does not move. Probed with a throwaway test .glb, toggle on vs off:
+  mass 1250, CoM (0, -0.45, 0), front-left mount (-0.82, -0.1, -1.35) identical in both. The
+  imported wheel (test radius 0.5, axle on X) came out axle-on-Y with AABB 0.68 m = 2 x 0.34, i.e.
+  scaled to wheel_radius as designed. The `Livery` material was found and took the drive-mode blue.
+- The game's own dash, seats, cage, steering wheel and gauges stay; the model is shell only.
+- `assets/car/README.md` is the brief: dimensions the model must fit, material names, budget
+  (body <= 50k tris, today's primitive car is ~46k), Blender export axes, and a paste-ready prompt.
+- Not yet: a real model, a screenshot of one, the M1 frame-time check, or a drive.
+
+---
+
 ## 2026-11-23, later still (two bugs logged, not fixed: trees pop in after a shadow-mode switch; tunnel exit backwards)
 
 Grep words: *trees spawn close to the car*, *trees pop in*, *tree shadows pop in*, *after switching
