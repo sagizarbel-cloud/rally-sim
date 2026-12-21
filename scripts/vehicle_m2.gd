@@ -26,9 +26,10 @@ class_name VehicleM2
 @export var body_size := Vector3(1.8, 0.55, 4.2)
 @export var wheel_radius := 0.34
 # Arc E-d: an externally made body / wheel (.glb) drawn in place of the primitive one. Visual only -
-# the physics above is the authority and the art is fitted to it (car_model_import.gd). Off by
-# default; a missing file falls back to the primitive car, so it can never go invisible.
-@export var use_imported_body := false
+# the physics above is the authority and the art is fitted to it (car_model_import.gd). ON by
+# default since Astra's first model landed (2026-12-21); a missing file falls back to the
+# primitive car, so it can never go invisible.
+@export var use_imported_body := true
 @export var body_model_path := "res://assets/car/body.glb"
 @export var wheel_model_path := "res://assets/car/wheel.glb"
 # Dimension profile. LEGACY is the drive-calibrated car every baseline is measured on (2.70 m
@@ -437,6 +438,7 @@ var _flash := 0.0                 # shift-light blink phase
 var _drive_mode := 0              # 0 = AWD, 1 = RWD, 2 = FWD (cycle with T)
 var _livery_mat: StandardMaterial3D
 var _flare_mat: StandardMaterial3D
+var _cabin := {}                  # imported body's cabin at cage height (car_model_import.cabin_band)
 var surface_source               # set by world.gd; supplies grip_at(x,z) so asphalt grips > dirt > grass
 var roughness_field               # set by world.gd; supplies sample_enveloped(x,z,heading) (C1)
 var _sat_moment := 0.0            # C2: summed front-wheel Mz about the steering axis (N*m at the wheels)
@@ -742,6 +744,20 @@ func _build_body() -> void:
 	if imported != null:
 		_livery_mat = CarImport.find_material(imported, "Livery")
 		_flare_mat = CarImport.find_material(imported, "Flare")
+		# cage height: the highest level where the glasshouse is still wide enough (>= 0.6 m half
+		# width) to be the cabin rather than the roof's curve - just under the roof, as a real cage is
+		var yy := 1.2
+		while yy > 0.8:
+			var band := CarImport.cabin_band(imported, yy, 0.03)
+			if not band.is_empty() and float(band["half_width"]) >= 0.6:
+				_cabin = band
+				_cabin["y"] = yy
+				break
+			yy -= 0.025
+		if _cabin.is_empty():
+			_cabin = CarImport.cabin_band(imported, 0.8)
+			if not _cabin.is_empty():
+				_cabin["y"] = 0.8
 	else:
 		_build_shell()
 	_build_cockpit()
@@ -887,9 +903,23 @@ func _build_cockpit() -> void:
 	_part(Vector3(0.42, 0.5, 0.2), Vector3(0.35, 0.44, 0.55), _mat(Color(0.12, 0.12, 0.14)))
 	# roll cage up at the roofline (frames the view, doesn't cross it)
 	var cage := _mat(Color(0.82, 0.82, 0.86), false, 0.6, 0.3)
-	_part(Vector3(0.05, 0.05, 1.8), Vector3(-0.74, 0.8, 0.2), cage)
-	_part(Vector3(0.05, 0.05, 1.8), Vector3(0.74, 0.8, 0.2), cage)
-	_part(Vector3(1.44, 0.05, 0.05), Vector3(0, 0.8, 0.72), cage)   # rear hoop only (out of forward view)
+	# Fitted to the body it sits in: the primitive shell's numbers by default, or, with an imported
+	# body, 6 cm inside its glasshouse just under the roof - Astra's first body tucks its side glass in
+	# to |x| 0.72 at y 0.8, so the old bars at 0.74 ran OUTSIDE the car, through the windscreen and out.
+	var cx := 0.74
+	var cy := 0.8
+	var cz0 := -0.7
+	var cz1 := 1.1
+	if not _cabin.is_empty():
+		cx = float(_cabin["half_width"]) - 0.06
+		cy = float(_cabin["y"])
+		cz0 = maxf(cz0, float(_cabin["z_front"]) + 0.05)
+		cz1 = minf(cz1, float(_cabin["z_rear"]) - 0.05)
+	var cl := cz1 - cz0
+	var cm := (cz0 + cz1) * 0.5
+	_part(Vector3(0.05, 0.05, cl), Vector3(-cx, cy, cm), cage)
+	_part(Vector3(0.05, 0.05, cl), Vector3(cx, cy, cm), cage)
+	_part(Vector3(cx * 2.0 - 0.04, 0.05, 0.05), Vector3(0, cy, minf(0.72, cz1)), cage)   # rear hoop only (out of forward view)
 	# --- steering wheel (LHD for now), spins with steering input ---
 	var column := Node3D.new()
 	column.position = Vector3(-0.35, 0.46, 0.02)

@@ -20,6 +20,28 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-21, evening (Astra's first car model in the game: white tyres fixed, roll cage poking out fixed)
+
+Grep words: *white tyres*, *white wheels*, *grey wheels*, *roll cage sticking out*, *bar through the
+windscreen*, *grey slab in cockpit view*, *imported car model*, *Astra model*.
+
+Astra's first `body.glb` / `wheel.glb` (legacy dimensions) are in `assets/car/` and
+`use_imported_body` is now ON by default. Body 38,118 tris, 6 materials (Livery, Flare, Glass, Trim,
+Metal, Optics), no textures; wheel 3,888 tris (Rubber, Alloy). The primitive car was ~46k.
+
+- **White tyres:** Astra colours Trim/Metal/Optics/Rubber/Alloy with VERTEX COLOURS on white
+  materials, and the wheel went through `mesh_merge.gd`, which keeps only position/normal/UV. The
+  wheel is now baked by `car_model_import._bake()`, which keeps every vertex array. (The body is
+  instanced as imported, so it was never affected.)
+- **Roll cage outside the car:** the game's cage bars sat at |x| 0.74, y 0.8; Astra's glasshouse is
+  only 0.72 half-wide there, so the bars ran out through the windscreen. The cage is now measured
+  from the imported "Glass": the highest level with >= 0.6 m half-width (y 0.95 on this body), 6 cm
+  inside it. First try kept y 0.8 and moved inward, which put a grey slab across the cockpit view.
+- Screenshots (lavapipe, legacy rally loop): chase, side, both three-quarters, cockpit - car faces
+  the right way, livery takes the drive-mode blue, gold rims, tyres dark.
+- Known: the body is still the ~1.7 m tall legacy-brief car; `body_wrc97.glb` (WRC97 profile) is
+  next. Optics have no emission, so lights do not glow. M1 frame time and drive not checked.
+
 ## 2026-12-21, later (WRC97 real-dimension profile; first Astra model looked stubby and tall)
 
 Grep words: *car looks stubby*, *car too tall*, *real dimensions*, *WRC97 profile*, *body_profile*,

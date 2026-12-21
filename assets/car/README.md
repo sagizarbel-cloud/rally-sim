@@ -42,8 +42,7 @@ wheel centres above.
 | `Glass` | all glazing | Alpha Blend, alpha ≈ 0.2, so the cockpit sees out |
 | anything else | trim, lights, rubber | keep the total to **4 to 6 materials** for the body, 2 for the wheel |
 
-Lights can use emission. No normal map on the wheel (it is baked into one shared mesh, which
-drops tangents).
+Lights can use emission. Vertex colours, normal maps and UV2 all survive the wheel bake.
 
 ## Budget (120 fps on the fanless M1)
 

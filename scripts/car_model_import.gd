@@ -14,7 +14,7 @@ extends RefCounted
 ##   the game's own (they animate and the cockpit camera is tuned against them).
 ## - Material named "Livery" (and optionally "Flare") is recoloured per drive mode, as now.
 ## - Wheel: one wheel at its own origin, any axle orientation (the axle is found as the AABB's
-##   thinnest axis). Static, so it is baked into one mesh the four wheels share and instance.
+##   thinnest axis). Baked into one mesh, all vertex arrays kept, that the four wheels share.
 ##
 ## Used through `preload`, without a `class_name`, for the same reason as mesh_merge.gd.
 
@@ -54,6 +54,33 @@ static func find_material(root: Node, mat_name: String) -> StandardMaterial3D:
 				return m
 	return null
 
+## The cabin's inside at height `y`, measured from the "Glass" surfaces (the glasshouse IS the cabin
+## outline at roll-cage height): {"half_width", "z_front", "z_rear"}, or {} when there is no glass
+## there. The game's own roll cage is fitted to this instead of to the primitive shell's numbers,
+## so it stays inside whatever body is loaded.
+static func cabin_band(root: Node, y: float, dy := 0.05) -> Dictionary:
+	var hw := 0.0
+	var z0 := INF
+	var z1 := -INF
+	for mi in _mesh_instances(root):
+		var xf := Transform3D.IDENTITY
+		if root is Node3D:
+			xf = MeshMerge._relative(root as Node3D, mi)
+		for si in range(mi.mesh.get_surface_count()):
+			var m: Material = mi.get_active_material(si)
+			if m == null or m.resource_name != "Glass":
+				continue
+			var v: PackedVector3Array = mi.mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]
+			for k in range(v.size()):
+				var p: Vector3 = xf * v[k]
+				if absf(p.y - y) <= dy:
+					hw = maxf(hw, absf(p.x))
+					z0 = minf(z0, p.z)
+					z1 = maxf(z1, p.z)
+	if hw == 0.0:
+		return {}
+	return {"half_width": hw, "z_front": z0, "z_rear": z1}
+
 ## Loads a wheel model and returns ONE mesh in the frame the wheel code expects: centred, axle
 ## along +Y, outer radius exactly `radius`. Null when the file is missing (caller keeps its own).
 static func wheel_mesh(path: String, radius: float) -> Mesh:
@@ -79,11 +106,40 @@ static func wheel_mesh(path: String, radius: float) -> Mesh:
 	var k := (2.0 * radius) / maxf(dia, 0.001)
 	var centre := bb.get_center()
 	inst.transform = Transform3D(turn.scaled(Vector3(k, k, k)), Vector3.ZERO) * Transform3D(Basis.IDENTITY, -centre) * inst.transform
-	var parts: Array = _mesh_instances(inst)
-	var merged := MeshMerge.merge(scratch, parts, "ImportedWheel")
-	var mesh: Mesh = merged.mesh if merged != null else null
+	var mesh := _bake(scratch, _mesh_instances(inst))
 	scratch.free()
 	return mesh
+
+## Bakes each part's transform (relative to `root`) into a copy of its surfaces, one output surface
+## per input surface. Unlike mesh_merge.gd this keeps EVERY vertex array - colours, tangents, UV2 -
+## because imported models use them: Astra's wheel carries its colour in COLOR_0 on a white
+## material, and dropping that array rendered the tyres white.
+static func _bake(root: Node3D, parts: Array) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	for p in parts:
+		var mi := p as MeshInstance3D
+		var xf := MeshMerge._relative(root, mi)
+		var nb := xf.basis.inverse().transposed()
+		for si in range(mi.mesh.get_surface_count()):
+			var a: Array = mi.mesh.surface_get_arrays(si)
+			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			for k in range(v.size()):
+				v[k] = xf * v[k]
+			a[Mesh.ARRAY_VERTEX] = v
+			if a[Mesh.ARRAY_NORMAL] != null:
+				var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+				for k in range(n.size()):
+					n[k] = (nb * n[k]).normalized()
+				a[Mesh.ARRAY_NORMAL] = n
+			if a[Mesh.ARRAY_TANGENT] != null:
+				var t: PackedFloat32Array = a[Mesh.ARRAY_TANGENT]
+				for k in range(0, t.size(), 4):
+					var tv := (xf.basis * Vector3(t[k], t[k + 1], t[k + 2])).normalized()
+					t[k] = tv.x; t[k + 1] = tv.y; t[k + 2] = tv.z
+				a[Mesh.ARRAY_TANGENT] = t
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+			out.surface_set_material(out.get_surface_count() - 1, mi.get_active_material(si))
+	return out
 
 static func _mesh_instances(root: Node) -> Array:
 	var out: Array = []
