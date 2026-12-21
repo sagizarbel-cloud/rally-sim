@@ -54,33 +54,6 @@ static func find_material(root: Node, mat_name: String) -> StandardMaterial3D:
 				return m
 	return null
 
-## The cabin's inside at height `y`, measured from the "Glass" surfaces (the glasshouse IS the cabin
-## outline at roll-cage height): {"half_width", "z_front", "z_rear"}, or {} when there is no glass
-## there. The game's own roll cage is fitted to this instead of to the primitive shell's numbers,
-## so it stays inside whatever body is loaded.
-static func cabin_band(root: Node, y: float, dy := 0.05) -> Dictionary:
-	var hw := 0.0
-	var z0 := INF
-	var z1 := -INF
-	for mi in _mesh_instances(root):
-		var xf := Transform3D.IDENTITY
-		if root is Node3D:
-			xf = MeshMerge._relative(root as Node3D, mi)
-		for si in range(mi.mesh.get_surface_count()):
-			var m: Material = mi.get_active_material(si)
-			if m == null or m.resource_name != "Glass":
-				continue
-			var v: PackedVector3Array = mi.mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]
-			for k in range(v.size()):
-				var p: Vector3 = xf * v[k]
-				if absf(p.y - y) <= dy:
-					hw = maxf(hw, absf(p.x))
-					z0 = minf(z0, p.z)
-					z1 = maxf(z1, p.z)
-	if hw == 0.0:
-		return {}
-	return {"half_width": hw, "z_front": z0, "z_rear": z1}
-
 ## Loads a wheel model and returns ONE mesh in the frame the wheel code expects: centred, axle
 ## along +Y, outer radius exactly `radius`. Null when the file is missing (caller keeps its own).
 static func wheel_mesh(path: String, radius: float) -> Mesh:

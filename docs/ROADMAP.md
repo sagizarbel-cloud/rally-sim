@@ -233,6 +233,10 @@ already have a proven pattern and probe shape for.
 brief and GPT-6.3 Astra prompt in `assets/car/README.md`. Waiting on sagi to generate the model.
 Next pivot step after it: Astra writes stage DATA (routes, `StageDef`) for `stage_gen.gd` - not
 meshes, which would break the ground map, streaming and seed repeatability.
+**2026-12-21, later:** Astra's first body is in and on by default; WRC97 real-dimension profile added.
+**Planned Astra iterations (sagi):** roll cage INTEGRAL to the model (the game draws none with an
+imported body), custom liveries, and working headlights, taillights and blinkers. Astra also has an
+unfinished cockpit view meant to drive the live speed/rpm gauges.
 
 **E-e. CAR PROFILES — and this one is NOT art, it is physics, and it is unblocked today.** A `CarDef`
 in the same spirit as `StageDef`: mass, wheelbase, CoM, power curve, gear ratios, drive mode, tyre

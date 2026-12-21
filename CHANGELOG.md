@@ -34,9 +34,10 @@ Metal, Optics), no textures; wheel 3,888 tris (Rubber, Alloy). The primitive car
   wheel is now baked by `car_model_import._bake()`, which keeps every vertex array. (The body is
   instanced as imported, so it was never affected.)
 - **Roll cage outside the car:** the game's cage bars sat at |x| 0.74, y 0.8; Astra's glasshouse is
-  only 0.72 half-wide there, so the bars ran out through the windscreen. The cage is now measured
-  from the imported "Glass": the highest level with >= 0.6 m half-width (y 0.95 on this body), 6 cm
-  inside it. First try kept y 0.8 and moved inward, which put a grey slab across the cockpit view.
+  only 0.72 half-wide there, so the bars ran out through the windscreen. A measured-from-the-glass
+  fit worked but sagi's call was: **no game cage at all with an imported body** - the cage comes
+  back as part of the model, from a future Astra iteration (with custom liveries and working
+  head/tail lights and blinkers). The primitive car keeps its cage.
 - Screenshots (lavapipe, legacy rally loop): chase, side, both three-quarters, cockpit - car faces
   the right way, livery takes the drive-mode blue, gold rims, tyres dark.
 - Known: the body is still the ~1.7 m tall legacy-brief car; `body_wrc97.glb` (WRC97 profile) is
