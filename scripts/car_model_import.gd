@@ -14,7 +14,7 @@ extends RefCounted
 ##   the game's own (they animate and the cockpit camera is tuned against them).
 ## - Material named "Livery" (and optionally "Flare") is recoloured per drive mode, as now.
 ## - Wheel: one wheel at its own origin, any axle orientation (the axle is found as the AABB's
-##   thinnest axis). Static, so it is baked into one mesh the four wheels share and instance.
+##   thinnest axis). Baked into one mesh, all vertex arrays kept, that the four wheels share.
 ##
 ## Used through `preload`, without a `class_name`, for the same reason as mesh_merge.gd.
 
@@ -79,11 +79,40 @@ static func wheel_mesh(path: String, radius: float) -> Mesh:
 	var k := (2.0 * radius) / maxf(dia, 0.001)
 	var centre := bb.get_center()
 	inst.transform = Transform3D(turn.scaled(Vector3(k, k, k)), Vector3.ZERO) * Transform3D(Basis.IDENTITY, -centre) * inst.transform
-	var parts: Array = _mesh_instances(inst)
-	var merged := MeshMerge.merge(scratch, parts, "ImportedWheel")
-	var mesh: Mesh = merged.mesh if merged != null else null
+	var mesh := _bake(scratch, _mesh_instances(inst))
 	scratch.free()
 	return mesh
+
+## Bakes each part's transform (relative to `root`) into a copy of its surfaces, one output surface
+## per input surface. Unlike mesh_merge.gd this keeps EVERY vertex array - colours, tangents, UV2 -
+## because imported models use them: Astra's wheel carries its colour in COLOR_0 on a white
+## material, and dropping that array rendered the tyres white.
+static func _bake(root: Node3D, parts: Array) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	for p in parts:
+		var mi := p as MeshInstance3D
+		var xf := MeshMerge._relative(root, mi)
+		var nb := xf.basis.inverse().transposed()
+		for si in range(mi.mesh.get_surface_count()):
+			var a: Array = mi.mesh.surface_get_arrays(si)
+			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			for k in range(v.size()):
+				v[k] = xf * v[k]
+			a[Mesh.ARRAY_VERTEX] = v
+			if a[Mesh.ARRAY_NORMAL] != null:
+				var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+				for k in range(n.size()):
+					n[k] = (nb * n[k]).normalized()
+				a[Mesh.ARRAY_NORMAL] = n
+			if a[Mesh.ARRAY_TANGENT] != null:
+				var t: PackedFloat32Array = a[Mesh.ARRAY_TANGENT]
+				for k in range(0, t.size(), 4):
+					var tv := (xf.basis * Vector3(t[k], t[k + 1], t[k + 2])).normalized()
+					t[k] = tv.x; t[k + 1] = tv.y; t[k + 2] = tv.z
+				a[Mesh.ARRAY_TANGENT] = t
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+			out.surface_set_material(out.get_surface_count() - 1, mi.get_active_material(si))
+	return out
 
 static func _mesh_instances(root: Node) -> Array:
 	var out: Array = []

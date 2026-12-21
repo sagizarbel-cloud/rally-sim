@@ -26,11 +26,23 @@ class_name VehicleM2
 @export var body_size := Vector3(1.8, 0.55, 4.2)
 @export var wheel_radius := 0.34
 # Arc E-d: an externally made body / wheel (.glb) drawn in place of the primitive one. Visual only -
-# the physics above is the authority and the art is fitted to it (car_model_import.gd). Off by
-# default; a missing file falls back to the primitive car, so it can never go invisible.
-@export var use_imported_body := false
+# the physics above is the authority and the art is fitted to it (car_model_import.gd). ON by
+# default since Astra's first model landed (2026-12-21); a missing file falls back to the
+# primitive car, so it can never go invisible.
+@export var use_imported_body := true
 @export var body_model_path := "res://assets/car/body.glb"
 @export var wheel_model_path := "res://assets/car/wheel.glb"
+# Dimension profile. LEGACY is the drive-calibrated car every baseline is measured on (2.70 m
+# wheelbase, 1.64 m track, body origin 0.63 m above the ground - which makes the visual car ~1.68 m
+# tall, 0.3 m taller than the real thing). WRC97 is the real '97 Impreza WRC (4.34 x 1.77 x 1.39 m,
+# wheelbase 2.52, track 1.51 - juwra.com spec sheet), for a body modelled at true size. The
+# suspension and the CoM's height ABOVE THE GROUND are carried over unchanged, so the difference
+# between the two is the geometry alone: wheelbase, track and where the body sits on its wheels.
+@export_enum("Legacy", "WRC97 real") var body_profile := 0
+@export var wheelbase := 2.70            ## m, front axle to rear axle (axles symmetric about the origin)
+@export var track := 1.64                ## m, wheel centre to wheel centre across an axle
+@export var mount_height := -0.1         ## m, suspension top mounts in the body frame. Raising it
+                                         ## lowers the body on its wheels.
 # B3 open item, settled 2026-08-13 (user's call): jacked up 5 cm, gravel-car style, to buy back the
 # bump travel B1's softer springs spent on sag (7.7 -> 12.7 cm of static compression, on a loop that
 # was already pegging all four corners at 100% travel at 100 km/h). The alternative was stiffening
@@ -426,6 +438,7 @@ var _flash := 0.0                 # shift-light blink phase
 var _drive_mode := 0              # 0 = AWD, 1 = RWD, 2 = FWD (cycle with T)
 var _livery_mat: StandardMaterial3D
 var _flare_mat: StandardMaterial3D
+var _imported_body := false       # an imported .glb body is drawn (car_model_import.gd)
 var surface_source               # set by world.gd; supplies grip_at(x,z) so asphalt grips > dirt > grass
 var roughness_field               # set by world.gd; supplies sample_enveloped(x,z,heading) (C1)
 var _sat_moment := 0.0            # C2: summed front-wheel Mz about the steering axis (N*m at the wheels)
@@ -528,6 +541,8 @@ var _wheels: Array[Wheel] = []
 var _sgrip_live := false                # true only between the suspension pass and the end of the tick
 
 func _ready() -> void:
+	if body_profile == 1:
+		_apply_wrc97_profile()
 	mass = chassis_mass
 	gravity_scale = 1.0         # real gravity; air time is controlled by the (subtle) jump geometry
 	# Godot's project-wide default_linear_damp (0.1) is ADDED to the body's own value in COMBINE
@@ -705,6 +720,21 @@ func _build_cluster() -> void:
 	add_child(dash)
 	_cluster = dash
 
+## The real '97 Impreza WRC's geometry. Raising the mounts 0.22 m drops the body origin from 0.63 m
+## to 0.41 m above the ground, which puts a true-height (1.39 m) roof at origin +0.98 - where the
+## legacy shell's roof already is - so the game's own cockpit, cage and cameras fit inside it
+## unchanged (driver's eye 1.13 m above the ground). com_height moves with the mounts, so the CoM
+## stays exactly as high above the ground as on the calibrated car.
+func _apply_wrc97_profile() -> void:
+	var drop := 0.12 - mount_height
+	wheelbase = 2.52
+	track = 1.51                              # + 0.26 tyre = 1.77 m, the real car's width
+	mount_height = 0.12
+	com_height += drop                         # the ground rose 0.22 m in the body frame; so does the CoM
+	body_size = Vector3(1.77, 0.50, 4.34)     # 0.50 tall: 0.16 m ground clearance under the box
+	if body_model_path == "res://assets/car/body.glb":
+		body_model_path = "res://assets/car/body_wrc97.glb"
+
 func _build_body() -> void:
 	# Physics collision stays a single box; all the detail below is cosmetic (forward = -Z).
 	var col := CollisionShape3D.new()
@@ -714,6 +744,7 @@ func _build_body() -> void:
 	if imported != null:
 		_livery_mat = CarImport.find_material(imported, "Livery")
 		_flare_mat = CarImport.find_material(imported, "Flare")
+		_imported_body = true
 	else:
 		_build_shell()
 	_build_cockpit()
@@ -832,8 +863,8 @@ func _build_shell() -> void:
 	_cyl(0.05, 0.16, Vector3(-0.4, -0.14, 2.1), chrome, Vector3(90, 0, 0), 12)
 	_cyl(0.05, 0.16, Vector3(-0.24, -0.14, 2.1), chrome, Vector3(90, 0, 0), 12)
 	# rounded fender flares (block + angled top over each wheel)
-	for fx in [-0.85, 0.85]:
-		for fz in [-1.35, 1.35]:
+	for fx in [-(track * 0.5 + 0.03), track * 0.5 + 0.03]:
+		for fz in [-wheelbase * 0.5, wheelbase * 0.5]:
 			_part(Vector3(0.28, 0.24, 0.92), Vector3(float(fx), 0.03, float(fz)), flare)
 			_part(Vector3(0.22, 0.12, 0.96), Vector3(float(fx) * 1.03, 0.2, float(fz)), flare, Vector3(0, 0, -34.0 * signf(fx)))
 	# rear wing on struts, yellow endplates
@@ -859,9 +890,13 @@ func _build_cockpit() -> void:
 	_part(Vector3(0.42, 0.5, 0.2), Vector3(0.35, 0.44, 0.55), _mat(Color(0.12, 0.12, 0.14)))
 	# roll cage up at the roofline (frames the view, doesn't cross it)
 	var cage := _mat(Color(0.82, 0.82, 0.86), false, 0.6, 0.3)
-	_part(Vector3(0.05, 0.05, 1.8), Vector3(-0.74, 0.8, 0.2), cage)
-	_part(Vector3(0.05, 0.05, 1.8), Vector3(0.74, 0.8, 0.2), cage)
-	_part(Vector3(1.44, 0.05, 0.05), Vector3(0, 0.8, 0.72), cage)   # rear hoop only (out of forward view)
+	# The game's own cage is for the primitive body only. With an imported body there is none:
+	# sagi's call (2026-12-21) - the cage will come back as part of the model, made by Astra with
+	# the body, rather than primitive bars fitted into someone else's cabin.
+	if not _imported_body:
+		_part(Vector3(0.05, 0.05, 1.8), Vector3(-0.74, 0.8, 0.2), cage)
+		_part(Vector3(0.05, 0.05, 1.8), Vector3(0.74, 0.8, 0.2), cage)
+		_part(Vector3(1.44, 0.05, 0.05), Vector3(0, 0.8, 0.72), cage)   # rear hoop only (out of forward view)
 	# --- steering wheel (LHD for now), spins with steering input ---
 	var column := Node3D.new()
 	column.position = Vector3(-0.35, 0.46, 0.02)
@@ -889,10 +924,10 @@ func _build_cockpit() -> void:
 
 func _build_wheels() -> void:
 	var defs := [
-		[Vector3(-0.82, -0.1, -1.35), true,  true],
-		[Vector3( 0.82, -0.1, -1.35), true,  true],
-		[Vector3(-0.82, -0.1,  1.35), false, true],
-		[Vector3( 0.82, -0.1,  1.35), false, true],
+		[Vector3(-track * 0.5, mount_height, -wheelbase * 0.5), true,  true],
+		[Vector3( track * 0.5, mount_height, -wheelbase * 0.5), true,  true],
+		[Vector3(-track * 0.5, mount_height,  wheelbase * 0.5), false, true],
+		[Vector3( track * 0.5, mount_height,  wheelbase * 0.5), false, true],
 	]
 	# All four wheels are the same shape, so they share ONE mesh (tyre, backing disc, five spokes
 	# and cap baked together, a surface per material) instead of eight nodes each. Sharing the
