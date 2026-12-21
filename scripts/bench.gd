@@ -70,25 +70,42 @@ func _ready() -> void:
 		_build_configs()
 
 func _build_plume_configs() -> void:
+	# Run 2 (2026-12-21). Run 1 found BIG plumes cost +10.0 ms on the game's material and +4.4 ms on
+	# Astra's shader, with normal-size plumes tied at +1.0 ms. These rows split that 5.6 ms gap: is it
+	# the fog Astra's shader skips, the soft ground fade it computes more cheaply, or neither - and
+	# what the eight-sided card (Astra's suggestion 3) saves on each material. All rows are BIG.
 	var nop := func(): pass
 	_configs = [
 		["baseline (no plumes)", nop, nop],
-		["plumes: game material", func(): _plume(false, false), _plume_off],
-		["plumes: Astra shader", func(): _plume(true, false), _plume_off],
-		["plumes BIG 10x: game material", func(): _plume(false, true), _plume_off],
-		["plumes BIG 10x: Astra shader", func(): _plume(true, true), _plume_off],
+		["BIG: game material", func(): _plume(false, true), _plume_off],
+		["BIG: Astra shader", func(): _plume(true, true), _plume_off],
+		["BIG: game, fog off", func(): _plume(false, true, false, true), _plume_off],
+		["BIG: game, soft fade off", func(): _plume(false, true, false, false, true), _plume_off],
+		["BIG: game, 8-sided card", func(): _plume(false, true, true), _plume_off],
+		["BIG: Astra, 8-sided card", func(): _plume(true, true, true), _plume_off],
+		["BIG: game, fog off + 8-sided", func(): _plume(false, true, true, true), _plume_off],
 		["baseline (again: thermal check)", nop, nop],
 	]
 
-func _plume(astra: bool, big: bool) -> void:
+func _plume(astra: bool, big: bool, octa := false, fog_off := false, fade_off := false) -> void:
 	fx.plume_astra = astra
-	fx._apply_plume_material()
+	fx.plume_octagon = octa
+	fx._apply_plume_material()       # also records each emitter's own StandardMaterial3D as meta
+	for p in fx._em.get("plume", []):
+		var m: StandardMaterial3D = (p as Node).get_meta("std_mat")
+		m.disable_fog = fog_off
+		m.proximity_fade_enabled = not fade_off
 	fx.plume_big = big
 	fx._rebuild_plume_curves()
 	_plume_on = true
 
 func _plume_off() -> void:
 	_plume_on = false
+	for p in fx._em.get("plume", []):
+		if (p as Node).has_meta("std_mat"):
+			var m: StandardMaterial3D = (p as Node).get_meta("std_mat")
+			m.disable_fog = false
+			m.proximity_fade_enabled = true
 
 func _build_configs() -> void:
 	var nop := func(): pass
@@ -222,6 +239,7 @@ func _begin() -> void:
 		fx = world.get_node_or_null("SurfaceEffects")
 		if fx != null:
 			fx.external_drive = true
+			print("BENCH plume 8-sided card keeps %.1f%% of the square's pixels" % (100.0 * float(fx.octagon_area_share())))
 	world._tod = 0
 	world._apply_tod(0)
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)

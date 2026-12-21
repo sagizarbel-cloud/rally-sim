@@ -20,6 +20,20 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-21, late night (plume bench run 2: where Astra's 5.6 ms comes from; 8-sided card; frame logger back)
+
+- **`--bench-plumes` rows replaced** (all BIG 10x): game material, Astra shader, game with fog off,
+  game with soft fade off, 8-sided card on each material, game fog-off + 8-sided. Run 1's numbers are
+  in the entry below.
+- **8-sided card (`effects.plume_octagon`, Astra's suggestion 3):** fitted to the atlas - each of 8
+  edges pushed out to the furthest pixel with any alpha over all cells, plus one texel - so it keeps
+  **61.9% of the square's pixels** and renders the same: a static A/B on lavapipe differs by at most
+  4/255 on 559 pixels (game) and 3/255 on 61 (Astra), i.e. bilinear edge rounding. Off by default;
+  the bench switches it. Fan wound clockwise from +Z, which Astra's cull-back shader needs.
+- **Frame logger restored from c7b5a3d** (`scripts/probe_framelog.gd`, `tools/framelog_report.py`)
+  for the user's next drive, armed on every normal run, OFF under `--bench`. TEMPORARY: delete with
+  its block in `world.gd` once the drive is read.
+
 ## 2026-12-21, night (plume bench; chase camera half as far and less pulled back by speed)
 
 **User's first look at the big-plume test:** *"the larger plumes are a big improvement"*; keep the

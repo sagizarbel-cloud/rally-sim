@@ -89,6 +89,14 @@ func _ready() -> void:
 		bench.name = "Bench"
 		bench.world = self
 		add_child(bench)
+	else:
+		# TEMPORARY drive instrumentation (2026-12-21, plume drive): frame logger restored from
+		# c7b5a3d. Delete this block with scripts/probe_framelog.gd when the drive is read. Off in a
+		# bench run so it cannot perturb the bench's own timing.
+		var _fl: Node = load("res://scripts/probe_framelog.gd").new()
+		_fl.area = _stage_area
+		_fl.car = car
+		add_child(_fl)
 
 func _physics_process(delta: float) -> void:
 	if _car == null:

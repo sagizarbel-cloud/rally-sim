@@ -62,6 +62,11 @@ var stage_area                       # StageArea (SHAKEDOWN) - streaming stats f
 @export var plume_knee_share := 0.85   # share of the (new) end size already reached at that knee
 # [K] switches the plume's material: the game's StandardMaterial3D, or GPT-6.3 Astra's shader.
 @export var plume_astra := false
+# Draw each plume puff on an EIGHT-SIDED card fitted to the atlas instead of a square quad
+# (Astra's suggestion 3, 2026-12-21). A square's corners hold no visible pixel yet still run the
+# fragment shader and the blend; the octagon is fitted to where the sprite is actually non-zero
+# (see _octagon_mesh), so the picture is the same and only empty pixels are dropped. Bench row.
+@export var plume_octagon := false
 # Set by bench.gd's plume run (`-- --bench --bench-plumes`): the bench carries a FROZEN car along the
 # road, whose wheels have no contact, so it drives the plume emitters itself via bench_drive().
 var external_drive := false
@@ -165,7 +170,7 @@ func _ready() -> void:
 	_sun = _find_sun()
 	if plume_big:
 		_rebuild_plume_curves()          # the big-plume test's wider cull box
-	if plume_astra:
+	if plume_astra or plume_octagon:
 		_apply_plume_material()
 
 func _process(_dt: float) -> void:
@@ -373,8 +378,9 @@ func _rebuild_plume_curves() -> void:
 	_cbucket["plume"] = -1
 
 func _apply_plume_material() -> void:
-	# [K]: swap the material on every plume emitter's quad. The game's StandardMaterial3D is kept
-	# on the emitter as meta so switching back restores exactly what _make_emitter built.
+	# [K]: swap the material on every plume emitter. The game's StandardMaterial3D and its square
+	# QuadMesh are kept on the emitter as meta, so switching back restores exactly what
+	# _make_emitter built. With `plume_octagon` the same material goes on an eight-sided card.
 	if plume_astra and _astra_mat == null:
 		_astra_mat = ShaderMaterial.new()
 		_astra_mat.shader = load("res://shaders/dust_plume_astra.gdshader")
@@ -383,10 +389,95 @@ func _apply_plume_material() -> void:
 		_astra_mat.render_priority = int(LAYERS["plume"]["prio"])
 	for p in _em.get("plume", []):
 		var gp: GPUParticles3D = p
-		var mesh: QuadMesh = gp.draw_pass_1
 		if not gp.has_meta("std_mat"):
-			gp.set_meta("std_mat", mesh.material)
-		mesh.material = _astra_mat if plume_astra else gp.get_meta("std_mat")
+			var q0: QuadMesh = gp.draw_pass_1
+			gp.set_meta("std_mat", q0.material)
+			gp.set_meta("quad", q0)
+		var mat: Material = _astra_mat if plume_astra else gp.get_meta("std_mat")
+		if plume_octagon:
+			if not gp.has_meta("octa"):
+				gp.set_meta("octa", _octagon_mesh())
+			var om: ArrayMesh = gp.get_meta("octa")
+			om.surface_set_material(0, mat)
+			gp.draw_pass_1 = om
+		else:
+			var q: QuadMesh = gp.get_meta("quad")
+			q.material = mat
+			gp.draw_pass_1 = q
+
+var _octa_pts: PackedVector2Array = PackedVector2Array()
+func octagon_area_share() -> float:
+	# Area of the fitted octagon as a share of the unit square: the fraction of today's pixels kept.
+	if _octa_pts.is_empty():
+		_octa_pts = _fit_octagon()
+	var a := 0.0
+	for k in range(_octa_pts.size()):
+		var p0: Vector2 = _octa_pts[k]
+		var p1: Vector2 = _octa_pts[(k + 1) % _octa_pts.size()]
+		a += p0.x * p1.y - p1.x * p0.y
+	return absf(a) * 0.5
+
+func _fit_octagon() -> PackedVector2Array:
+	# For each of eight directions, push a straight edge out exactly as far as the furthest pixel
+	# with any alpha, over EVERY atlas cell (all cells share one mesh), plus one texel of margin
+	# for bilinear filtering. The axis edges can never pass the square's own edge. The octagon is
+	# the intersection of those eight half-planes, so nothing visible is ever clipped.
+	var img: Image = _atlas.get_image()
+	var cells := atlas_cells
+	var px: int = img.get_width() / cells
+	var h := PackedFloat32Array()
+	h.resize(8)
+	for k in range(8):
+		h[k] = -1.0
+	var dirs: Array = []
+	for k in range(8):
+		var a := float(k) * PI / 4.0
+		dirs.append(Vector2(cos(a), sin(a)))
+	for cy in range(cells):
+		for cx in range(cells):
+			for y in range(px):
+				for x in range(px):
+					if img.get_pixel(cx * px + x, cy * px + y).a <= 1.0 / 255.0:
+						continue
+					var q := Vector2((float(x) + 0.5) / float(px) - 0.5, 0.5 - (float(y) + 0.5) / float(px))
+					for k in range(8):
+						h[k] = maxf(h[k], q.dot(dirs[k]))
+	var margin := 1.0 / float(px)
+	for k in range(8):
+		h[k] = minf(h[k] + margin, 0.5 if k % 2 == 0 else 0.7072)
+	var pts := PackedVector2Array()
+	for k in range(8):
+		# corner between edge k and edge k+1: solve d_k . p = h_k, d_k1 . p = h_k1
+		var d0: Vector2 = dirs[k]
+		var d1: Vector2 = dirs[(k + 1) % 8]
+		var det := d0.x * d1.y - d0.y * d1.x
+		var h0: float = h[k]
+		var h1: float = h[(k + 1) % 8]
+		pts.append(Vector2((h0 * d1.y - h1 * d0.y) / det, (d0.x * h1 - d1.x * h0) / det))
+	return pts
+
+func _octagon_mesh() -> ArrayMesh:
+	if _octa_pts.is_empty():
+		_octa_pts = _fit_octagon()
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var nrm := PackedVector3Array()
+	var idx := PackedInt32Array()
+	for p in _octa_pts:
+		verts.append(Vector3(p.x, p.y, 0.0))
+		uvs.append(Vector2(p.x + 0.5, 0.5 - p.y))     # QuadMesh's mapping: uv (0,0) at top-left
+		nrm.append(Vector3(0, 0, 1))
+	for k in range(1, 7):
+		idx.append_array([0, k + 1, k])                 # clockwise seen from +Z = Godot's front face
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_TEX_UV] = uvs
+	arr[Mesh.ARRAY_NORMAL] = nrm
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
 
 func _show_toast(text: String) -> void:
 	print("[FX] " + text)
