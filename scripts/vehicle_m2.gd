@@ -25,6 +25,12 @@ class_name VehicleM2
 @export var chassis_mass := 1250.0
 @export var body_size := Vector3(1.8, 0.55, 4.2)
 @export var wheel_radius := 0.34
+# Arc E-d: an externally made body / wheel (.glb) drawn in place of the primitive one. Visual only -
+# the physics above is the authority and the art is fitted to it (car_model_import.gd). Off by
+# default; a missing file falls back to the primitive car, so it can never go invisible.
+@export var use_imported_body := false
+@export var body_model_path := "res://assets/car/body.glb"
+@export var wheel_model_path := "res://assets/car/wheel.glb"
 # B3 open item, settled 2026-08-13 (user's call): jacked up 5 cm, gravel-car style, to buy back the
 # bump travel B1's softer springs spent on sag (7.7 -> 12.7 cm of static compression, on a loop that
 # was already pegging all four corners at 100% travel at 100 km/h). The alternative was stiffening
@@ -400,6 +406,7 @@ var _throttle_pedal := 0.0        # virtual throttle pedal (0..1), shaped from t
 var _brake_pedal := 0.0           # virtual brake pedal (0..1)
 var _steer_wheel: Node3D          # cockpit steering wheel (spins with steering input)
 const MeshMerge := preload("res://scripts/mesh_merge.gd")
+const CarImport := preload("res://scripts/car_model_import.gd")
 var _static_parts: Array = []     # opaque shell + cockpit pieces, merged into one mesh once built
 var _rev_segs: Array = []         # cabin rev-bar segments: {mat, col}
 var _shift_mat: StandardMaterial3D   # cabin shift-light material (flashes near the shift point)
@@ -703,7 +710,12 @@ func _build_body() -> void:
 	var col := CollisionShape3D.new()
 	var box := BoxShape3D.new(); box.size = body_size
 	col.shape = box; add_child(col)
-	_build_shell()
+	var imported: Node3D = CarImport.attach_body(self, body_model_path, body_size) if use_imported_body else null
+	if imported != null:
+		_livery_mat = CarImport.find_material(imported, "Livery")
+		_flare_mat = CarImport.find_material(imported, "Flare")
+	else:
+		_build_shell()
 	_build_cockpit()
 	# ~75 opaque boxes and cylinders that never move relative to the body become ONE mesh with a
 	# surface per material, plus one shadow-only copy - the same triangles in a twentieth of the
@@ -885,7 +897,9 @@ func _build_wheels() -> void:
 	# All four wheels are the same shape, so they share ONE mesh (tyre, backing disc, five spokes
 	# and cap baked together, a surface per material) instead of eight nodes each. Sharing the
 	# mesh and its materials is also what lets the renderer draw the four as one instanced call.
-	var wheel_mesh := _wheel_mesh()
+	var wheel_mesh: Mesh = CarImport.wheel_mesh(wheel_model_path, wheel_radius) if use_imported_body else null
+	if wheel_mesh == null:
+		wheel_mesh = _wheel_mesh()
 	for d in defs:
 		var w := Wheel.new()
 		w.pos = d[0]; w.steer = d[1]; w.drive = d[2]
