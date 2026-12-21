@@ -30,6 +30,13 @@ recognised by the numbers drifting back rather than by the symptom returning in 
   **61.9% of the square's pixels** and renders the same: a static A/B on lavapipe differs by at most
   4/255 on 559 pixels (game) and 3/255 on 61 (Astra), i.e. bilinear edge rounding. Off by default;
   the bench switches it. Fan wound clockwise from +Z, which Astra's cull-back shader needs.
+- **M1 result, run 2 (2880x1800, drift +0.00 ms), median frame vs 15.00 ms baseline:** BIG game
+  25.00 ms; **game fog off 19.79** (Astra 20.11); game soft fade off 22.50; game 8-sided 22.86;
+  Astra 8-sided **18.75** (fastest); game fog off + 8-sided 19.17. **Astra's whole advantage was
+  the FOG it skips** - StandardMaterial3D's per-pixel fog (with aerial perspective) costs ~5.2 ms
+  on BIG plumes; the soft fade ~2.5 ms; the 8-sided card saves 1.4-2.1 ms on either material.
+  Next candidate that keeps the look: our material as a shader with the fog worked out ONCE PER
+  PUFF (per vertex) instead of per pixel - a 4-20 m sprite spans no visible fog gradient at 0.0011/m.
 - **Frame logger restored from c7b5a3d** (`scripts/probe_framelog.gd`, `tools/framelog_report.py`)
   for the user's next drive, armed on every normal run, OFF under `--bench`. TEMPORARY: delete with
   its block in `world.gd` once the drive is read.
