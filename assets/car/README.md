@@ -71,6 +71,9 @@ Scale 1 unit = 1 m. Apply all transforms (Ctrl+A > All Transforms) before export
 > First read the full brief for this model from the repo:
 > https://github.com/sagizarbel-cloud/rally-sim/blob/claude/project-thread-4h1o93/assets/car/README.md
 > (raw: https://raw.githubusercontent.com/sagizarbel-cloud/rally-sim/claude/project-thread-4h1o93/assets/car/README.md).
+> Reference photos are in the repo too, in
+> https://github.com/sagizarbel-cloud/rally-sim/tree/claude/project-thread-4h1o93/models/WRX_STi_pictures
+> (10 .jpeg files; raw URLs: https://raw.githubusercontent.com/sagizarbel-cloud/rally-sim/claude/project-thread-4h1o93/models/WRX_STi_pictures/<file name>).
 > It has the game's axes, the fixed dimensions, material names and the triangle budget. Where this
 > prompt and the brief differ, the brief wins.
 >
