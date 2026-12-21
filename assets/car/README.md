@@ -68,6 +68,12 @@ Scale 1 unit = 1 m. Apply all transforms (Ctrl+A > All Transforms) before export
 
 ## Prompt for GPT-6.3 Astra (paste into ChatGPT or Codex with Blender available)
 
+> First read the full brief for this model from the repo:
+> https://github.com/sagizarbel-cloud/rally-sim/blob/claude/project-thread-4h1o93/assets/car/README.md
+> (raw: https://raw.githubusercontent.com/sagizarbel-cloud/rally-sim/claude/project-thread-4h1o93/assets/car/README.md).
+> It has the game's axes, the fixed dimensions, material names and the triangle budget. Where this
+> prompt and the brief differ, the brief wins.
+>
 > Write and run a Blender 4.x Python script that models a stylised 1997 Subaru Impreza WRC rally
 > car for a real-time game, then exports it as two glTF Binary files: `body.glb` and `wheel.glb`.
 > Use metres. Face the car toward Blender +Y. Origin at the centre of a box 1.80 m in X, 4.20 m in Y
