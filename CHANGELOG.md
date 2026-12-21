@@ -20,6 +20,73 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-21, evening (Astra's first car model in the game: white tyres fixed, roll cage poking out fixed)
+
+Grep words: *white tyres*, *white wheels*, *grey wheels*, *roll cage sticking out*, *bar through the
+windscreen*, *grey slab in cockpit view*, *imported car model*, *Astra model*.
+
+Astra's first `body.glb` / `wheel.glb` (legacy dimensions) are in `assets/car/` and
+`use_imported_body` is now ON by default. Body 38,118 tris, 6 materials (Livery, Flare, Glass, Trim,
+Metal, Optics), no textures; wheel 3,888 tris (Rubber, Alloy). The primitive car was ~46k.
+
+- **White tyres:** Astra colours Trim/Metal/Optics/Rubber/Alloy with VERTEX COLOURS on white
+  materials, and the wheel went through `mesh_merge.gd`, which keeps only position/normal/UV. The
+  wheel is now baked by `car_model_import._bake()`, which keeps every vertex array. (The body is
+  instanced as imported, so it was never affected.)
+- **Roll cage outside the car:** the game's cage bars sat at |x| 0.74, y 0.8; Astra's glasshouse is
+  only 0.72 half-wide there, so the bars ran out through the windscreen. A measured-from-the-glass
+  fit worked but sagi's call was: **no game cage at all with an imported body** - the cage comes
+  back as part of the model, from a future Astra iteration (with custom liveries and working
+  head/tail lights and blinkers). The primitive car keeps its cage.
+- Screenshots (lavapipe, legacy rally loop): chase, side, both three-quarters, cockpit - car faces
+  the right way, livery takes the drive-mode blue, gold rims, tyres dark.
+- Known: the body is still the ~1.7 m tall legacy-brief car; `body_wrc97.glb` (WRC97 profile) is
+  next. Optics have no emission, so lights do not glow. M1 frame time and drive not checked.
+
+## 2026-12-21, later (WRC97 real-dimension profile; first Astra model looked stubby and tall)
+
+Grep words: *car looks stubby*, *car too tall*, *real dimensions*, *WRC97 profile*, *body_profile*,
+*wheelbase changed*, *narrower track*, *more body roll*.
+
+sagi on Astra's first model (built to the legacy brief): "a huge improvement and very good
+execution - the dimensions are lacking due to the constraints we gave it". Cause: the legacy car's
+body origin sits 0.67 m above the ground, so the brief's roof (origin +1.05) made a ~1.7 m tall car
+on a 4.2 m box, against the real 1.39 m x 4.34 m.
+
+- `body_profile` on `vehicle_m2.gd`: Legacy (default, unchanged) or WRC97 real (4.34 x 1.77 x 1.39,
+  wheelbase 2.52, track 1.51). Wheel mounts, flares and box now derive from `wheelbase`, `track`,
+  `mount_height` exports instead of literals. WRC97 raises the mounts 0.22 m (body sits lower on its
+  wheels) and moves com_height up with them, so the suspension and CoM-above-ground carry over.
+- Probed after 240 frames, settled: Legacy ground 0.671 below origin, CoM 0.221 above ground, roll
+  gradient 1.47 deg/g. WRC97 ground 0.432 below origin, CoM 0.202 above ground, roll gradient
+  1.74 deg/g - the narrower track rolls more, which is the physics doing its job, not a bug.
+  Corner masses 312.5 kg in both.
+- Brief gets a WRC97 section and prompt (`body_wrc97.glb`). **WRC97 is not driven yet** - wheelbase
+  and track change handling, so it needs a drive verdict before it is more than an option.
+
+## 2026-12-21 (Arc E-d started: imported car body/wheel loader, GPT-6.3 Astra brief)
+
+Grep words: *imported car model*, *glb car*, *car body from Blender*, *Astra*, *car looks like boxes*,
+*car invisible after model swap*, *wheels wrong size*, *livery colour not changing*.
+
+sagi asked to pivot toward GPT-6.3 Astra's "map and model making". Research finding that shapes
+the plan: Astra outputs TEXT only (Google's model card lists output "Text"); its 3D work is done by
+writing Blender/CAD code, with no native mesh or heightmap output found. So the pivot feeds the
+existing pipeline rather than replacing it. sagi chose: car body first, then stage designs.
+
+- `scripts/car_model_import.gd` + `use_imported_body` / `body_model_path` / `wheel_model_path` on
+  `vehicle_m2.gd`. OFF by default; a missing .glb falls back to the primitive car.
+- Visual only - the physics does not move. Probed with a throwaway test .glb, toggle on vs off:
+  mass 1250, CoM (0, -0.45, 0), front-left mount (-0.82, -0.1, -1.35) identical in both. The
+  imported wheel (test radius 0.5, axle on X) came out axle-on-Y with AABB 0.68 m = 2 x 0.34, i.e.
+  scaled to wheel_radius as designed. The `Livery` material was found and took the drive-mode blue.
+- The game's own dash, seats, cage, steering wheel and gauges stay; the model is shell only.
+- `assets/car/README.md` is the brief: dimensions the model must fit, material names, budget
+  (body <= 50k tris, today's primitive car is ~46k), Blender export axes, and a paste-ready prompt.
+- Not yet: a real model, a screenshot of one, the M1 frame-time check, or a drive.
+
+---
+
 ## 2026-12-21 (big dirt/dust plume TEST + GPT-6.3 Astra's plume shader on [K]; nothing adopted)
 
 **Test build, awaiting the user's drive.** Asked for: the dirt/dust plumes "10x larger at end of
