@@ -29,7 +29,13 @@ game's own plume material, not Astra's, but bench both before Astra's is removed
   wheels touch nothing (why the normal bench emits no plumes), so `effects.bench_drive()` emits at
   four ground points under the car through the same `_emit()`/sizes/growth curves; settle raised to
   6 s so no particle from the previous row survives. Ran end to end on the cloud software renderer
-  (+7 draws with plumes on, render CPU up ~1.9x for BIG); M1 numbers still owed.
+  (+7 draws with plumes on, render CPU up ~1.9x for BIG).
+  **M1 result (4.4, 2880x1800 fullscreen, drift +0.15 ms):** baseline 15.00 ms median / 66.3 fps;
+  normal plumes +0.97 ms for BOTH materials (tied); **BIG 10x: game material +10.00 ms (40.1 fps,
+  p95 29.8 ms), Astra shader +4.44 ms (51.5 fps, p95 21.3 ms)**. So per-pixel work DOES matter once
+  the sprites are this big. Likely why (untested): Astra's shader skips fog and does the soft-fade
+  depth maths with one reciprocal instead of a matrix multiply. If the fog skip is the saving, it is
+  also the visual difference (far plumes unfogged).
 - **Chase camera (`chase_camera.gd`):** distance 8 -> 4 m and height 3.2 -> 1.6 m ("half as close").
   New `speed_lag` 0.25: a plain lerp trailed the car by speed/smooth (5 m at 108 km/h), so the car
   shrank away as you sped up; the camera is now carried by (1 - speed_lag) of the car's velocity
