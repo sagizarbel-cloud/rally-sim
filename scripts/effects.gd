@@ -51,6 +51,17 @@ var stage_area                       # StageArea (SHAKEDOWN) - streaming stats f
 @export var plume_d_min_tyres := 1.2   # plume diameter at death, in tyre diameters, at 20 km/h
 @export var plume_d_max_tyres := 6.5   # ...and at the 160 km/h ceiling (~4.2x at 100 km/h)
 @export var plume_birth_frac := 0.25   # born a quarter of its final diameter
+# --- BIG-PLUME TEST (2026-12-21, user request) ---------------------------------------------
+# "make them 10x larger than they are now at end of life and get larger much faster", on the dirt
+# plume only for now. A TEST, toggled live with [N]: it deliberately undoes the shrinking tail that
+# keeps the plume's fill cost down (see LAYERS), so a 10x end diameter is up to 100x the tail's
+# area. Expect a frame-rate hit and read it on [J].
+@export var plume_big := true          # [N] on/off
+@export var plume_end_mult := 10.0     # end-of-life diameter, as a multiple of today's
+@export var plume_grow_speed := 3.0    # the growth knee comes this many times sooner in the life
+@export var plume_knee_share := 0.85   # share of the (new) end size already reached at that knee
+# [K] switches the plume's material: the game's StandardMaterial3D, or GPT-6.3 Astra's shader.
+@export var plume_astra := false
 # Frequency has TWO parts. Per-metre: emission proportional to speed, because particles are left in
 # world space and a fixed rate is smeared over more ground the faster you go. Fluidity gain: an
 # EXTRA multiplier on top, so the plume also thickens in its own right rather than only keeping up
@@ -134,6 +145,11 @@ var _kg := false
 var _kj := false
 var _curves := {}                    # layer -> [CurveTexture], growth curves from slow to fast
 var _cbucket := {}                   # layer -> which bucket is currently assigned
+var _kk := false
+var _kn := false
+var _astra_mat: ShaderMaterial        # [K] the plume material under test (built on first use)
+var _toast: Label                    # brief on-screen note of what [K] / [N] just switched to
+var _toast_t := 0.0
 const GROW_BUCKETS := 6              # speed steps for how FAST a puff expands (see _build_curves)
 
 func _ready() -> void:
@@ -144,6 +160,10 @@ func _ready() -> void:
 		_sm[lname] = [0.0, 0.0, 0.0, 0.0]
 	_build_marks()
 	_sun = _find_sun()
+	if plume_big:
+		_rebuild_plume_curves()          # the big-plume test's wider cull box
+	if plume_astra:
+		_apply_plume_material()
 
 func _process(_dt: float) -> void:
 	# Keys are POLLED, not taken from _unhandled_input, and they are letters rather than F-keys.
@@ -158,6 +178,23 @@ func _process(_dt: float) -> void:
 		_kj = not _kj
 		if _kj:
 			_toggle_perf()
+	#   [K] plume material: game / Astra   [N] big-plume test on/off
+	if Input.is_key_pressed(KEY_K) != _kk:
+		_kk = not _kk
+		if _kk:
+			plume_astra = not plume_astra
+			_apply_plume_material()
+			_show_toast("dust plume material: %s" % ("GPT-6.3 ASTRA shader" if plume_astra else "GAME (StandardMaterial3D)"))
+	if Input.is_key_pressed(KEY_N) != _kn:
+		_kn = not _kn
+		if _kn:
+			plume_big = not plume_big
+			_rebuild_plume_curves()
+			_show_toast("dust plume size: %s" % ("BIG TEST (%.0fx end, %.0fx faster growth)" % [plume_end_mult, plume_grow_speed] if plume_big else "NORMAL"))
+	if _toast != null and _toast.visible:
+		_toast_t -= _dt
+		if _toast_t <= 0.0:
+			_toast.visible = false
 	if _perf != null and _perf.visible:
 		_perf_t += _dt
 		if _perf_t > 0.25:
@@ -206,6 +243,8 @@ func _update_perf() -> void:
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
 		String.num_uint64(int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))),
 		live, "ON" if enabled else "OFF"]
+	_perf.text += "\nplume [K] %s   [N] %s" % ["ASTRA shader" if plume_astra else "game material",
+		("BIG %.0fx" % plume_end_mult) if plume_big else "normal size"]
 	# SHAKEDOWN's streamer, on the same overlay as draw calls and primitives, because the resident
 	# chunk budget is what moves those two. `chunks n/N` is what you GOT against what you ASKED for
 	# on the Tab slider - they part company at the low end, where the collidable disc alone fills
@@ -293,7 +332,7 @@ func _build_curves(lname: String, spec: Dictionary) -> void:
 	# scales with speed; this scales the RATE. The curve is a baked texture, so rather than rebuild
 	# it every frame we bake a handful with progressively earlier peaks and swap between them, which
 	# is a texture-pointer assignment.
-	var g: Array = spec["grow"]
+	var g: Array = _grow_for(lname, spec)
 	var arr: Array = []
 	for i in range(GROW_BUCKETS):
 		var t := float(i) / float(GROW_BUCKETS - 1)
@@ -301,6 +340,67 @@ func _build_curves(lname: String, spec: Dictionary) -> void:
 		arr.append(_curve_tex([g[0], peak_t, g[2], g[3]]))
 	_curves[lname] = arr
 	_cbucket[lname] = -1
+
+func _grow_for(lname: String, spec: Dictionary) -> Array:
+	# The layer's [birth, knee_t, knee_frac, death], or for the PLUME under the big-plume test: the
+	# end grows by `plume_end_mult`, the knee moves `plume_grow_speed` times earlier, and the knee is
+	# set to `plume_knee_share` of the new end so most of the growth happens early - "much faster" -
+	# rather than as a slow late swell. With mult 1 and speed 1 this returns today's curve exactly.
+	var g: Array = spec["grow"]
+	if lname != "plume" or not plume_big:
+		return g
+	var death: float = float(g[3]) * maxf(plume_end_mult, 0.01)
+	var knee_t: float = float(g[1]) / maxf(plume_grow_speed, 0.01)
+	var knee: float = maxf(float(g[2]), death * clampf(plume_knee_share, 0.0, 1.0))
+	return [g[0], knee_t, knee, death]
+
+func _rebuild_plume_curves() -> void:
+	# [N]: re-bake the plume's growth buckets and force _grow_bucket to re-assign on its next call.
+	# Particles already in the air keep sampling the curve they were assigned, which is the point:
+	# the switch is visible within one plume lifetime.
+	_build_curves("plume", LAYERS["plume"])
+	var big := plume_big
+	for p in _em.get("plume", []):
+		var gp: GPUParticles3D = p
+		# A wider cull box when the end size is 10x: a 20 m puff whose emitter box is off screen
+		# must not be culled while it still fills the view.
+		gp.visibility_aabb = AABB(Vector3(-60.0, -6.0, -60.0), Vector3(120.0, 60.0, 120.0)) if big \
+				else AABB(Vector3(-25.0, -4.0, -25.0), Vector3(50.0, 22.0, 50.0))
+		(gp.process_material as ParticleProcessMaterial).scale_curve = _curves["plume"][0]
+	_cbucket["plume"] = -1
+
+func _apply_plume_material() -> void:
+	# [K]: swap the material on every plume emitter's quad. The game's StandardMaterial3D is kept
+	# on the emitter as meta so switching back restores exactly what _make_emitter built.
+	if plume_astra and _astra_mat == null:
+		_astra_mat = ShaderMaterial.new()
+		_astra_mat.shader = load("res://shaders/dust_plume_astra.gdshader")
+		_astra_mat.set_shader_parameter("puff_atlas", _atlas)
+		_astra_mat.set_shader_parameter("fade_m", 0.5)          # the game's proximity_fade_distance
+		_astra_mat.render_priority = int(LAYERS["plume"]["prio"])
+	for p in _em.get("plume", []):
+		var gp: GPUParticles3D = p
+		var mesh: QuadMesh = gp.draw_pass_1
+		if not gp.has_meta("std_mat"):
+			gp.set_meta("std_mat", mesh.material)
+		mesh.material = _astra_mat if plume_astra else gp.get_meta("std_mat")
+
+func _show_toast(text: String) -> void:
+	print("[FX] " + text)
+	if _toast == null:
+		var cl := CanvasLayer.new()
+		cl.layer = 4
+		add_child(cl)
+		_toast = Label.new()
+		_toast.position = Vector2(16, 120)
+		_toast.add_theme_font_size_override("font_size", 18)
+		_toast.add_theme_color_override("font_color", Color(1.0, 0.9, 0.55))
+		_toast.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+		_toast.add_theme_constant_override("outline_size", 6)
+		cl.add_child(_toast)
+	_toast.text = text
+	_toast.visible = true
+	_toast_t = 2.5
 
 func _grow_bucket(lname: String, v: float) -> void:
 	if not _curves.has(lname):

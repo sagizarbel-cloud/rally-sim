@@ -20,6 +20,26 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-21 (big dirt/dust plume TEST + GPT-6.3 Astra's plume shader on [K]; nothing adopted)
+
+**Test build, awaiting the user's drive.** Asked for: the dirt/dust plumes "10x larger at end of
+life and getting larger much faster", on dirt only for now, compared on both the game's material and
+the shader GPT-6.3 Astra wrote. Two live toggles in `effects.gd`, shown on `[J]` and as a toast:
+- **`[N]` big-plume test, ON by default.** `_grow_for()` rewrites only the plume's growth curve:
+  end diameter x`plume_end_mult` (10), knee `plume_grow_speed` (3) times earlier in the life, and the
+  knee at `plume_knee_share` (0.85) of the new end, so most growth is early. Mult 1 + speed 1 gives
+  today's curve exactly. Cull box widened to 120 m while on. **This undoes the shrinking tail that
+  was a fill-rate fix**, so expect the frame rate to fall: on the cloud software renderer the same
+  68 km/h frame went from 145 ms to 484 ms GPU (3.3x). Only a ratio; the M1 `[J]` reading is the one
+  that counts. At 68 km/h the 10x plume already swallows the chase camera.
+- **`[K]` plume material: game StandardMaterial3D or Astra's `shaders/dust_plume_astra.gdshader`.**
+  Astra's file is verbatim apart from a header. It compiles on 4.4 and renders the same as ours. Its
+  soft ground fade is a cheaper copy of our existing `proximity_fade` (one reciprocal per pixel instead
+  of a matrix multiply). Two known regressions: **no mipmaps** on the atlas (distant shimmer) and
+  **`fog_disabled`** (far plumes ignore the aerial fog). If either shows in the drive, that is why.
+Astra's engine loop bank (`6.3Astra_results/engine_sounds`, on the Mac only) was also checked: it
+rebakes byte-identical, seams clean, 22,050 Hz mono 16-bit, 1,000-7,000 rpm on/off. Not wired in.
+
 ## 2026-11-23, later still (two bugs logged, not fixed: trees pop in after a shadow-mode switch; tunnel exit backwards)
 
 Grep words: *trees spawn close to the car*, *trees pop in*, *tree shadows pop in*, *after switching
