@@ -62,6 +62,9 @@ var stage_area                       # StageArea (SHAKEDOWN) - streaming stats f
 @export var plume_knee_share := 0.85   # share of the (new) end size already reached at that knee
 # [K] switches the plume's material: the game's StandardMaterial3D, or GPT-6.3 Astra's shader.
 @export var plume_astra := false
+# Set by bench.gd's plume run (`-- --bench --bench-plumes`): the bench carries a FROZEN car along the
+# road, whose wheels have no contact, so it drives the plume emitters itself via bench_drive().
+var external_drive := false
 # Frequency has TWO parts. Per-metre: emission proportional to speed, because particles are left in
 # world space and a fixed rate is smeared over more ground the faster you go. Fluidity gain: an
 # EXTRA multiplier on top, so the plume also thickens in its own right rather than only keeping up
@@ -705,7 +708,7 @@ func _ground_color_g0(x: float, z: float, g0_known: float) -> Color:
 
 func _physics_process(delta: float) -> void:
 	_fade_marks(delta)
-	if car == null or stage == null or not enabled:
+	if car == null or stage == null or not enabled or external_drive:
 		return
 	var wheels: Array = car.get_wheels()
 	if wheels.is_empty():
@@ -796,6 +799,23 @@ func _physics_process(delta: float) -> void:
 			# DIRT/GRAVEL PARTICLES
 			_emit(i, "gravel", gravel_t, delta, cp, kick, col.darkened(0.14), lit,
 					gravel_d, 1.0, 1.0, release_gravel)
+
+func bench_drive(delta: float, v: float, contacts: Array, on: bool) -> void:
+	# The plume half of _physics_process for bench.gd: the same speed-driven size, density, rise and
+	# growth bucket, the same _emit() and the same ground colour, at full intensity (`on`) or winding
+	# down (not `on`), from four contact points the bench puts on the ground under the frozen car.
+	var travel: Vector3 = car.linear_velocity
+	var back: Vector3 = -travel.normalized() if travel.length() > 1.0 else car.global_transform.basis.z
+	var kick: Vector3 = (Vector3.UP + back * 0.55).normalized()
+	var lit := _light()
+	_sz["pd"] = move_toward(float(_sz.get("pd", plume_diameter_at(v))), plume_diameter_at(v), delta * 6.0)
+	_sz["pn"] = move_toward(float(_sz.get("pn", plume_density_at(v))), plume_density_at(v), delta / 0.7)
+	var rise := lerpf(0.6, 1.7, plume_speed_t(v))
+	_grow_bucket("plume", v)
+	for i in range(mini(contacts.size(), 4)):
+		var cp: Vector3 = contacts[i]
+		_emit(i, "plume", 1.0 if on else 0.0, delta, cp, kick, ground_color(cp.x, cp.z), lit,
+				float(_sz["pd"]), float(_sz["pn"]), rise)
 
 func _will_emit(i: int, layer: String, target: float, dt: float, rel: float = -1.0) -> bool:
 	# What _emit() is about to decide for this wheel and layer, without deciding it: the same

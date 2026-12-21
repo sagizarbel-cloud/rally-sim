@@ -20,6 +20,23 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-21, night (plume bench; chase camera half as far and less pulled back by speed)
+
+**User's first look at the big-plume test:** *"the larger plumes are a big improvement"*; keep the
+game's own plume material, not Astra's, but bench both before Astra's is removed.
+- **`-- --bench --bench-plumes`** (bench.gd): the same frozen-car forest path, rows = no plumes,
+  game material, Astra shader, and both at BIG 10x, then a thermal-check baseline. The frozen car's
+  wheels touch nothing (why the normal bench emits no plumes), so `effects.bench_drive()` emits at
+  four ground points under the car through the same `_emit()`/sizes/growth curves; settle raised to
+  6 s so no particle from the previous row survives. Ran end to end on the cloud software renderer
+  (+7 draws with plumes on, render CPU up ~1.9x for BIG); M1 numbers still owed.
+- **Chase camera (`chase_camera.gd`):** distance 8 -> 4 m and height 3.2 -> 1.6 m ("half as close").
+  New `speed_lag` 0.25: a plain lerp trailed the car by speed/smooth (5 m at 108 km/h), so the car
+  shrank away as you sped up; the camera is now carried by (1 - speed_lag) of the car's velocity
+  before the lerp, leaving a quarter of that pull. 1.0 restores the old feel.
+- "Started with the old model": the Mac had never imported `assets/car/body.glb` (no entry in
+  `.godot/imported`), so the loader fell back to the primitive car. Fix = one `--import`.
+
 ## 2026-12-21, evening (Astra's first car model in the game: white tyres fixed, roll cage poking out fixed)
 
 Grep words: *white tyres*, *white wheels*, *grey wheels*, *roll cage sticking out*, *bar through the

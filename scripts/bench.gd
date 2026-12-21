@@ -12,6 +12,12 @@ extends Node
 ## the deltas in between are suspect (a fanless MacBook Air throttles under sustained load).
 ##
 ## It changes nothing outside itself: every configuration is undone before the next one.
+##
+## PLUME RUN (2026-12-21):   Godot --path . -- --bench --bench-plumes
+## The same path and method, but the rows are the DIRT/DUST PLUMES instead of the shadow/sky/fog
+## systems: off, the game's material, GPT-6.3 Astra's shader, and both again with the big-plume test
+## (10x end size). The frozen car's wheels touch nothing, so the bench emits the plumes itself
+## through effects.gd's bench_drive() - the same _emit(), sizes and growth curves a drive uses.
 
 const SPEED := 25.0          # m/s along the centreline, ~90 km/h: streaming at a realistic rate
 const S_OFFSET := 220.0      # metres past the timed start - inside the forest, where fps fell
@@ -43,6 +49,9 @@ var _sky_saved: Material
 var _vp_rid: RID
 var _glow_saved: Array = []
 var _budget_saved := 1.0
+var _plumes := false         # --bench-plumes: the plume rows instead of the rendering-system rows
+var _plume_on := false       # this row emits plumes
+var fx: Node                 # SurfaceEffects
 const HOLD_MAX_S := 25.0
 
 func _ready() -> void:
@@ -53,7 +62,33 @@ func _ready() -> void:
 	get_tree().node_added.connect(_on_node_added)
 	_vp_rid = get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(_vp_rid, true)
-	_build_configs()
+	_plumes = OS.get_cmdline_user_args().has("--bench-plumes")
+	if _plumes:
+		settle_s = maxf(settle_s, 6.0)    # > the plume's 4.6 s life: no particle from the last row survives
+		_build_plume_configs()
+	else:
+		_build_configs()
+
+func _build_plume_configs() -> void:
+	var nop := func(): pass
+	_configs = [
+		["baseline (no plumes)", nop, nop],
+		["plumes: game material", func(): _plume(false, false), _plume_off],
+		["plumes: Astra shader", func(): _plume(true, false), _plume_off],
+		["plumes BIG 10x: game material", func(): _plume(false, true), _plume_off],
+		["plumes BIG 10x: Astra shader", func(): _plume(true, true), _plume_off],
+		["baseline (again: thermal check)", nop, nop],
+	]
+
+func _plume(astra: bool, big: bool) -> void:
+	fx.plume_astra = astra
+	fx._apply_plume_material()
+	fx.plume_big = big
+	fx._rebuild_plume_curves()
+	_plume_on = true
+
+func _plume_off() -> void:
+	_plume_on = false
 
 func _build_configs() -> void:
 	var nop := func(): pass
@@ -145,6 +180,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_s += SPEED * delta
 	_place(_s)
+	if _plumes and fx != null:
+		fx.bench_drive(delta, SPEED, _contacts(), _plume_on)
 
 func _process(delta: float) -> void:
 	if _phase == 4:
@@ -181,6 +218,10 @@ func _begin() -> void:
 	tt = world._time_trial
 	tt._switch_circuit(3)
 	car.freeze = true
+	if _plumes:
+		fx = world.get_node_or_null("SurfaceEffects")
+		if fx != null:
+			fx.external_drive = true
 	world._tod = 0
 	world._apply_tod(0)
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -238,7 +279,7 @@ func _report() -> void:
 	_phase = 3
 	var base: float = _results[0]["median_ms"]
 	var lines := PackedStringArray()
-	lines.append("Rally Sim GPU benchmark  %s" % Time.get_datetime_string_from_system())
+	lines.append("Rally Sim GPU benchmark%s  %s" % [" - DIRT/DUST PLUMES" if _plumes else "", Time.get_datetime_string_from_system()])
 	lines.append("renderer=%s  window=%s  path: SHAKEDOWN s=%.0f.. at %.0f m/s, noon, chase cam, uncapped" % [
 		ProjectSettings.get_setting("rendering/renderer/rendering_method"), str(get_tree().root.size), _s0, SPEED])
 	lines.append("%-32s %9s %9s %8s %9s %8s %7s %s" % ["config", "median", "p95", "avg fps", "vs base", "cpu", "tris", "draws"])
@@ -255,7 +296,7 @@ func _report() -> void:
 		"  <- the machine slowed during the run; treat small deltas as noise" if absf(drift) > 0.5 else ""])
 	var txt := "\n".join(lines)
 	print(txt)
-	var path := "user://bench-%s.txt" % Time.get_datetime_string_from_system().replace(":", "-")
+	var path := ("user://bench-plumes-%s.txt" if _plumes else "user://bench-%s.txt") % Time.get_datetime_string_from_system().replace(":", "-")
 	var fa := FileAccess.open(path, FileAccess.WRITE)
 	if fa != null:
 		fa.store_string(txt + "\n")
@@ -276,6 +317,16 @@ func _place(s: float) -> void:
 	car.global_transform = Transform3D(Basis(), o).looking_at(o + fwd, Vector3.UP)
 	car.linear_velocity = fwd * SPEED
 	car.angular_velocity = Vector3.ZERO
+
+func _contacts() -> Array:
+	# Where the four tyres would touch the ground under the carried car (wheelbase 2.7 m, track 1.64 m).
+	var out: Array = []
+	var tr := car.global_transform
+	for off in [Vector3(-0.82, 0, -1.35), Vector3(0.82, 0, -1.35), Vector3(-0.82, 0, 1.35), Vector3(0.82, 0, 1.35)]:
+		var p: Vector3 = tr * off
+		p.y = float(area.height_at(p.x, p.z))
+		out.append(p)
+	return out
 
 func _render_size() -> Vector2i:
 	var vp := get_tree().root
