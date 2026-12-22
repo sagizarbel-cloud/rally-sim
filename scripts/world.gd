@@ -96,6 +96,11 @@ func _ready() -> void:
 	else:
 		_build_area_manager(car, stage)               # D5: the tunnel between the two areas
 	_build_sound(car, stage)
+	var cf := CloseFog.new()                      # [F]: thick fog close in, and nothing drawn behind it
+	cf.name = "CloseFog"
+	cf.world = self
+	cf.car = car
+	add_child(cf)
 	_warm_shaders()
 	if OS.get_cmdline_user_args().has("--bench"):
 		# GPU cost benchmark: replays a fixed forest path once per configuration and quits.
@@ -794,6 +799,8 @@ func _process(delta: float) -> void:
 			_shadow_mode = mode
 			_apply_shadow_mode()
 		var sm := clampf(float(_car.get("gfx_shadow_m")), 20.0, 400.0)
+		if bool(_car.get("gfx_close_fog")):
+			sm = minf(sm, float(_car.get("gfx_fog_range_m")))    # no shadows past the fog
 		if _shadow_mode == 1:
 			sm = clampf(float(_car.get("gfx_shadow_live_m")), 10.0, sm)
 		if not is_equal_approx(sm, _sun.directional_shadow_max_distance):

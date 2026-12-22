@@ -20,6 +20,14 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-22 - Close fog on the Monte Carlo map: mountains hidden, walls split into tiles
+
+- Every mountain "Backdrop" tile (64 on Turini) is in the group `fog_hides`. `layers` is not inherited, so tagging only the parent would have left 63 of them drawn.
+- The walls and buildings were ONE drawn mesh over the whole stage, always in view. They are now 91 tiles of about 90 m with the same 31,951 triangles; the single collider is unchanged.
+- Close fog on then off, three times: fog, camera far (25000 m) and layers came back exactly.
+- Triangles in the chase view, worked out headless from the camera's frustum, WITHOUT trees, shadows or the car, fog off / on: km 0.5 275k / 24k, km 3.0 275k / 28k, the col (km 5.93) 190k / 23k.
+- NOT measured: frame time. NOT looked at: the picture on the Mac. The streamer still builds the road past the fog.
+
 ## 2026-12-22 (Pace notes graded by the driven line; put back on the road after an off)
 
 Grep words: *pace notes always hairpin one two*, *notes too tight*, *respawn too far*, *stuck off the
@@ -38,6 +46,13 @@ centre: `R = r + u cot^2(sweep/4)` for `u` metres of spare width, limited by the
 real hairpins on it. RALLY LOOP and ASPHALT RING notes are bit-identical (hash checked).
 **SHAKEDOWN changes too**: from mostly 2-3 to mostly 4-6, because its bends turn through few degrees.
 Its old notes had been accepted on a drive, so this needs a drive verdict. Lever: `line_use`.
+
+**Close fog (`close_fog.gd`, [F], OFF by default, M1 cost NOT yet measured).** sagi: fog everything more
+than 20 m below the car, or above it on climbs, and past 100 m, and draw only what is left. Depth fog plus
+Godot's height fog (negative density = fog ABOVE a height), camera far plane at the fog's end, backdrop
+and sky shader off. Drawn on SHAKEDOWN (cloud, chase view): km 0.4 593k -> 309k triangles, 398 -> 272
+draw calls; km 1.74 456k -> 253k, 492 -> 253. Grep words: *trees glow against the fog*, *edge at the end
+of the fog*: Godot 4.4 decodes a background colour twice, so it is encoded twice to match the fog.
 
 **Bumps along the outside of bends, on SHAKEDOWN too.** Grep words: *stair like drops*, *jagged road*,
 *bump on the right edge*, *wall tops jump*. `Centreline.nearest_point()` gave an unsigned `lateral` when

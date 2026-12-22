@@ -6,7 +6,8 @@ I drove MC2 COL DE TURINI. The atmosphere, the shape of the road and the feel of
 convincing: keep them. Four things were not, and this pass fixes them on MC2 through the shared code,
 so that the other eight sections inherit the fixes:
 1. The road has stair-like bumps and the ground beside it is jagged, worst at hairpins.
-2. Textures, trees, buildings and mountains look poor for what they cost.
+2. Textures, trees, buildings and mountains look poor for what they cost: too much geometry, too
+   little picture.
 3. Walls and guard rails are lacking.
 4. Grip must reward the line other cars have driven.
 Do not start scenery on other sections. Stop when MC2 is ready for me to drive.
@@ -53,25 +54,62 @@ G. Distant mountains are about 60% of all triangles, 190k to 240k, against 18k o
   vertical face is always a wall or rock mesh, never a stretched ground triangle.
 - Between stacked legs, both legs shape the ground between them together, at any tile boundary.
 
-2. LOOK: more convincing for less work
-I want what Colin McRae Rally 2 and Richard Burns Rally did: the illusion of detail. Smaller textures
-and fewer polygons are welcome if the picture looks more real. This replaces "prefer procedural
-shaders" from the first task. What to aim for, and prove by comparison:
-- Real photographic surfaces (CC0, source recorded), 512 or 1024, shared in a few atlases or arrays,
-  in place of per-pixel noise. Break repetition with large-scale colour variation baked per vertex or
-  in one low-resolution map per section, from aerial-style ground colour, not with more shader layers.
-- Light baked where the sun cannot change it: ambient shade under trees, walls and rock.
-- The road carries the detail, because that is where I look: patches, cracks, seams, dirty edges and
-  leaf litter from decals or strip texture.
-- Trees in tiers: a few good near trees, simple crossed or cut-out trees behind them, then continuous
-  treeline strips, then forest painted into the hillside. Vary height, lean and tint. No visible pop.
-- Mountains as a light, well-textured shell: spend triangles on the skyline, use one baked texture for
-  snow, rock, forest and shade, and let haze do the rest. Aim for under 30k triangles.
-- Buildings from a small kit of textured facades with shutters, stone and tiled roofs, on a stepped
-  base that meets the slope. No trees inside.
-- Cut walls and buildings into pieces that can be culled; keep distant ones out of the shadow map.
-This is an M1, a tile-based GPU: large layers of alpha-cutout foliage and per-pixel noise are the
-usual cost, not vertex count alone. Measure each change; do not trust that rule or this list blindly.
+2. LOOK: pictures instead of geometry
+The rule for this pass: LESS GEOMETRY, MORE DETAIL. The detail comes from images, not from triangles
+or shader maths. A good 2D picture of a tree seen from a distance looks far better than a 30-triangle
+shaded 3D tree, and costs less. Steer everything toward the tricks that made Colin McRae Rally 2 and
+Richard Burns Rally look convincing on weak hardware. This replaces "prefer procedural shaders" and
+"no painted mountains" from the first task.
+For each kind of object, ask first: can a picture do this from where the driver sees it? Use real
+geometry only where the car touches it, where it is within a few metres, or where the outline or
+parallax would give the trick away.
+- Trees: pictures by default. Make a small atlas of real-looking trees (fir, spruce, larch, bare
+  beech and oak, snowy versions) from CC0 photos, or by rendering detailed trees offline from several
+  directions with their lighting. Show them as one card facing the camera, or two crossed cards close
+  to the road. No low-poly 3D trees at any distance. A real trunk only where the car can hit it.
+- Forest: rows of trees as long strips with one picture of a whole treeline, layered up the slope for
+  depth. Beyond that, forest is part of the hillside's picture.
+- Mountains: a picture of the REAL view. Render the real 20 km terrain offline with good snow, rock,
+  forest and light, then show it as a painted backdrop behind the stage. Keep a very light 3D shell
+  only for hills near enough to shift as I drive. The skyline must still match the real one.
+- Buildings: plain boxes with rich facade pictures: shutters, windows, stone, stains, roof tiles. Paint
+  the depth and shade into the picture. Nothing small modelled in 3D.
+- Rock faces and walls: photo textures with cracks, moss, ice and shade painted in, on simple shapes.
+- Rails, fences, signs, branches, grass tufts, spectators: cut-out pictures. Collision stays simple.
+- Road: photo-based asphalt with patches, tar seams, cracks and dirty edges as strips and decals,
+  because that is where I look most.
+- Light and shade baked into the textures and vertex colours. Soft painted shade under trees, walls
+  and houses. The car keeps its real shadow.
+- Sky: a good photographic January sky that matches the sun direction and haze.
+Textures of 256 to 1024 are fine, shared in atlases. Vary size, mirror, tint and picture so repeats
+do not show. Record the source of every image; only CC0, or made by you.
+Where these tricks usually fail, and must not here:
+- Hairpins look DOWN on trees, where cards look flat. Use pictures rendered from higher angles there.
+- Cards must not spin visibly, pop, shimmer, glow against the haze or have white or dark outlines.
+  Their light, colour and fog must match the ground they stand on, at every time of day.
+- Cards stacked deep cost fill rate on the M1. Cut each card close to the picture's outline, use hard
+  cut-outs instead of blending, and use one strip instead of many cards in the distance.
+- Keep distant walls and buildings out of the shadow map, and split them so unseen ones are skipped.
+Prove it: build one 300 m stretch this way first, near km 5.9 with the col and the mountain view. Put
+it beside the current version in pictures from the driver's eye, with triangle counts and frame cost
+for both. Go on only if it looks better AND is cheaper; otherwise improve the pictures first.
+
+ROAD MARKINGS (part of the look)
+- On some stretches, paint white lines along both edges of the asphalt, like a normal French road.
+  They are there to help me judge scale, width and where the car is, so I must see them clearly from
+  the driver's seat and well ahead into a bend.
+- Real French size: 15 cm wide, 3 m dash and 3.5 m gap (type T2, width 3u with u = 5 cm). Source:
+  https://equipementsdelaroute.cerema.fr/IMG/pdf/iisr_7epartie_vc_20250404.pdf
+- Set them about 15 cm inside the asphalt edge (my choice; the rule gives no distance), at a constant
+  distance as the width changes. Add a centre line only where the road is at least 5.2 m wide and
+  imagery shows one.
+- Put them where imagery shows them. Where it does not tell, choose the wider, better kept parts, the
+  col and the villages. Marked stretches are long (at least 200 m), begin and end at a believable
+  place such as a junction, village or change of asphalt, and leave the narrow old parts bare. List
+  which stretches have lines, and which of those are from imagery and which you chose.
+- Worn, cracked and dirty in places, and hidden where snow or ice covers the road. Crisp at a
+  distance, without shimmer. They follow the smoothed road edge, never float, and add no bump.
+  No grip change.
 
 3. WALLS AND GUARD RAILS
 - Every drop of more than 2 m within 5 m of the edge has a barrier: low stone parapet at hairpins and
@@ -100,6 +138,7 @@ PROVE IT, with checks that can FAIL
 - Verge to 8 m from the edge: no height change over 0.3 m within 1 m unless a wall or rock mesh
   covers it; no jump where legs meet.
 - Tracks at least as grippy as beside them at weather 0, 0.25, 0.5, 0.75 and 1.
+- Edge lines stay on the asphalt, 15 cm +/- 5 cm inside its edge, along every marked stretch.
 - No floating, buried or road-crossing scenery; no trees in buildings; no unprotected drops.
 - All earlier checks still run on all nine sections. Two known failures to resolve or explain: MC2 and
   MC4 are about 70 m short, and six sections fail the hairpin match. If the reference is at fault,

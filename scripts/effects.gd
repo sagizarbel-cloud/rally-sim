@@ -471,6 +471,10 @@ func _update_plume_fog() -> void:
 		_game_mat.set_shader_parameter("fog_density", 0.0)
 		return
 	_game_mat.set_shader_parameter("fog_density", env.fog_density)
+	# close_fog.gd switches the scene to depth fog (0 at begin, full at end); end 0 = exponential
+	var depth_fog: bool = env.fog_mode == Environment.FOG_MODE_DEPTH
+	_game_mat.set_shader_parameter("fog_begin", env.fog_depth_begin)
+	_game_mat.set_shader_parameter("fog_end", env.fog_depth_end if depth_fog else 0.0)
 	# Colours go to the shader in LINEAR space, as the engine converts them before its own fog sum.
 	var fl: Color = env.fog_light_color.srgb_to_linear()
 	_game_mat.set_shader_parameter("fog_light", Vector3(fl.r, fl.g, fl.b) * env.fog_light_energy)
