@@ -20,6 +20,32 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-22 (Astra WRC97 true-size car + interior; car model switch at the top of Tab)
+
+Grep words: *car model switch*, *switch car*, *WRC97 model*, *realistic car*, *working shifter*,
+*handbrake lever moves*, *pedals move*, *steering wheel model*, *cockpit glb*, *gauges smaller*.
+
+Astra's second car (`body_wrc97.glb` 40,686 tris; `cockpit_wrc97.glb` 14,560 tris with its own roll
+cage; `steering_wrc97.glb` 2,600 tris), built to the WRC97 brief from competition dimensions
+(JUWRA / Tech Racing Cars: 4340 x 1770 x 1390, wb 2520, track 1510). Its build script and notes are
+kept in `assets/car/wrc97_source/` (.gdignore'd).
+
+- **`car_model` (Tab panel, first row):** Box car (legacy) / Astra stylised / Astra WRC97 (real size),
+  switched LIVE by `set_car_model()`: the model's children are freed and rebuilt, the car stops and
+  is lifted 30 cm to settle. It is now the authority over `use_imported_body` and `body_profile`.
+  Default stays Astra stylised (WRC97 is not driven yet).
+- WRC97 cockpit: pedals, clutch, handbrake (28 deg, smoothed) and H-pattern shifter follow the car's
+  state (`_animate_cockpit`, adapted from Astra's patch); the steering wheel spins via the existing
+  code; the gauge cluster mounts on Astra's `WRC97_ClusterSocket` at 80%. Astra's patches were not
+  applied as-is - they targeted the branch before the cage removal.
+- com_height moves WITH the mounts on a switch (tuning preserved as height above ground), and the
+  panel's Reset value moves with it.
+- Probe, settled after each switch: stylised ground 0.671 / CoM 0.221 above ground / roll 1.47;
+  WRC97 0.444 / 0.214 / 1.74; box 0.662 / 0.212 / 1.47; back to stylised 0.658 / 0.208. Children
+  13 -> 11 -> 18 -> 13, so nothing leaks. In gear 3 the lever sits at rot.x -0.235 (forward), as
+  designed. Screenshots of WRC97: exterior, side, cockpit all correct.
+- Not yet: M1 frame time (the cockpit adds ~17k tris), the drive verdict on WRC97 handling.
+
 ## 2026-12-21, evening (Astra's first car model in the game: white tyres fixed, roll cage poking out fixed)
 
 Grep words: *white tyres*, *white wheels*, *grey wheels*, *roll cage sticking out*, *bar through the
