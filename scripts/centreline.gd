@@ -308,8 +308,14 @@ func nearest_point(x: float, z: float) -> Dictionary:
 	# refine against the two segments touching the nearest sample: project onto each, keep the
 	# closer one, and read s/lateral/heading off that projection rather than the raw sample
 	var best_s := _s[best_i]
-	var best_lat := sqrt(best_d2)
 	var best_heading := _heading[best_i]
+	# SIGNED FROM THE START. On the outside of a bend the nearest road point is often the sample
+	# itself; both projections below then clamp to it, tie instead of winning, and this value stands.
+	# It used to be a bare sqrt - always positive - so patches on one side of the road read as being
+	# on the other, and superelevation tilted them the wrong way: bumps along the outside edge.
+	var sx := x - _pts[best_i].x
+	var sz := z - _pts[best_i].z
+	var best_lat := sqrt(best_d2) * (1.0 if best_heading.x * sz - best_heading.y * sx < 0.0 else -1.0)
 	var best_width := _halfwidth[best_i] * 2.0
 	var bd2 := best_d2
 	var cand: Array[int] = []

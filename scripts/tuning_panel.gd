@@ -93,7 +93,7 @@ const HELP := {
 	"patch_amp": "SUSPENSION - height of the occasional tarmac patch-repair bumps.",
 	"camber_deg": "SUSPENSION - static wheel lean. Negative camber gives the loaded outside tyre a flatter contact patch mid-corner.",
 	# --- chassis / tyres ---
-	"car_model": "CAR - which car you drive, switched live (the car stops and drops back onto its wheels). BOX CAR: the original primitive-built body. ASTRA STYLISED: Astra's first model on the same calibrated geometry - identical physics. ASTRA WRC97: the true-size '97 Impreza WRC body and interior (working pedals, shifter, handbrake, wheel) on the real geometry - wheelbase 2.52 m, track 1.51 m - so it handles differently: more roll, quicker rotation. Not yet drive-verified.",
+	"car_model": "CAR - which car you drive, switched live (the car stops and drops back onto its wheels). BOX CAR: the original primitive-built body. ASTRA STYLISED: Astra's first model on the same calibrated geometry - identical physics. ASTRA WRC97: the true-size '97 Impreza WRC body and interior (working pedals, shifter, handbrake, wheel) on the real geometry - wheelbase 2.52 m, track 1.51 m - so it handles differently: more roll, quicker rotation. The default car since 2026-12-22.",
 	"chassis_mass": "CHASSIS - the car's mass, and the one authority for it: moving this re-rates the springs, bars, tyre load reference and rolling resistance live.",
 	"fwd_bias": "CHASSIS - how far the centre of mass shifts FORWARD in FWD mode, loading the front axle for traction.",
 	"rwd_bias": "CHASSIS - how far the centre of mass shifts REARWARD in RWD mode.",
