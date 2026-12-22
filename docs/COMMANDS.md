@@ -1,7 +1,7 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-22, PR 11
-(the game now starts in the Astra WRC97 car; its dash camera is lower, closer and wider).
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-22, WRC97 lights PR
+(night headlights and brake lights on the WRC97; a test for them).
 
 All commands run in Terminal on the Mac. `G` below is shorthand for Godot:
 
@@ -34,6 +34,7 @@ merged there is no test branch: play `main`.
 | Import new assets (run after a pull that adds models, textures or shaders, or if the car looks like the old boxy one) | `"$G" --headless --path ~/rally-sim --import` |
 | Play | `"$G" --path ~/rally-sim` |
 | Check the code compiles (prints nothing when fine) | `./check.sh` |
+| Test the WRC97 lights (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_lights.gd` |
 
 ## Benchmarks (measure frame cost, nobody driving)
 
@@ -72,7 +73,7 @@ python3 tools/framelog_report.py "$HOME/Library/Application Support/Godot/app_us
 | B | next circuit / stage: dirt circle, rally loop, asphalt ring, SHAKEDOWN |
 | C | camera: chase, cockpit, dash, hood |
 | V | look back |
-| L | time of day: noon, morning, evening, night |
+| L | time of day: noon, morning, evening, night (the WRC97's headlights come on at night) |
 | Tab | tuning panel (first row: car model - Box car, Astra stylised, Astra WRC97; the game starts in WRC97) |
 | H | HUD menu (keys can be rebound inside it) |
 | + / - | HUD bigger / smaller |

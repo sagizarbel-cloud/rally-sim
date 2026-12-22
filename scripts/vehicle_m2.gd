@@ -814,6 +814,15 @@ func _resolve_car_model() -> void:
 	if body_profile == 1:
 		_apply_wrc97_profile()
 
+const WRC97Lamps := preload("res://scripts/wrc97_lamps.gd")
+var _lamps: WRC97Lamps
+var _stage_night := false
+
+func set_stage_night(enabled: bool) -> void:
+	_stage_night = enabled
+	if _lamps != null:
+		_lamps.set_night(enabled)
+
 ## Builds everything that depends on the car model - collision box, body, cockpit, cluster,
 ## wheels - and remembers which children those were.
 func _build_model() -> void:
@@ -821,6 +830,7 @@ func _build_model() -> void:
 	_static_parts.clear(); _rev_segs.clear(); _wheels.clear(); _controls = {}
 	_livery_mat = null; _flare_mat = null; _imported_body = false
 	_wrc97_socket = null; _steer_wheel = null; _cluster = null; _shift_mat = null
+	_lamps = null
 	_build_body()
 	_build_wheels()
 	_model_nodes = get_children().filter(func(c): return not before.has(c))
@@ -885,6 +895,12 @@ func _build_body() -> void:
 		_livery_mat = CarImport.find_material(imported, "Livery")
 		_flare_mat = CarImport.find_material(imported, "Flare")
 		_imported_body = true
+		if car_model == 2 and body_model_path == "res://assets/car/body_wrc97.glb":
+			_lamps = WRC97Lamps.new()
+			add_child(_lamps)
+			_lamps.mount(imported)
+			_lamps.set_night(_stage_night)
+			_lamps.set_brake(_brake_pedal)
 	else:
 		_build_shell()
 	var own_cabin := _imported_body and body_profile == 1 and use_wrc97_cockpit
@@ -1437,6 +1453,9 @@ func _physics_process(delta: float) -> void:
 		var b_up: float = brake_rise_time if brake_key > _brake_pedal else brake_fall_time
 		_brake_pedal = move_toward(_brake_pedal, brake_key, delta / maxf(b_up, 0.001))
 	var throttle := _throttle_pedal
+	# Brake lamps follow the service pedal independently of the cockpit.
+	if _lamps != null:
+		_lamps.set_brake(_brake_pedal)
 	var brake := _brake_pedal
 	var handbrake := Input.get_action_strength("handbrake")   # raw - it's a lever, not a pedal
 	if Input.is_action_just_pressed("puncture_test"):     # [P] debug: puncture the next intact tyre (R resets)
@@ -2165,6 +2184,8 @@ func respawn() -> void:
 	for i in range(_esc.size()):
 		_esc[i] = 0.0                                                          # A4: stability assist
 	_sat_moment = 0.0; _sat_filt = 0.0                                         # C2: steering signal
+	if _lamps != null:
+		_lamps.set_brake(0.0)
 	_throttle_pedal = 0.0; _brake_pedal = 0.0   # Phase 0: virtual pedals
 	_damage = 0.0; _pull_dir = 0.0; _prev_vel = Vector3.ZERO   # M8: repaired on respawn
 	for w in _wheels:
