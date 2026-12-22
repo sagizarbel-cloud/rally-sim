@@ -13,7 +13,7 @@ func run() -> void:
 		area.gen.read_section(index)
 		area.imported = true
 		root.add_child(area)
-		if index == 2:
+		if index == 2 and area.gen.ribbon.is_empty():
 			preload("res://scripts/monte_scenery.gd").new().build(area)
 		var ch := area.chunks
 		var cl := area.gen.centreline
@@ -27,7 +27,8 @@ func run() -> void:
 			var steps := ceili(hw*2.0)
 			for j in range(-steps,steps+1):
 				var q := p + side*(hw-0.05)*float(j)/steps
-				keys[ch.key_at(q.x,q.z)] = true
+				if area.gen.ribbon.is_empty():
+					keys[ch.key_at(q.x,q.z)] = true
 				samples.append(q)
 		var borders := {}
 		var worst := 0.0
@@ -56,7 +57,7 @@ func run() -> void:
 			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(q+Vector3.UP*4,q-Vector3.UP*4))
 			if hit.is_empty():
 				gaps += 1
-			elif hit.collider != area:
+			elif hit.collider != area and (hit.collider.collision_layer & 4)==0:
 				objects += 1
 			else:
 				if absf(hit.position.y-q.y)>max_error:

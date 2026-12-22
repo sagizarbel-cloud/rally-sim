@@ -1,0 +1,260 @@
+"""Bake common road/terrain and MC2 art. Run after monte.py and mc_art.py."""
+import numpy as np, shapely as sh, triangle, json, sys, struct, zstandard
+from scipy.ndimage import gaussian_filter1d as blur, map_coordinates, maximum_filter1d
+from scipy.spatial import cKDTree
+from pathlib import Path
+from PIL import Image
+src=Path('source' if Path('source').exists() else 'monte')
+out=Path('monte')
+pilot='--pilot' in sys.argv
+id=int(sys.argv[1])
+name=f'MC{id}'
+raw=(src/(name+'.bin')).read_bytes()
+info=json.loads((src/(name+'.json')).read_text())
+n,b=struct.unpack_from('<II',raw)
+rows=np.frombuffer(raw,'<f4',n*5,8).reshape(n,5).astype(float)
+blocks=np.frombuffer(raw,dtype=[('key','i4',2),('h','i2',(65,65)),('trees','u1',(16,16))],offset=8+n*20,count=b)
+lookup={tuple(k):i for i,k in enumerate(blocks['key'])}
+dem=np.fromfile(src/('MC2.dem' if id<=4 else 'MC7.dem'),'i2').reshape(1500,1500)*.1
+def far(p):
+    x,z=(p-info['offset']).T
+    return map_coordinates(dem,[749.5-z/32,749.5+x/32],order=1,mode='nearest')
+def ground(p,wood=False):
+    k=np.floor(p/64).astype(int)
+    ix=np.array([lookup.get(tuple(v),-1) for v in k])
+    x,z=(p-k*64).T
+    if wood:return np.where(ix<0,0,blocks['trees'][ix,(z/4).astype(int),(x/4).astype(int)])
+    return np.where(ix<0,far(p),map_coordinates(blocks['h'],[ix,z,x],order=1,output=float)*.1)
+def xyz(p,y):return np.column_stack((p[:,0],y,p[:,1]-5000))
+norm=lambda x:np.linalg.norm(x,axis=-1)
+def smooth(x,s):return blur(x,s,axis=0,mode='nearest')
+xy=rows[:,[0,2]]
+width=smooth(rows[:,3],19)/2
+p=smooth(xy,2.1)
+for sigma in np.arange(2.6,{4:2.7,9:4.2}.get(id,6.6),.5):
+    d=np.gradient(p,axis=0)
+    k=np.gradient(np.unwrap(np.arctan2(d[:,1],d[:,0])))/norm(d)
+    mask=maximum_filter1d(abs(k)*(width+.55)>.93,25)
+    a=smooth(mask.astype(float),4)
+    p+=(smooth(xy,sigma)-p)*a[:,None]
+h=smooth(rows[:,1],1.6)
+d=np.gradient(p,axis=0)
+r=np.column_stack((-d[:,1],d[:,0]))/norm(d)[:,None]
+angle=np.unwrap(np.arctan2(d[:,1],d[:,0]))
+k=np.gradient(angle)/norm(d)
+bank=np.clip(smooth(k,7)*1.7,-.08,.08)
+line=np.tanh(40*(smooth(k,4)-smooth(k,24)))*(width-1.25)
+s=np.r_[0,np.cumsum(norm(np.diff(p,axis=0)))]
+station=s-s[150]
+marked=((station<510)|((station>=2760)&(station<3180))|(station>=5470))&(id==2)
+
+print(name,'shift',np.percentile(norm(p-xy),[95,100]),'length',s[-151]-s[150],'radius margin',min(1/np.maximum(abs(k),1e-6)-width))
+data=bytearray(np.column_stack((p,h,width,r,bank,line)).astype('<f4').tobytes())
+if pilot:
+    start=np.searchsorted(s,s[150]+5520)
+    p,h,width,r,k,s,bank,line,rows,marked=[v[start:] for v in (p,h,width,r,k,s,bank,line,rows,marked)]
+    n=len(p)
+tree=cKDTree(p)
+def mesh(key,v,f,uv,extra=None,col=None,size=125):
+    v=np.asarray(v)
+    f=np.asarray(f,int).reshape(-1,3)
+    if not len(f):return
+    centers=v[f].mean(1)
+    bins=np.floor(centers[:,[0,2]]/size).astype(int)
+    idx=bins[:,0]*10000+bins[:,1]
+    order=idx.argsort()
+    for batch in np.split(order,np.flatnonzero(np.diff(idx[order]))+1):
+        vi,fi=np.unique(f[batch].ravel(),return_inverse=True)
+        data.extend(struct.pack('<12sII',key.encode(),len(vi),len(fi)))
+        for buf in (v,uv,extra,col):
+            if buf is not None:data.extend(np.asarray(buf)[vi].astype('<f4').tobytes())
+        data.extend(fi.astype('<i4').tobytes())
+def faces(count):
+    a=np.arange(count-1)*2
+    return np.stack([a,a+2,a+1,a+1,a+2,a+3],1).reshape(-1,3)
+def pair(x,y):return np.stack((x,y),axis=1).reshape((-1,)+x.shape[1:])
+edges=[]
+barriers=[]
+# Short flat crown at the camber break. Weld end cross-sections into
+# the constrained triangulation, including the ditch inverts.
+endpoints=[]
+crown=.10
+for side in [-1,1]:
+    edge=p+r*(side*width[:,None])
+    y=h-width*(.02+bank*side)
+    uv=np.column_stack([np.repeat(s,2),pair(np.full(n,side*crown),side*width)])
+    inner=p+r*side*crown
+    inner_y=h-crown*(.02+bank*side)
+    v=pair(xyz(inner,inner_y),xyz(edge,y))
+    f=faces(n)[:,::side]
+    cold=(h-1200)*.0065-rows[:,4]*1.6
+    color=np.column_stack([np.clip((cold+12)/24,0,1),np.minimum(abs(k)*20,1),marked,np.ones(n)])
+    mesh('road',v,f,uv,np.repeat(np.c_[width,line],2,0),np.repeat(color,2,0))
+    reach=np.clip(.8*(1/np.maximum(k*side,1e-5)-width),.12,1.7)
+    dist,ix=tree.query(edge,k=32)
+    room=np.where(abs(ix-np.arange(n)[:,None])>16,dist-width[ix],99).min(1)
+    reach=np.minimum(reach,np.maximum(.08,room*.38))
+    reach=-maximum_filter1d(-reach,9)*.8
+    outer=edge+r*(side*reach[:,None])
+    bottom=y-.11*reach
+    edges.append((outer,bottom))
+    mid=edge+(outer-edge)*.67
+    for a,b1,c,d1 in [(edge,y,mid,y-.15*reach),(mid,y-.15*reach,outer,bottom)]:
+        v=pair(xyz(a,b1),xyz(c,d1))
+        mesh('grit',v,f,v[:,[0,2]]/3)
+    endpoints.append([(mid,y-.15*reach),(edge,y),(inner,inner_y)])
+    barriers.append((side,edge,y,mid,reach))
+cross=endpoints[0]+endpoints[1][::-1]
+v=pair(*[xyz(*item) for item in cross[2:4]])
+uv=np.column_stack([np.repeat(s,2),np.tile([-crown,crown],n)])
+mesh('road',v,faces(n),uv,np.repeat(np.c_[width,line],2,0),np.repeat(color,2,0))
+border=np.vstack([edges[0][0],[q[-1] for q,y in cross],edges[1][0][::-1],[q[0] for q,y in cross[::-1]]])
+by=np.r_[edges[0][1],[y[-1] for q,y in cross],edges[1][1][::-1],[y[0] for q,y in cross[::-1]]]
+poly=sh.Polygon(border)
+assert poly.is_valid,sh.is_valid_reason(poly)
+def grid(step,inner,outer):
+    a=np.arange(-outer,outer+step,step)
+    offsets=np.stack(np.meshgrid(a,a),-1).reshape(-1,2)
+    cells=np.unique(np.round(p[::step]/step),axis=0)*step
+    pts=np.unique((cells[:,None]+offsets).reshape(-1,2),axis=0)
+    # Break long axis-aligned edges where single-precision vertical Jolt rays miss a BVH boundary.
+    pts+=np.random.default_rng(209+step).uniform(-.15,.15,pts.shape)*step
+    dist,ix=tree.query(pts)
+    return pts[(dist<=outer)&(dist>inner)&(dist>width[ix]+2.25)]
+points=np.vstack([border,grid(2,0,18),grid(8,18,96),grid(32,96,640)])
+points[:,0]=points[:,0].astype('f4')
+points[:,1]=(points[:,1]-5000).astype('f4').astype(float)+5000
+seq=np.arange(len(border))
+tri=triangle.triangulate(dict(vertices=points,segments=np.c_[seq,np.roll(seq,1)],holes=[p[n//2]]),'pcQ')
+f=tri['triangles'].astype(int)
+q=points[len(border):]
+dist,ix=tree.query(q)
+y=ground(q)
+delta=dist-width[ix]
+ey=h[ix]-width[ix]*.02-bank[ix]*np.sum((q-p[ix])*r[ix],1).clip(-width[ix],width[ix])
+# Blend all neighbouring shoulders across a saddle. Inverse-distance
+# weighting gives each surveyed edge an exact boundary condition.
+near=delta<13
+dd,ii=cKDTree(border).query(q[near],k=32)
+weight=1/np.maximum(dd,.02)**4
+ey[near]=(weight*by[ii]).sum(1)/weight.sum(1)
+t=np.clip((delta-2)/12,0,1)
+y=ey+(y-ey)*t*t*(3-2*t)
+v=xyz(points,np.r_[by,y])
+a,b1,c=v[f].transpose(1,0,2)
+normal=np.cross(c-a,b1-a)
+normal/=norm(normal)[:,None]
+steep=(normal[:,1]<.962)&(tree.query((points[f]).mean(1))[0]<20)
+# Bake hillside aspect and forest cover on the common terrain vertices.
+shade=np.zeros(len(v))
+count=np.zeros(len(v))
+light=np.clip(normal@np.array([.55,.55,.63]),-.4,1)
+for col in f.T:
+    np.add.at(shade,col,light)
+    np.add.at(count,col,1)
+shade=.66+.32*shade/np.maximum(count,1)
+mask=tree.query(points)[0]
+shade*=np.where((mask>25)&(mask<130)&(ground(points,True)>0),.48,1)
+shade*=np.where(mask>110,.75+.14*np.sin(v[:,1]*.13),1)
+mesh('snow',v,f[~steep],points/23,col=np.c_[shade,shade,shade,np.ones(len(v))],size=300)
+for axis in [0,2]:
+    mask=steep & ((abs(normal[:,0])>abs(normal[:,2]))==(axis==2))
+    mesh('cut',v,f[mask],v[:,[axis,1]]*[.22,-.22])
+if id==2:
+    import matplotlib.tri as mt
+    ti=mt.Triangulation(*points.T,f)
+    at=mt.LinearTriInterpolator(ti,v[:,1])
+    for side,edge,y,mid,reach in barriers:
+        drop=np.max([y-ground(edge+r*side*t) for t in range(1,6)],0)
+        for t in np.arange(.25,5.01,.25):
+            q=edge+r*side*t
+            drop=np.maximum(drop,y-at(*q.T).filled(y))
+        protect=maximum_filter1d(drop>1.45,29)
+        assert not np.any((drop>2)&~protect)
+        print('barriers',side,'required',sum(drop>2),'protected',sum(protect))
+        for run in np.split(np.arange(n),np.flatnonzero(np.diff(protect))+1):
+            if not protect[run[0]] or len(run)<3:continue
+            stone=np.mean(abs(k[run])>.045)>.13
+            base=xyz(mid,y-.15*reach)[run]
+            end=np.minimum(np.arange(len(run)),np.arange(len(run))[::-1])
+            top=base+np.c_[end*0,.74*np.clip(end/3,.2,1),end*0]
+            base[:,1]-=.04
+            uv=np.c_[np.repeat(s[run]/(3 if stone else 2),2),np.tile([1,0],len(run))]
+            mesh('stone' if stone else 'beam',pair(base,top),faces(len(run)),uv)
+    houses=[]
+    rng=np.random.default_rng(82)
+    for height,foot in info['buildings']:
+        box=sh.minimum_rotated_rectangle(sh.Polygon(foot))
+        if box.distance(poly)<.5 or box.distance(poly)>65:continue
+        corners=np.array(box.exterior.coords)
+        y=np.asarray(at(*corners.T))
+        if np.ptp(y)>3 or not np.isfinite(y).all() or height<1:continue
+        houses.append(box.buffer(4))
+        base=xyz(corners,y-.1)
+        top=xyz(corners,np.full(len(y),y.mean()+height))
+        uv=np.c_[np.repeat(np.arange(5),2),np.tile([1,0],5)]
+        mesh('front',pair(base,top),faces(5),uv)
+        mesh('roof',top[:4],[[0,1,2],[2,3,0]],corners[:4]/5)
+    q=grid(7,3,40)+rng.uniform(-2,2,size=grid(7,3,40).shape)
+    dist,ix=tree.query(q)
+    species=ground(q,True)
+    q=q[(species>0)&(dist>width[ix]+3)&~sh.contains_xy(sh.union_all(houses),*q.T)]
+    dist,ix=tree.query(q)
+    base=xyz(q,at(*q.T)-.35)
+    typ=ground(q,True)
+    j=np.where(typ==1,rng.integers(0,2,len(q)),rng.integers(2,5,len(q)))
+    height=rng.uniform(7,15,len(q))
+    top=base.copy()
+    top[:,1]+=height
+    band=2*(h[ix]>base[:,1]+4).astype(int)+(rng.random(len(q))<.37)
+    assert np.all(np.isfinite(base))
+    assert not np.any(sh.contains_xy(sh.union_all(houses),*q.T))
+    # Solid boles only within recovery distance. No mesh is drawn for them.
+    trunks=base[dist<width[ix]+12]
+    data.extend(struct.pack('<12sII',b'trunk',len(trunks),0))
+    data.extend(trunks.astype('<f4').tobytes())
+    for turn in [0,np.pi/2]:
+        theta=np.arctan2(r[ix,0],-r[ix,1])+turn+rng.uniform(-.78,.78,len(q))
+        side=np.c_[np.cos(theta),theta*0,np.sin(theta)]*height[:,None]*.25
+        verts=np.stack((base-side,base+side,top-side,top+side),1)
+        uv=np.stack([np.c_[(j+a)/5,(band+b)/4] for a,b in [(.01,.99),(.99,.99),(.01,.01),(.99,.01)]],1)
+        mask=dist<(40 if turn==0 else 12)
+        mesh('trees',verts[mask].reshape(-1,3),np.arange(mask.sum())[:,None]*4+[0,1,2,2,1,3],uv[mask].reshape(-1,2))
+    for sign in [-1,1]:
+        q=p[::10]+sign*r[::10]*51
+        keep=(tree.query(q)[0]>40)&~sh.contains_xy(sh.union_all(houses),*q.T)
+        q=q[keep]
+        y=at(*q.T).filled(-5000)-6
+        base=xyz(q,y)
+        top=xyz(q,y+20)
+        ff=faces(len(q)).reshape(-1,6)[norm(np.diff(q,axis=0))<25]
+        mesh('grove',pair(base,top),ff,np.c_[np.repeat(np.arange(len(q))/6,2),np.tile([.495,.005],len(q))])
+    print('houses',len(houses),'trees',len(ix))
+    # Profile in each azimuth, painted from the far ridge to the near one.
+    origin=p[-350]
+    az=np.arange(2048)*np.pi/1024
+    pano=np.asarray(Image.open(out/'art/sky.jpg').resize((2048,1024))).copy()
+    pano=np.vstack([pano,np.tile(pano[-1:],(512,1,1))])
+    prev=0
+    for distance in np.geomspace(20000,260,850):
+        z=far(origin+distance*np.c_[np.sin(az),np.cos(az)])
+        row=(1024-2048/np.pi*np.arctan2(z-h[-350],distance)).astype(int)
+        slope=(z-prev)/distance*210
+        across=np.gradient(z)*326/distance
+        sun=np.clip(.91-.48*slope*np.cos(az-.65)-.48*across*np.sin(az-.65),.56,1.14)
+        snow=np.clip((z-1330)/450,0,1)
+        rgb=(np.array([55,68,65])+snow[:,None]*[155,148,152])*sun[:,None]
+        haze=1-np.exp(-distance/8100)
+        rgb=rgb*(1-haze)+[181*haze,198*haze,215*haze]
+        if np.isscalar(prev):
+            for i in range(2048):pano[row[i]:,i]=rgb[i]
+        else:
+            lower=np.minimum(row,old)
+            upper=np.maximum(row,old)
+            for shift in range(int(max(upper-lower))+1):
+                ok=lower+shift<=upper
+                pano[lower[ok]+shift,ok]=rgb[ok]
+        old=row
+        prev=z
+    Image.fromarray(np.vstack([pano,pano[-512:]])[::2,::-1]).save(out/'art/ridge.jpg',quality=94)
+(out/(name+'.ribbon')).write_bytes(struct.pack('<I',len(data))+zstandard.ZstdCompressor(level=12).compress(data))

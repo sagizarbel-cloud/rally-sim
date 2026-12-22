@@ -1,3 +1,5 @@
+> Historical first pass. See [MC2 review](MC2_REVIEW.md) for the current road, visual assets and results.
+
 # Monte Carlo survey preview
 
 The nine imported sections use the same Centreline, StageArea and StageChunks as SHAKEDOWN. Selection is per launch. The generator, relaxation, gravel berms and rut displacement are bypassed. [Commands and checks](COMMANDS.md) cover the workflow.

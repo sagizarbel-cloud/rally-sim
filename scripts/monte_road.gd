@@ -10,6 +10,19 @@ var distant: PackedByteArray
 var offset: Vector2
 var exposure := PackedFloat32Array()
 var buildings: Array
+var ribbon := PackedByteArray()
+
+func section_at(s: float) -> Dictionary:
+	var p := centreline.point_at(s)
+	var j := mini(centreline.sample_count()-2,centreline._find_segment(s))
+	var t := inverse_lerp(centreline.s_index(j),centreline.s_index(j+1),s)
+	var i := j*32
+	var side := Vector2(ribbon.decode_float(i+16),ribbon.decode_float(i+20)).lerp(Vector2(ribbon.decode_float(i+48),ribbon.decode_float(i+52)),t)
+	p.heading = Vector2(side.y,-side.x).normalized()
+	p.bank = lerpf(ribbon.decode_float(i+24),ribbon.decode_float(i+56),t)
+	p.line = lerpf(ribbon.decode_float(i+28),ribbon.decode_float(i+60),t)
+	p.cold = (p.pos.y-1200.0)*0.0065-lerpf(exposure[j],exposure[j+1],t)*1.6
+	return p
 
 func read_section(index: int) -> void:
 	var path := "res://monte/MC%d" % index
@@ -33,11 +46,20 @@ func read_section(index: int) -> void:
 	for i in data.decode_u32(4):
 		blocks[Vector2i(data.decode_s32(cursor), data.decode_s32(cursor+4))] = cursor + 8
 		cursor += 8 + 8450 + 256
+	if FileAccess.file_exists(path+".ribbon") and not OS.get_cmdline_user_args().has("--before"):
+		var packed := FileAccess.get_file_as_bytes(path+".ribbon")
+		ribbon = packed.slice(4).decompress(packed.decode_u32(0),FileAccess.COMPRESSION_ZSTD)
+		for j in points.size():
+			var pos := j*32
+			points[j] = def.origin+Vector3(ribbon.decode_float(pos),ribbon.decode_float(pos+8),ribbon.decode_float(pos+4))
+			widths[j] = ribbon.decode_float(pos+12)
 	centreline = Centreline.from_points(points, widths, false)
 	timed_start_s = centreline.s_index(150)
 	timed_end_s = centreline.s_index(points.size()-151)
 	_sealed = [{"s0":0.0, "s1":centreline.length()}]
 	_build_bank_curvature()
+	if not ribbon.is_empty():
+		return
 	_mark_stacked(points, widths)
 	# Certify whole 1 m squares inside the minimum sealed half-width. The
 	# nearest vertex cannot be farther than this witness, and projection

@@ -48,6 +48,8 @@ const ROAD_CLASS_TARMAC_FALLBACK := 4.0
 # physics tick per consumer: D1 measured a per-call Dictionary on exactly this path at 0.487 ms/tick
 # against 0.153 for the same work returned by value, which is why the single-field accessors below
 # exist at all. Returning a 3-element Array here would put that cost straight back.
+var _track := 0.0
+var _loose := 0.0
 var _winter_area
 var _cold := 0.0
 
@@ -61,7 +63,11 @@ func _resolved_grip() -> float:
 	var c = _winter_area.car
 	var factor := lerpf(1.0, c.mc_damp, smoothstep(0, 1, _cold))
 	factor = lerpf(factor, c.mc_ice, smoothstep(1, 2, _cold))
-	return _grip_for(Surface.ASPHALT) * lerpf(factor, c.mc_snow, smoothstep(2, 3, _cold))
+	factor = lerpf(factor, c.mc_snow, smoothstep(2, 3, _cold))
+	if not _winter_area.gen.ribbon.is_empty():
+		var clean: float = c.mc_clean*_track
+		factor = lerpf(factor*(1.0-_loose*(1.0-clean)),1.0,clean*smoothstep(0.0,2.0,_cold)*0.45)
+	return _grip_for(Surface.ASPHALT)*factor
 
 func _resolved_class() -> float:
 	var base := lerpf(_road_class_for(_ra), _road_class_for(_rb), _rt)
@@ -123,7 +129,14 @@ func _resolve_area(a, x: float, z: float) -> void:
 	if a is StageArea and a.imported and a.car != null:
 		_pure(Surface.ASPHALT)
 		_winter_area = a
-		_cold = a.winter_at(x,z)
+		if not a.gen.ribbon.is_empty():
+			var np: Dictionary = a._nearest(x,z)
+			var p: Dictionary = a.gen.section_at(np.s)
+			_cold = clampf(p.cold+a.car.mc_winter*12.0-6.0,0,3)
+			_track = exp(-pow((absf(-np.lateral-p.line)-0.75)/0.42,2))
+			_loose = 0.025*minf(absf(p.curvature)*20.0,1.0)
+		else:
+			_cold = a.winter_at(x,z)
 		return
 	if a.has_method("road_mix_at"):
 		_ra = Surface.DIRT

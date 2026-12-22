@@ -257,6 +257,8 @@ func sample_at(x: float, z: float) -> Vector3:
 	if imported:
 		# Crossfall drains the crown, with limited camber toward the inside of bends.
 		var crossfall := clampf(gen.bank_curvature_at(s) * bank_gain, -bank_max, bank_max)
+		if not gen.ribbon.is_empty():
+			crossfall = gen.section_at(s).bank
 		var deck := road_y + crossfall * signed - 0.02 * lat
 		return Vector3(lerpf(deck, base, smoothstep(half + 1.5, half + shoulder, lat)), blend, lat-half)
 
@@ -319,7 +321,7 @@ func on_road(x: float, z: float) -> bool:
 	if gen == null or gen.centreline == null or not near_road(x, z):
 		return false
 	var np := _nearest(x, z)
-	return absf(float(np["lateral"])) < float(np["width"]) * 0.5 + 1.0
+	return absf(float(np["lateral"])) < float(np["width"]) * 0.5 + (0.0 if imported and not gen.ribbon.is_empty() else 1.0)
 
 func _nearest(x: float, z: float) -> Dictionary:
 	## ONE nearest_point per position, however many consumers ask for it. The ground map calls
@@ -395,7 +397,7 @@ func _build() -> void:
 	## stage in one slab is 18 billion cells at the 1.41 m the road edges need. The chunk manager
 	## owns the same height function; see scripts/stage_chunks.gd for why the cost that forced this
 	## design is sample_at() and not the collider cook the plan expected.
-	chunks = StageChunks.new()
+	chunks = preload("res://scripts/mc_ribbon.gd").new() if imported and not gen.ribbon.is_empty() else StageChunks.new()
 	chunks.name = "Chunks"
 	chunks.area = self
 	chunks.car = car
@@ -502,6 +504,8 @@ func _grid_value(key: Vector2i) -> float:
 	return _potential[key]
 
 func winter_at(x: float,z: float) -> float:
+	if not gen.ribbon.is_empty():
+		return clampf(gen.section_at(_nearest(x,z).s).cold + car.mc_winter*12.0-6.0,0,3)
 	var side_scale := 1 if gen.tight.has(chunks.key_at(x,z)) else 4
 	var u := x*4.0/(_cs*side_scale)
 	var v := z*4.0/(_cs*side_scale)

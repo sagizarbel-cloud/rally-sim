@@ -73,12 +73,19 @@ func _ready() -> void:
 		_build_plume_configs()
 	else:
 		_build_configs()
+		if world._stage_area.imported and not world._stage_area.gen.ribbon.is_empty():
+			for keys in [["road"],["snow","cut","grit"],["beam","stone"],["front","roof"]]:
+				_configs.insert(1,["omit "+str(keys[0]),_mc_visibility.bind(keys,false),_mc_visibility.bind(keys,true)])
 	# --bench-rows=a,b keeps only the rows whose names start with one of the given prefixes (plus
 	# their order): short A/B runs of a few rows, e.g. engine settings that need a restart
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--bench-rows="):
 			var keep: Array = Array(a.substr(13).split(","))
 			_configs = _configs.filter(func(c): return keep.any(func(k): return str(c[0]).begins_with(str(k))))
+
+func _mc_visibility(keys: Array, enabled: bool) -> void:
+	for key in keys:
+		get_tree().set_group("mc_"+key,"visible",enabled)
 
 func _build_plume_configs() -> void:
 	# Run 3 (2026-12-22). Run 2 found the BIG plumes' extra cost over Astra's shader was the fog:

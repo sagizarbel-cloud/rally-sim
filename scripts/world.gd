@@ -219,7 +219,13 @@ func _build_stage_area(stage) -> StageArea:
 	area.def = sdef
 	add_child(area)
 	stage.ground_map.areas.append(area)
-	if area.imported and g.title.begins_with("MC2"):
+	if area.imported and g.title.begins_with("MC2") and not g.ribbon.is_empty():
+		var panorama := PanoramaSkyMaterial.new()
+		panorama.panorama = preload("res://scripts/mc_ribbon.gd").picture("ridge")
+		_env.sky = Sky.new()
+		_env.sky.sky_material = panorama
+		_env.sky_rotation.y = PI
+	elif area.imported and g.title.begins_with("MC2"):
 		preload("res://scripts/monte_scenery.gd").new().build(area)
 	return area
 
@@ -648,6 +654,14 @@ func _apply_tod(i: int) -> void:
 	# moonlight the direct beam is weak and the sky's share of the light is much larger, so cutting
 	# the fill there made shadows near-black. Scale the cut by how strong the sun is.
 	var sun_share: float = clampf((float(p["energy"]) - 0.3) / 0.75, 0.0, 1.0)
+	if _stage_area != null and _stage_area.imported and not _stage_area.gen.ribbon.is_empty():
+		var shade := clampf(float(p["energy"])/1.1,.18,1.0)
+		for key in ["trees","grove","beam"]:
+			var mat = _stage_area.chunks.materials.get(key)
+			if mat != null:
+				mat.albedo_color = Color(shade,shade,shade)
+		if _env.sky.sky_material is PanoramaSkyMaterial:
+			_env.sky.sky_material.energy_multiplier = shade
 	_env.ambient_light_energy = float(p["ambient"]) * lerpf(0.95, 0.55, sun_share)
 	# ...and moon shadows are soft-edged and faint, not stencils: the moon is a weak, broad source.
 	_sun.shadow_opacity = lerpf(0.6, 1.0, sun_share)

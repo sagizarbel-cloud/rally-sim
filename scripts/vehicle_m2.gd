@@ -140,6 +140,7 @@ const CAR_MODELS := ["Box car (legacy)", "Astra stylised", "Astra WRC97 (real si
 @export var mc_winter := 0.48
 @export var mc_damp := 0.8
 @export var mc_snow := 0.38
+@export var mc_clean := 0.55
 @export var mc_ice := 0.17
 @export var stage_seed := 20260828.0     # STAGE: whole-stage seed. Same seed = same stage, exactly.
 @export var stage_sinuosity := 0.85      # STAGE: 0 = direct, 1 = as twisty as the design speed allows
