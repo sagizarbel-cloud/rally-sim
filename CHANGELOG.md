@@ -35,7 +35,9 @@ and ignition had to give up their buttons and moved to LB and RB. Full list in `
   menu. Godot's focus navigation is not used because it also listens to the arrow keys and left stick,
   which are steering. The game runs on behind a menu, so d-pad, A and B are taken off the driving
   actions while one is open. Taking them also releases them, or a held handbrake would stick.
-- Checked headless with simulated presses, 36 checks: every button above, menu navigation, and Y tap
+- **Map picker** (`map_picker.gd`): first row of both menus, in the car picker's style, on sagi's ask.
+  Does what [B] does. Holding left / right does not repeat on it, so it cannot race through maps.
+- Checked headless with simulated presses, 42 checks: every button above, menu navigation, and Y tap
   and hold on all four tracks (put back 0.03 m from the centreline or closer, facing along the road).
 
 ## 2026-12-22, afternoon (wired Xbox pad: listed but dead, now read directly)

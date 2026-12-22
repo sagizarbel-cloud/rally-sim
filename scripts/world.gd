@@ -311,6 +311,11 @@ func _build_pad_controls(car: Node3D, stage, tt, hud: CanvasLayer, tuning: Canva
 	menu.hud = hud
 	menu.tuning = tuning
 	hud.tuning = tuning
+	for box in [hud._menu.get_child(0), tuning.top_box]:   # first row under the title of each menu
+		var maps: HBoxContainer = load("res://scripts/map_picker.gd").new()
+		maps.time_trial = tt
+		box.add_child(maps)
+		box.move_child(maps, 1)
 	add_child(menu)
 	var resp: Node = load("res://scripts/pad_respawn.gd").new()
 	resp.name = "PadRespawn"

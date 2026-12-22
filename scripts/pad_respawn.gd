@@ -38,6 +38,11 @@ func _restart() -> void:
 		await get_tree().physics_frame
 
 func _to_nearest_road() -> void:
+	# On a stage, road_reset.gd (PR 13) knows which leg of a stacked hairpin the car was on; the nearest
+	# road on the map alone can be the leg above or below. Absent until that PR merges.
+	var rr := get_node_or_null("../RoadReset")
+	if rr != null and rr.back_to_road():
+		return
 	var p: Vector3 = car.global_position
 	var on_stage: bool = stage_area != null and stage_area.in_area(p.x, p.z)
 	var cl: Centreline = null

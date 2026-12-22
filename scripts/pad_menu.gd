@@ -50,7 +50,8 @@ func _process(delta: float) -> void:
 		_repeat_t -= delta
 		if _repeat_t <= 0.0:
 			_repeat_t = REPEAT_EVERY
-			_dpad(_held)
+			if _held in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN] or _sel is Slider:
+				_dpad(_held)             # a held press must not race through maps or cars
 	_mark.visible = _sel != null
 	if _sel != null:
 		var r := _sel.get_global_rect().grow(4.0)
