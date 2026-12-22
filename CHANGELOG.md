@@ -20,6 +20,33 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-22, afternoon (WRC97 is now the default car)
+
+Grep words: *old dash*, *new dash*, *default car*, *game starts in the wrong car*.
+
+sagi, playing a build off main: "the dash is the old dash - the new dash should replace it in the main
+build". Main started in Astra stylised, which uses the game's primitive cockpit and cluster mount.
+`car_model` now defaults to 2 (Astra WRC97), so the game starts with Astra's WRC97 cockpit, its
+binnacle-mounted cluster and the new dash camera. The stylised and box cars stay in the Tab picker.
+Physics note: this makes the WRC97 geometry (wb 2.52, track 1.51, roll 1.74 deg/g vs 1.47) the
+default handling. sagi has driven it, but there is no handling verdict on record yet.
+
+## 2026-12-22, later (WRC97 drive: dash view roof-blocked, lowered + wider; cockpit verdict good)
+
+Grep words: *dash camera too high*, *roof blocks the dash view*, *dash view fov*, *can't see the
+shifter*, *camera per car model*.
+
+sagi drove the WRC97 (test copy of PR 10): "cockpit view is good - tho the shifter is not visible
+... the dashboard view is too high up - the roof is blocking 1/3 of it". The WRC97 roof is true
+height (origin +0.96) and its cage bar sits just under it, so the legacy dash eye (0.82) looked into
+them. `vehicle_m2.camera_mounts()` now gives each car its interior mounts; world.gd applies them at
+start and on every `model_changed`. WRC97 dash: (-0.35, 0.71, -0.14), pitch -14, fov 96 (was 0.82 / z 0.08 /
+-12 / 86). sagi compared renders of 10/15/20 cm closer x 9/14/18 deg down and chose 20 cm / 14 deg (at
+9 deg the gear number fell off the bottom of a 16:10 screen): roof and cage
+out of view, big gauges, bonnet visible. The shifter
+sits by the driver's hip, below and right of the eye - a wider FOV does not reach it; the right-stick
+look-around does.
+
 ## 2026-12-22 (Astra WRC97 true-size car + interior; car model switch at the top of Tab)
 
 Grep words: *car model switch*, *switch car*, *WRC97 model*, *realistic car*, *working shifter*,
