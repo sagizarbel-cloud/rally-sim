@@ -94,6 +94,23 @@ Prove it: build one 300 m stretch this way first, near km 5.9 with the col and t
 it beside the current version in pictures from the driver's eye, with triangle counts and frame cost
 for both. Go on only if it looks better AND is cheaper; otherwise improve the pictures first.
 
+ROAD MARKINGS (part of the look)
+- On some stretches, paint white lines along both edges of the asphalt, like a normal French road.
+  They are there to help me judge scale, width and where the car is, so I must see them clearly from
+  the driver's seat and well ahead into a bend.
+- Real French size: 15 cm wide, 3 m dash and 3.5 m gap (type T2, width 3u with u = 5 cm). Source:
+  https://equipementsdelaroute.cerema.fr/IMG/pdf/iisr_7epartie_vc_20250404.pdf
+- Set them about 15 cm inside the asphalt edge (my choice; the rule gives no distance), at a constant
+  distance as the width changes. Add a centre line only where the road is at least 5.2 m wide and
+  imagery shows one.
+- Put them where imagery shows them. Where it does not tell, choose the wider, better kept parts, the
+  col and the villages. Marked stretches are long (at least 200 m), begin and end at a believable
+  place such as a junction, village or change of asphalt, and leave the narrow old parts bare. List
+  which stretches have lines, and which of those are from imagery and which you chose.
+- Worn, cracked and dirty in places, and hidden where snow or ice covers the road. Crisp at a
+  distance, without shimmer. They follow the smoothed road edge, never float, and add no bump.
+  No grip change.
+
 3. WALLS AND GUARD RAILS
 - Every drop of more than 2 m within 5 m of the edge has a barrier: low stone parapet at hairpins and
   old masonry, steel W-beam rail elsewhere. Leave one out only where imagery shows an open edge, and
@@ -121,6 +138,7 @@ PROVE IT, with checks that can FAIL
 - Verge to 8 m from the edge: no height change over 0.3 m within 1 m unless a wall or rock mesh
   covers it; no jump where legs meet.
 - Tracks at least as grippy as beside them at weather 0, 0.25, 0.5, 0.75 and 1.
+- Edge lines stay on the asphalt, 15 cm +/- 5 cm inside its edge, along every marked stretch.
 - No floating, buried or road-crossing scenery; no trees in buildings; no unprotected drops.
 - All earlier checks still run on all nine sections. Two known failures to resolve or explain: MC2 and
   MC4 are about 70 m short, and six sections fail the hairpin match. If the reference is at fault,
