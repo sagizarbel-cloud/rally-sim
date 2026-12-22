@@ -1,7 +1,7 @@
 # Commands you should know
 
 **Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-22, the
-Monte Carlo map merged with main (`--mc=1` to `--mc=9`).
+Monte Carlo map merged with main (`--mc=1` to `--mc=9`) and PR 13 (pace notes, road reset).
 
 All commands run in Terminal on the Mac. `G` below is shorthand for Godot:
 
@@ -68,12 +68,12 @@ python3 tools/framelog_report.py "$HOME/Library/Application Support/Godot/app_us
 | I | ignition (restart a stalled engine) |
 | T | drive mode |
 | 1 / 2 / 3 | diff presets: open / viscous / rally |
-| R | reset the car (fresh tyres) |
+| R | restart from the start line (fresh tyres). On a stage, going 12 m off the road puts you back on it by itself |
 | B | next circuit / stage: dirt circle, rally loop, asphalt ring, SHAKEDOWN |
 | C | camera: chase, cockpit, dash, hood |
 | V | look back |
 | L | time of day: noon, morning, evening, night |
-| Tab | tuning panel (first row: car model - Box car, Astra stylised, Astra WRC97) |
+| Tab | tuning panel (first row: car model - Box car, Astra stylised, Astra WRC97; the game starts in WRC97) |
 | H | HUD menu (keys can be rebound inside it) |
 | + / - | HUD bigger / smaller |
 | P | debug: puncture a tyre |
