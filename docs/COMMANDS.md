@@ -1,8 +1,8 @@
 # Commands you should know
 
 **Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-22, the
-Monte Carlo map merged with main (`--mc=1` to `--mc=9`) and PR 13 (pace notes, automatic road reset
-on stages; [F] close fog).
+Monte Carlo map merged with main (`--mc=1` to `--mc=9`), PR 13 (pace notes, automatic road reset on
+stages; [F] close fog), and wired Xbox pad support with sagi's button layout (listed under Gamepad).
 
 All commands run in Terminal on the Mac. `G` below is shorthand for Godot:
 
@@ -77,7 +77,7 @@ python3 tools/framelog_report.py "$HOME/Library/Application Support/Godot/app_us
 | F | close fog on / off: past 100 m, or 20 m below you (above you on a climb), nothing is seen or drawn. Distance and height are in the Tab panel |
 | L | time of day: noon, morning, evening, night |
 | Tab | tuning panel (first row: car model - Box car, Astra stylised, Astra WRC97; the game starts in WRC97) |
-| H | HUD menu (keys can be rebound inside it) |
+| H | menu: HUD, resolution, and the tuning panel (its key can be rebound inside it) |
 | + / - | HUD bigger / smaller |
 | P | debug: puncture a tyre |
 | G | all surface effects off / on |
@@ -85,7 +85,33 @@ python3 tools/framelog_report.py "$HOME/Library/Application Support/Godot/app_us
 | K | dust plume material: game shader, old material, Astra |
 | N | big dust plumes on / off |
 
-The PS4 pad works too. Its layout is in `scripts/world.gd` `_setup_input()`.
+## Gamepad
+
+A PS4 pad or a wired Xbox One / Series pad. Plug it in before or after starting the game.
+
+| Xbox | PS4 | Does |
+|---|---|---|
+| RT / LT | R2 / L2 | throttle / brake |
+| left stick | left stick | steer |
+| left stick click | L3 | look back on / off |
+| right stick | right stick | look around |
+| right stick click | R3 | change camera |
+| A | Cross | gear up |
+| X | Square | gear down |
+| B | Circle | handbrake |
+| Y, tap | Triangle | back onto the nearest road (tyre wear and damage kept, clock keeps running) |
+| Y, hold 0.6 s | Triangle | restart the track, same as R |
+| View (left of the Xbox button) | Share | drive mode |
+| Menu (right of the Xbox button) | Options | open / close the menu |
+| LB | L1 | clutch (manual-clutch mode) |
+| RB | R1 | ignition (restart a stalled engine) |
+| D-pad left / right | same | next circuit / time of day |
+| D-pad up / down | same | HUD bigger / smaller |
+| (none) | touchpad click | next diff preset |
+
+**While a menu is open:** d-pad up / down moves, left / right changes the value, A selects, B goes
+back. Hold the d-pad to run through a long list. The tuning panel is inside the menu, under "Car
+model and tuning". The game keeps running behind it, but these buttons no longer reach the car.
 
 ## Monte Carlo preview
 

@@ -26,8 +26,8 @@ feel-verification instrument this project has._
   `stage.*`/dict access → `var x: Type = ...`); unshaded `StandardMaterial3D` ignores
   emission; macOS has no `timeout` (use `--quit-after N`, N = frames).
 - **Input (updated 2026-08-11):** the **PS4 DualShock 4 is detected and in use** — analog
-  throttle/brake are live and bypass the virtual-pedal shaping. The wired Xbox One pad is
-  still invisible to Godot 4/macOS. Earlier phases were written assuming keyboard only;
+  throttle/brake are live and bypass the virtual-pedal shaping. The wired Xbox pad gets no
+  input through Godot 4.4/macOS and is read by `scripts/xbox_pad.gd` instead (2026-12-22). Earlier phases were written assuming keyboard only;
   keyboard must keep working, but analog paths are now testable rather than theoretical.
 - Keyboard input map is built in `world.gd` `_build_input()` (`_add_keys`, ~line 218).
   New keys go there.

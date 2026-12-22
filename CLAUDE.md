@@ -56,7 +56,7 @@ with one of these, confirm WHICH of the four before changing anything - the fixe
 - **Terrain invisible from above but solid from below = TRIANGLE WINDING, not normals or shaders.** It has bitten this project twice (M5's stage, then D3's `stage_area.gd`). A grid quad must be wound `a,b,c` / `b,d,c` with `a=(i,j) b=(i+1,j) c=(i,j+1) d=(i+1,j+1)` so the TOP is the front face — copy the order from `stage.gd`, don't re-derive it. (Distinct from `cull_mode = CULL_DISABLED`, where a back-to-front face renders DARK rather than invisible.) Verify with a screenshot from above AND below before theorising.
 - Unshaded `StandardMaterial3D` ignores emission → toggle `albedo_color` instead.
 - macOS has NO `timeout` command → use Godot's `--quit-after N` (N = FRAMES).
-- Controllers: the **PS4 DualShock 4 IS detected** (confirmed driving since 2026-08-09) — analog throttle/brake are live and bypass the virtual-pedal shaping, pad layout in `world.gd` `_setup_input()`. The **wired Xbox One pad is still not detected** on Godot 4/macOS (engine bug). The HUD `input` line names whichever pad is live.
+- Controllers: the **PS4 DualShock 4 IS detected** (confirmed driving since 2026-08-09) — analog throttle/brake are live and bypass the virtual-pedal shaping, pad layout in `world.gd` `_setup_input()`. A **wired Xbox One/Series pad** is listed by Godot 4.4 but macOS (15.0) never delivers its input, so `scripts/xbox_pad.gd` + the native helper in `tools/xbox_pad/` read it directly (rebuild with `build.sh` there). A button mapping does not help: `is_joy_known()` is false for every pad on 4.4/macOS and that is harmless. The HUD `input` line names whichever pad is live.
 
 ## Key files (scripts/)
 - `world.gd` — bootstrap + wiring, input map, environment / time-of-day.
