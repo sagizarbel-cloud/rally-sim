@@ -984,13 +984,14 @@ func _physics_process(delta: float) -> void:
 			_emit(i, "plume", 0.0, delta, cp, kick, col, lit, 1.0, 1.0, 1.0)
 			_emit(i, "gravel", 0.0, delta, cp, kick, col.darkened(0.14), lit, gravel_d, 1.0, 1.0, release_gravel)
 			# ASPHALT SMOKE
-			var press: float = smoke_frac(float(w.temp), float(w.Fz), vs, grip)
+			var dry := 1.0 - smoothstep(0.0, 1.0, stage.ground_map.winter_at(cp.x, cp.z))
+			var press: float = smoke_frac(float(w.temp), float(w.Fz), vs, grip) * dry
 			_build[i] = smoke_build(_build[i], press, delta)
-			_emit(i, "smoke", smoke_emit_at(_build[i]) * smoke_scale, delta, cp, kick,
+			_emit(i, "smoke", smoke_emit_at(_build[i]) * smoke_scale * dry, delta, cp, kick,
 					Color(0.90, 0.90, 0.92), lit, smoke_diameter_at(_build[i]),
 					smoke_density_at(v, _build[i]), 1.0, smoke_release)
 			if lay and sa > 0.12:
-				_lay_mark(cp, w.contact_normal, fwd, clampf(sa, 0.0, 1.0))   # ASPHALT TIRE TRACKS
+				_lay_mark(cp, w.contact_normal, fwd, clampf(sa, 0.0, 1.0) * dry)   # ASPHALT TIRE TRACKS
 		else:
 			_emit(i, "smoke", 0.0, delta, cp, kick, Color.WHITE, lit, 1.0, 1.0, 1.0, smoke_release)
 			_build[i] = maxf(_build[i] - delta / maxf(smoke_decay_time, 0.05), 0.0)

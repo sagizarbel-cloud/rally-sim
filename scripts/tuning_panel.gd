@@ -216,6 +216,10 @@ var _specs := [
 	# slider clamped its own display to 99999, so the default seed was off the end of its own dial:
 	# once you moved it you could never get back to the stage you had been driving, and Reset could
 	# not restore it either (Reset writes the captured default THROUGH this slider, which clamped it).
+	["MC dry to snowy", "mc_winter", 0.0, 1.0, 0.01, func(v): return "%.2f" % v],
+	["MC damp grip", "mc_damp", 0.0, 1.0, 0.01, func(v): return "%.2f" % v],
+	["MC snow grip", "mc_snow", 0.0, 1.0, 0.01, func(v): return "%.2f" % v],
+	["MC ice grip", "mc_ice", 0.0, 1.0, 0.01, func(v): return "%.2f" % v],
 	["Stage seed (M2)",      "stage_seed",         1.0, 99999999.0, 1.0,  func(v): return "%d" % int(v)],
 	["Stage sinuosity (M2)", "stage_sinuosity",    0.05,     1.0,  0.05,  func(v): return "%.2f" % v],
 	["Stage elevation (M2)", "stage_elevation",    0.0,      1.0,  0.05,  func(v): return "%.2f" % v],

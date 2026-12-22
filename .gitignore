@@ -1,3 +1,5 @@
 .godot/
 .DS_Store
 .last_check
+
+.mc-cache/

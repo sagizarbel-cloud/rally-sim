@@ -138,6 +138,8 @@ func _process(_delta: float) -> void:
 	var gm = stage.ground_map if stage != null and stage.get("ground_map") != null else null
 	if use_map and gm != null:
 		asph = 1.0 if gm.audio_at(car.global_position.x, car.global_position.z) == &"asphalt" else 0.0
+		if asph > 0.0:
+			asph *= 1.0 - smoothstep(0.0, 2.5, gm.winter_at(car.global_position.x, car.global_position.z))
 	else:
 		var gsrc = stage if stage != null else car.surface_source
 		if gsrc != null and gsrc.has_method("grip_at"):

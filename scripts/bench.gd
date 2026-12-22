@@ -324,8 +324,8 @@ func _report() -> void:
 	var base: float = _results[0]["median_ms"]
 	var lines := PackedStringArray()
 	lines.append("Rally Sim GPU benchmark%s  %s" % [" - DIRT/DUST PLUMES" if _plumes else "", Time.get_datetime_string_from_system()])
-	lines.append("renderer=%s  window=%s  path: SHAKEDOWN s=%.0f.. at %.0f m/s, noon, chase cam, uncapped" % [
-		ProjectSettings.get_setting("rendering/renderer/rendering_method"), str(get_tree().root.size), _s0, SPEED])
+	lines.append("renderer=%s  window=%s  path: %s s=%.0f.. at %.0f m/s, noon, chase cam, uncapped" % [
+		ProjectSettings.get_setting("rendering/renderer/rendering_method"), str(get_tree().root.size), area.gen.title if area.imported else "SHAKEDOWN", _s0, SPEED])
 	lines.append("engine=%s  vsync_mode=%d (0 = disabled)  max_fps=%d  frame time = wall clock between frames" % [
 		Engine.get_version_info()["string"], DisplayServer.window_get_vsync_mode(), Engine.max_fps])
 	lines.append("%-32s %9s %9s %9s %8s %9s %8s %7s %s" % ["config", "median", "p5", "p95", "avg fps", "vs base", "cpu", "tris", "draws"])
@@ -390,6 +390,8 @@ func _on_node_added(n: Node) -> void:
 func _apply_forest_to(g: GeometryInstance3D) -> void:
 	# Only the "TreesShadow" silhouettes cast shadows (see StageForest.attach), so hiding them is
 	# exactly "trees cast no shadow" with the visible trees untouched.
+	if g.name == &"TreesWinterFar":
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if _forest_mode == "noshadow" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if _forest_mode == "hidden":
 		g.visible = false
 	elif _forest_mode == "noshadow":

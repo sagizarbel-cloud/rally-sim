@@ -20,6 +20,19 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-22 (Monte Carlo map merged with main, local branch claude/monte-carlo-combined)
+
+Grep words: *old dash on the Monte Carlo map*, *winter trees missing until close*, *smoke on snow*.
+
+Astra's map (`ff8fef1`, built on `221d158`) merged into main `d78e835`, so the nine sections run with
+the car model switch, the new dust plumes, the new asphalt smoke and the frame logger. No car physics
+changed. Two places needed both sides' intent, not just one:
+- **ASPHALT SMOKE:** main's column (`smoke_emit_at`) is kept, scaled by Astra's `dry`, so a column
+  built on dry road stops showing on damp, icy or snowy road.
+- **Bare winter trees** now use main's `settle()` fix. They were born with the 10 m swap margin that
+  hid trees 70-90 m from the camera after a re-bake (see 2026-11-26).
+Not driven, and no frame time measured on the combined build.
+
 ## 2026-12-22 (Astra WRC97 true-size car + interior; car model switch at the top of Tab)
 
 Grep words: *car model switch*, *switch car*, *WRC97 model*, *realistic car*, *working shifter*,
@@ -135,6 +148,25 @@ game's own plume material, not Astra's, but bench both before Astra's is removed
   before the lerp, leaving a quarter of that pull. 1.0 restores the old feel.
 - "Started with the old model": the Mac had never imported `assets/car/body.glb` (no entry in
   `.godot/imported`), so the loader fell back to the primitive car. Fix = one `--import`.
+
+## 2026-12-22 — Monte Carlo preview, sudden drops at bridges and steep lips on stacked hairpins
+
+The separate astra/monte-carlo worktree imports nine sections. MC2 COL DE TURINI
+is the drive preview. The supplied gates measure 6,130.0 m on the game line.
+The first elevation pass interpolated through missing BD TOPO Z values of −1000 m.
+Near tunnel portals the profile dropped more than 200 m in a metre. Exclude those
+sentinels before interpolation, fit the lidar to the road approaches and reject
+isolated returns on cliff faces. IGN's general HIGHRES layer repeated roughly
+4 m blocks in the 1 m request. The native Lambert-93 lidar MNT resolved them.
+
+At MC3 road station 5601 m the two legs are 6.7 m apart with 6.8 m vertical
+separation. The old 1.40625 m lattice let a triangle reach the wrong bank.
+Local fourfold subdivision reduced the worst sampled edge-to-centre discrepancy
+from 3.503 m to 0.361 m on MC3 and from 1.116 m to 0.745 m on MC2.
+The remaining MC2 maximum is by the width transition at the col.
+All 662,803 Jolt rays hit ground with zero sampled seam step.
+MC2 ran 692.29 s under scripted controls with 1.28 m maximum lateral offset.
+No user drive verdict yet. See docs/MONTE_CARLO.md for failed tolerances.
 
 ## 2026-12-21, evening (Astra's first car model in the game: white tyres fixed, roll cage poking out fixed)
 

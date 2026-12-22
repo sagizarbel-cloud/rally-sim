@@ -35,6 +35,8 @@ var collide := true                      ## trunks near the car are solid
 var _seed := 0
 var _noise: FastNoiseLite
 var _ends: Array = []                    ## road ends: no trees in front of the tunnel mouths
+var bare: ArrayMesh
+var bare_silhouette: ArrayMesh
 var mesh_near: ArrayMesh
 var mesh_far: ArrayMesh
 var _mat: ShaderMaterial
@@ -101,6 +103,9 @@ var mat_baked: ShaderMaterial
 
 func _init(a) -> void:
 	area = a
+	if area.imported:
+		bare = _winter_tree(false)
+		bare_silhouette = _winter_tree(true)
 	_seed = int(area.def.seed)
 	_noise = FastNoiseLite.new()
 	_noise.seed = _seed & 0x7FFFFFFF
@@ -231,6 +236,7 @@ const TREES_CACHE_MAX := 4096
 func chunk_trees(k: Vector2i, o: Vector3, span: float) -> Dictionary:
 	if _trees.has(k):
 		return _trees[k]
+	var bare_xf: Array = []
 	var xf: Array = []
 	var tint: Array = []
 	var trunks := PackedVector4Array()
@@ -254,6 +260,11 @@ func chunk_trees(k: Vector2i, o: Vector3, span: float) -> Dictionary:
 			var dens_clear: float = smoothstep(-0.55, -0.15, nv)
 			if _u(h2) >= dens_clear:
 				continue
+			var kind := 1
+			if area.imported:
+				kind = area.gen.forest_type(px, pz)
+				if kind == 0:
+					continue
 			var near_end := false
 			for p in _ends:
 				var pe: Vector3 = p
@@ -286,6 +297,10 @@ func chunk_trees(k: Vector2i, o: Vector3, span: float) -> Dictionary:
 			b = Basis(Vector3(lean.z, 0.0, -lean.x).normalized() if lean.length() > 1e-4 else Vector3.RIGHT,
 					lean.length()) * b
 			b = b * Basis.from_scale(Vector3(wid, hgt, wid))     # scale in the tree's own frame
+			if kind == 2 or (kind == 3 and _u(h3 >> 11) > 0.5):
+				bare_xf.append(Transform3D(b, Vector3(px, py, pz)))
+				trunks.append(Vector4(px, py, pz, maxf(hgt * 0.011, 0.16)))
+				continue
 			xf.append(Transform3D(b, Vector3(px, py, pz)))
 			# tint: blue-green to yellow-green, a little brighter or darker per tree
 			var hue: float = _u(h2 >> 11)
@@ -293,7 +308,7 @@ func chunk_trees(k: Vector2i, o: Vector3, span: float) -> Dictionary:
 			tint.append(Color(lerpf(0.86, 1.10, hue) * val, val, lerpf(1.06, 0.84, hue) * val))
 			trunks.append(Vector4(px, py, pz, maxf(hgt * 0.014, 0.18)))
 			occ.append_array([px, py, pz, hgt, wid])
-	var rec := {"xf": xf, "tint": tint, "trunks": trunks, "occ": occ}
+	var rec := {"bare": bare_xf, "xf": xf, "tint": tint, "trunks": trunks, "occ": occ}
 	_trees[k] = rec
 	_trees_order.append(k)
 	while _trees_order.size() > TREES_CACHE_MAX:
@@ -325,6 +340,28 @@ func attach(mi: Node3D, g: Dictionary, lod: int) -> void:
 	## Hang this chunk's trees off its ground mesh. A full-detail chunk carries both meshes and lets
 	## the renderer swap them by camera distance (visibility ranges, measured to the chunk's centre);
 	## a coarse chunk is only ever far away, so it carries the silhouettes alone.
+	if area.imported and not g.bare.is_empty():
+		var bark: Array = []
+		bark.resize(g.bare.size())
+		bark.fill(Color.WHITE)
+		var winter: GeometryInstance3D = null
+		if lod == 1:
+			winter = instances(g.bare, bark, bare, false)
+			winter.name = "TreesWinter"
+			winter.visibility_range_end = detail_m
+			mi.add_child(winter)
+		var silhouette := instances(g.bare,bark,bare_silhouette,true)
+		silhouette.name = "TreesWinterFar"
+		if lod == 1:
+			silhouette.visibility_range_begin = detail_m
+			var shade := instances(g.bare,bark,bare_silhouette,true)
+			shade.name = "TreesShadow"
+			shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			shade.visibility_range_end = detail_m
+			mi.add_child(shade)
+			# Born with NO margin, like the spruces below - see settle() for why.
+			_fresh.append([Engine.get_frames_drawn(), winter, shade, silhouette])
+		mi.add_child(silhouette)
 	var xf: Array = g["xf"]
 	if xf.is_empty():
 		return
@@ -400,3 +437,63 @@ func trunk_body(trunks: PackedVector4Array) -> StaticBody3D:
 		col.position = Vector3(t.x, t.y + 2.5, t.z)
 		body.add_child(col)
 	return body
+
+# Leafless broadleaf silhouette. Height and yaw come from the existing forest lattice.
+func _winter_tree(silhouette: bool) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_branch(st,Vector3.DOWN*0.055,Vector3.UP*0.85,0.012,silhouette)
+	for i in 16:
+		var arm := Vector3.RIGHT.rotated(Vector3.UP,i*2.4)
+		var start := Vector3.UP*(0.18+i*0.04)
+		var tip := start+arm*(0.20-i*0.008)+Vector3.UP*0.22
+		_branch(st,start,tip,0.005,silhouette)
+		for signum in [-1,1]:
+			var twig := tip+arm.rotated(Vector3.UP,signum*0.85)*0.09+Vector3.UP*0.13
+			_branch(st,start.lerp(tip,0.67),twig,0.0028,silhouette)
+	if silhouette:
+		# Preserve every limb in projection, including the shadow pass.
+		# Each tapered branch uses one facing triangle at distance.
+		var shader := Shader.new()
+		shader.code = """
+shader_type spatial;
+render_mode cull_disabled;
+void vertex() {
+	vec3 axis = normalize(mat3(MODELVIEW_MATRIX)*NORMAL);
+	vec3 side = normalize(vec3(-axis.y,axis.x,0.00001));
+	vec3 p = (MODELVIEW_MATRIX*vec4(VERTEX,1.0)).xyz;
+	p += side*UV.x*length(MODEL_MATRIX[1].xyz);
+	POSITION = PROJECTION_MATRIX*vec4(p,1.0);
+	NORMAL = normalize(vec3(0.0,0.0,1.0)*mat3(MODELVIEW_MATRIX));
+}
+void fragment() {
+	ALBEDO = vec3(0.09,0.063,0.041);
+	ROUGHNESS = 0.92;
+}
+"""
+		var bark := ShaderMaterial.new()
+		bark.shader = shader
+		st.set_material(bark)
+		return st.commit()
+	st.generate_normals()
+	st.index()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("554739")
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(mat)
+	return st.commit()
+
+func _branch(st: SurfaceTool,a: Vector3,b: Vector3,r: float,silhouette: bool) -> void:
+	var axis := a.direction_to(b)
+	if silhouette:
+		st.set_normal(axis)
+		for width in [-r,r,0.0]:
+			st.set_uv(Vector2(width,0))
+			st.add_vertex(b if width == 0.0 else a)
+		return
+	var side := axis.cross(Vector3.RIGHT).normalized()*r
+	for i in 3:
+		var other := side.rotated(axis,TAU/3)
+		for v in [a+side,a+other,b+side*0.24,a+other,b+other*0.24,b+side*0.24]:
+			st.add_vertex(v)
+		side = other

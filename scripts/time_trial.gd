@@ -15,7 +15,7 @@ var stage   # RallyStage (for get_spawn_for on toggle)
 # D3: SHAKEDOWN is the generated point-to-point stage - the first ROUTE in a project that until now
 # had only closed circuits, and the first thing to actually exercise D2's open-road timing path
 # (start once, splits in order, finish TERMINATES the run). The three circuits keep their canon.
-const NAMES := ["DIRT CIRCLE", "RALLY LOOP", "ASPHALT RING", "SHAKEDOWN"]
+var NAMES := ["DIRT CIRCLE", "RALLY LOOP", "ASPHALT RING", "SHAKEDOWN"]
 const SECTORS := 3                                     # M10: split each run into 3 sectors
 
 # D2: how far off a circuit's centreline you can be and still be considered ON it. This replaces
@@ -61,6 +61,8 @@ var _delta_label: Label
 var _msg_label: Label
 
 func _ready() -> void:
+	if area != null and area.imported:
+		NAMES[3] = area.gen.title
 	_ensure_slots()
 	_build_ui()
 	await get_tree().physics_frame     # let the wheels pose by suspension before we clone the ghost mesh
