@@ -164,6 +164,16 @@ func _build_configs() -> void:
 		["no fog",
 			func(): world._env.fog_enabled = false,
 			func(): world._env.fog_enabled = true],
+		["CLOSE FOG 100 m",
+			func(): car.set("gfx_close_fog", true),
+			func(): car.set("gfx_close_fog", false)],
+		["CLOSE FOG 200 m",
+			func():
+				car.set("gfx_close_fog", true)
+				car.set("gfx_fog_range_m", 200.0),
+			func():
+				car.set("gfx_close_fog", false)
+				car.set("gfx_fog_range_m", 100.0)],
 		["+ SSAO",
 			func():
 				car.set("gfx_high", true)
