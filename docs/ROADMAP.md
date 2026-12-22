@@ -2,7 +2,11 @@
 
 _Last updated: 2026-07-28. Living document — future sessions should read this first, then verify against current code._
 
-**2026-12-22 • Monte Carlo preview on astra/monte-carlo.** See [commands](COMMANDS.md)
+**2026-12-22 • MC2 drive review on astra/monte-carlo-2.** [Results and outstanding checks](MC2_REVIEW.md).
+All nine imported roads use baked strips. Only MC2 has the scenery pass.
+Keep the other sections on hold pending explicit direction.
+
+**Earlier Monte Carlo preview on astra/monte-carlo.** See [commands](COMMANDS.md)
 and [survey results](MONTE_CARLO.md). Nine sections have imported data. MC2 is
 available for a drive review. The survey checker still flags section lengths and
 hairpins. The other eight sections await the user's MC2 verdict and explicit

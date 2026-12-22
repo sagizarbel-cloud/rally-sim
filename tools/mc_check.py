@@ -33,10 +33,21 @@ for k,line,xy,z,meta in sections():
     good=int(np.sum(dist[r,c]<=15))
     p95=np.percentile(planar,95)
     h95=np.percentile(dh[deck==0],95)
-    bytes_total=sum((out/(k+ext)).stat().st_size for ext in ['.bin','.json'])
+    bytes_total=sum((out/(k+ext)).stat().st_size for ext in ['.bin','.json','.ribbon'])
     bytes_total+=(out/('MC2.dem' if int(k[-1])<=4 else 'MC7.dem')).stat().st_size
     assert bytes_total<=15000000
-    assert np.max(abs(game[:,4]-[m['largeur_de_chaussee'] or 5.5 for m in meta]))<.001
+    raw=np.fromfile(out/(k+'.bin'),dtype='<f4',offset=8,count=len(game)*5).reshape(-1,5)
+    assert np.max(abs(raw[:,3]-[m['largeur_de_chaussee'] or 5.5 for m in meta]))<.001
+    assert np.max(abs(game[:,4]-gaussian_filter1d(raw[:,3],19,mode='nearest')))<.001
+    print('REFERENCE',k,'GeoJSON',round(routes[k].length,1),'IGN gate path',len(game)-301,'bytes',bytes_total)
+    for ix in set(range(len(expected)))-set(r[dist[r,c]<=15]):
+        pt=sh.Point(expected[ix])
+        near=sh.LineString(coords[150:-150])
+        st=near.project(pt)
+        steps=sh.get_coordinates(sh.line_interpolate_point(near,np.arange(max(0,st-55),min(near.length,st+56))))
+        tang=np.unwrap(np.arctan2(*np.diff(steps,axis=0).T[::-1]))
+        turn=np.degrees(tang[70:]-tang[:-70])*direction[ix]
+        print('MISS',k,round(st),'m, reference offset from IGN',round(pt.distance(line),2),'m, max local 70m turn',round(max(turn,default=0),1),'deg, nearest like peak',round(dist[ix].min(initial=1e6),1))
     ok=abs(length/targets[int(k[-1])-1]-1)<=.01 and p95<=1 and planar.max()<=2.5 and h95<=.5 and good==len(expected)
     failed |= not ok
     print(f'CHECK {k} {length:.1f} {p95:.3f}/{planar.max():.3f} {h95:.3f} {good}/{len(expected)} {ok}',

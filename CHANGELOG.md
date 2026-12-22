@@ -20,6 +20,24 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-22 (MC2 COL DE TURINI — stairs at hairpins, sharp banks and slippery cleaned tracks)
+
+The driver liked the atmosphere, alignment and asphalt/ice feel. They reported stair steps,
+jagged ground, weak scenery and missing protection. After merging the bend sign fix, the
+original Jolt sweep still found 5,430 errors over 3 cm, up to 72.63 cm at the col. At km 0.930
+the ground rose 8.35 m in 1 m. Weather 0.75 gave 4,462 worse wheel samples in the tracks.
+
+Baked the road, shoulders, ditch and common hillside triangulation. The first joined mesh
+still missed vertical rays at exact lattice coordinates and the open ends. Staggering terrain
+vertices, bridging the 20 cm crown and welding the entire end profiles brought both sweeps
+to zero gaps. MC2 now peaks at 1.25 cm road error and 28.27 cm per metre away from cut faces.
+Per-wheel cleaning has zero reversals at all five tested settings. Added the MC2 image pass,
+rail and masonry runs, and the two edge dashes. [Evidence and limitations](docs/MC2_REVIEW.md).
+The input-only driver completed the stage in 665.125 s with 0.78 m maximum lateral offset.
+Six AC-powered fullscreen runs at 2880 × 1800 measured MC2 at 12.56 / 12.45 / 12.30 ms
+and SHAKEDOWN at 15.04 / 15.09 / 14.90 ms. The paired median was −2.60 ms. Terrain was the
+largest measured MC2 cost at 4.78 ms. Still awaiting the user's new drive verdict.
+
 ## 2026-12-22 - Map row lists the Monte Carlo sections, and loads them while the game runs
 
 - Started with `--mc=N`, the Map row shows the three circuits and MC1-MC9 by name instead of SHAKEDOWN. Picking a section swaps it in through the same rebuild a new stage seed uses (`stage_area.gd` `load_section()`); the ground is made solid at the new start line first. [B] cycles the circuits and the loaded section.
