@@ -37,7 +37,8 @@ class_name VehicleM2
 #   2 Astra WRC97     - Astra's true-size body_wrc97.glb + its cockpit, on the WRC97 real geometry
 signal model_changed               # set_car_model() rebuilt the car; world.gd re-mounts its cameras
 const CAR_MODELS := ["Box car (legacy)", "Astra stylised", "Astra WRC97 (real size)"]
-@export_enum("Box car (legacy)", "Astra stylised", "Astra WRC97 (real size)") var car_model := 1
+# Default WRC97 since 2026-12-22: sagi wants its dash/cockpit to be the one the main build starts in.
+@export_enum("Box car (legacy)", "Astra stylised", "Astra WRC97 (real size)") var car_model := 2
 ## Astra's WRC97 interior (cockpit_wrc97.glb + steering_wrc97.glb) with working pedals, shifter,
 ## handbrake and wheel. Missing or malformed assets fall back to the game's own cockpit.
 @export var use_wrc97_cockpit := true

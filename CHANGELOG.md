@@ -20,6 +20,17 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-22, afternoon (WRC97 is now the default car)
+
+Grep words: *old dash*, *new dash*, *default car*, *game starts in the wrong car*.
+
+sagi, playing a build off main: "the dash is the old dash - the new dash should replace it in the main
+build". Main started in Astra stylised, which uses the game's primitive cockpit and cluster mount.
+`car_model` now defaults to 2 (Astra WRC97), so the game starts with Astra's WRC97 cockpit, its
+binnacle-mounted cluster and the new dash camera. The stylised and box cars stay in the Tab picker.
+Physics note: this makes the WRC97 geometry (wb 2.52, track 1.51, roll 1.74 deg/g vs 1.47) the
+default handling. sagi has driven it, but there is no handling verdict on record yet.
+
 ## 2026-12-22, later (WRC97 drive: dash view roof-blocked, lowered + wider; cockpit verdict good)
 
 Grep words: *dash camera too high*, *roof blocks the dash view*, *dash view fov*, *can't see the
