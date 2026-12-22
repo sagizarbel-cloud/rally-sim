@@ -124,6 +124,11 @@ class_name VehicleM2
 # D3: SHAKEDOWN stage parameters. They live here only because the Tab panel binds vehicle
 # properties; StageArea watches them and REGENERATES the stage when they settle. Changing these
 # rebuilds terrain, so it is debounced rather than applied per slider tick.
+# Stage controls only. GroundMap applies the multipliers.
+@export var mc_winter := 0.48
+@export var mc_damp := 0.8
+@export var mc_snow := 0.38
+@export var mc_ice := 0.17
 @export var stage_seed := 20260828.0     # STAGE: whole-stage seed. Same seed = same stage, exactly.
 @export var stage_sinuosity := 0.85      # STAGE: 0 = direct, 1 = as twisty as the design speed allows
 @export var stage_elevation := 0.6       # STAGE: 0 = valley floor, 1 = over the ridges

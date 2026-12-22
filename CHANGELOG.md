@@ -20,6 +20,25 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-22 — Monte Carlo preview, sudden drops at bridges and steep lips on stacked hairpins
+
+The separate astra/monte-carlo worktree imports nine sections. MC2 COL DE TURINI
+is the drive preview. The supplied gates measure 6,130.0 m on the game line.
+The first elevation pass interpolated through missing BD TOPO Z values of −1000 m.
+Near tunnel portals the profile dropped more than 200 m in a metre. Exclude those
+sentinels before interpolation, fit the lidar to the road approaches and reject
+isolated returns on cliff faces. IGN's general HIGHRES layer repeated roughly
+4 m blocks in the 1 m request. The native Lambert-93 lidar MNT resolved them.
+
+At MC3 road station 5601 m the two legs are 6.7 m apart with 6.8 m vertical
+separation. The old 1.40625 m lattice let a triangle reach the wrong bank.
+Local fourfold subdivision reduced the worst sampled edge-to-centre discrepancy
+from 3.503 m to 0.361 m on MC3 and from 1.116 m to 0.745 m on MC2.
+The remaining MC2 maximum is by the width transition at the col.
+All 662,803 Jolt rays hit ground with zero sampled seam step.
+MC2 ran 692.29 s under scripted controls with 1.28 m maximum lateral offset.
+No user drive verdict yet. See docs/MONTE_CARLO.md for failed tolerances.
+
 ## 2026-12-21, evening (Astra's first car model in the game: white tyres fixed, roll cage poking out fixed)
 
 Grep words: *white tyres*, *white wheels*, *grey wheels*, *roll cage sticking out*, *bar through the

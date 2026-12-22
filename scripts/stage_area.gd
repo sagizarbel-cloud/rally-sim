@@ -18,6 +18,7 @@ class_name StageArea
 
 var gen: StageGen                        ## owns the centreline and the elevation field
 var def: StageDef
+var imported := false
 
 @export var shoulder := 6.0              ## metres of blend from road edge out to open terrain
 @export var bank_gain := 3.0             ## superelevation: camber follows local curvature, as the
@@ -63,6 +64,10 @@ var _pending := 0.0
 var _last_params: Array = []
 
 func _process(delta: float) -> void:
+	if imported:
+		if car != null:
+			chunks._set_u("winter", car.mc_winter)
+		return
 	## Live regeneration. The drive checklist asks the user to change `seed` and see a genuinely
 	## different stage, and to change `sinuosity` and feel the character move - neither is testable
 	## if the parameters only exist in code. Rebuilding terrain is not a per-slider-tick operation,
@@ -198,7 +203,7 @@ func road_is_gravel_at(x: float, z: float) -> bool:
 	## exactly 0.0 here, on the road or off it. FALSE means "might be sealed - ask properly", never
 	## "is sealed". The ground map uses it to answer road class and tarmac-or-not without the
 	## nearest-road search (see _mark_sealed for the proof that makes that exact).
-	return not _maybe_sealed.has(_ckey(x, z))
+	return not imported and not _maybe_sealed.has(_ckey(x, z))
 
 func _ckey(x: float, z: float) -> Vector2i:
 	return Vector2i(int(floor(x / _corridor_cell)), int(floor(z / _corridor_cell)))
@@ -249,6 +254,11 @@ func sample_at(x: float, z: float) -> Vector3:
 	var road: Dictionary = gen.centreline.point_at(s)
 	var road_y: float = (road["pos"] as Vector3).y
 	var signed: float = float(np["lateral"])
+	if imported:
+		# Crossfall drains the crown, with limited camber toward the inside of bends.
+		var crossfall := clampf(gen.bank_curvature_at(s) * bank_gain, -bank_max, bank_max)
+		var deck := road_y + crossfall * signed - 0.02 * lat
+		return Vector3(lerpf(deck, base, smoothstep(half + 1.5, half + shoulder, lat)), blend, lat-half)
 
 	# SUPERELEVATION. Two things here were the "jagged edges" bug, both measured:
 	#   - the curvature came straight from the nearest SAMPLE, a numerical second difference that
@@ -304,6 +314,8 @@ func colour_at(x: float, z: float) -> Color:
 	return Color(grass_color).lerp(surf, t)
 
 func on_road(x: float, z: float) -> bool:
+	if imported and gen.interior.has(Vector2i(floori(x),floori(z))):
+		return true
 	if gen == null or gen.centreline == null or not near_road(x, z):
 		return false
 	var np := _nearest(x, z)
@@ -325,6 +337,8 @@ func _nearest(x: float, z: float) -> Dictionary:
 	return _np
 
 func road_mix_at(x: float, z: float) -> float:
+	if imported:
+		return 1.0
 	## D6: 0 = the stage's own gravel, 1 = sealed. The ground map interpolates grip, road class,
 	## colour and audio from this ONE number, which is what makes it impossible for the tyre to grip
 	## one surface while the audio plays another. Off the road there is nothing to mix.
@@ -467,3 +481,42 @@ func _gate(s: float, label: String) -> void:
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.position = Vector3(pos.x, height_at(pos.x, pos.z) + 4.0, pos.z)
 	add_child(lbl)
+
+# Use the same full-detail grid and triangle diagonal as the ground shader.
+# Keep a bounded cache of the static solar field, independent of the weather setting.
+var _potential := {}
+
+func winter_vertex(x: float, z: float) -> float:
+	if not near_road(x,z):
+		return 0.0
+	var np := _nearest(x,z)
+	if absf(np.lateral) - np.width * 0.5 >= 5.0:
+		return 0.0
+	return gen.winter_potential(np)
+
+func _grid_value(key: Vector2i) -> float:
+	if not _potential.has(key):
+		if _potential.size() >= 8192:
+			_potential.clear()
+		_potential[key] = winter_vertex(key.x*_cs/4.0,key.y*_cs/4.0)
+	return _potential[key]
+
+func winter_at(x: float,z: float) -> float:
+	var side_scale := 1 if gen.tight.has(chunks.key_at(x,z)) else 4
+	var u := x*4.0/(_cs*side_scale)
+	var v := z*4.0/(_cs*side_scale)
+	var origin := Vector2i(floori(u),floori(v))
+	u -= origin.x
+	v -= origin.y
+	var side := 1
+	if u+v > 1.0:
+		origin += Vector2i.ONE
+		side = -1
+		u = 1.0-u
+		v = 1.0-v
+	origin *= side_scale
+	side *= side_scale
+	var potential := (_grid_value(origin)*(1.0-u-v)
+			+ u*_grid_value(origin+Vector2i(side,0))
+			+ v*_grid_value(origin+Vector2i(0,side)))
+	return clampf(potential + car.mc_winter*12.0-6.0,0.0,3.0)

@@ -48,6 +48,25 @@ const ROAD_CLASS_TARMAC_FALLBACK := 4.0
 # physics tick per consumer: D1 measured a per-call Dictionary on exactly this path at 0.487 ms/tick
 # against 0.153 for the same work returned by value, which is why the single-field accessors below
 # exist at all. Returning a 3-element Array here would put that cost straight back.
+var _winter_area
+var _cold := 0.0
+
+func winter_at(x: float, z: float) -> float:
+	_resolve(x, z)
+	return _cold
+
+func _resolved_grip() -> float:
+	if _winter_area == null:
+		return lerpf(_grip_for(_ra), _grip_for(_rb), _rt)
+	var c = _winter_area.car
+	var factor := lerpf(1.0, c.mc_damp, smoothstep(0, 1, _cold))
+	factor = lerpf(factor, c.mc_ice, smoothstep(1, 2, _cold))
+	return _grip_for(Surface.ASPHALT) * lerpf(factor, c.mc_snow, smoothstep(2, 3, _cold))
+
+func _resolved_class() -> float:
+	var base := lerpf(_road_class_for(_ra), _road_class_for(_rb), _rt)
+	return lerpf(base, _road_class_for(Surface.DIRT), smoothstep(2, 3, _cold))
+
 var _ra := Surface.GRASS         ## the surface being blended FROM
 var _rb := Surface.GRASS         ## and TO
 var _rt := 0.0                   ## 0 = pure _ra, 1 = pure _rb
@@ -86,6 +105,8 @@ func _resolve(x: float, z: float) -> void:
 	_resolve_legacy(x, z)
 
 func _resolve_area(a, x: float, z: float) -> void:
+	_winter_area = null
+	_cold = 0.0
 	## One generated area's answer for a position it has already claimed with in_area().
 	# D5: a layer may NAME its own surface. Generated stages are gravel roads on grass, which is
 	# the default below; a tunnel is paved, and saying so here is what stops every consumer -
@@ -99,6 +120,11 @@ func _resolve_area(a, x: float, z: float) -> void:
 	# D6: a generated stage's road is a MIX of gravel and seal, from one factor the area owns.
 	# §1.1 keeps this off the legacy map entirely - the calibration bed's edges stay hard, and its
 	# ground lattice stays bit-identical, because no layer below this one blends.
+	if a is StageArea and a.imported and a.car != null:
+		_pure(Surface.ASPHALT)
+		_winter_area = a
+		_cold = a.winter_at(x,z)
+		return
 	if a.has_method("road_mix_at"):
 		_ra = Surface.DIRT
 		_rb = Surface.ASPHALT
@@ -107,6 +133,8 @@ func _resolve_area(a, x: float, z: float) -> void:
 	_pure(Surface.DIRT)
 
 func _resolve_legacy(x: float, z: float) -> void:
+	_winter_area = null
+	_cold = 0.0
 	## The calibration map's own layers, in grip_at's original order (see _resolve).
 	# 1. Asphalt ring corridor.
 	var ad: float = stage._asphalt_dist(x, z)
@@ -146,9 +174,9 @@ func sample(x: float, z: float) -> Dictionary:
 	var s := _rb if _rt >= 0.5 else _ra
 	return {
 		"surface": s,
-		"road_class": lerpf(_road_class_for(_ra), _road_class_for(_rb), _rt),
+		"road_class": _resolved_class(),
 		"deformable": patch_factor(x, z) < 1.0,
-		"grip": lerpf(_grip_for(_ra), _grip_for(_rb), _rt),
+		"grip": _resolved_grip(),
 		"colour": colour_at(x, z),
 		"audio": SURFACE_NAMES[s],
 		# D6: how far through the blend, so a consumer that CAN crossfade is not forced to pick.
@@ -169,7 +197,7 @@ func grip_at(x: float, z: float) -> float:
 	# D6: INTERPOLATED, not switched. A blend that stepped would be a grip change the tyre model
 	# reads as an impulse, which is the one thing a mixed surface must not be.
 	_resolve(x, z)
-	return lerpf(_grip_for(_ra), _grip_for(_rb), _rt) if _rt > 0.0 else _grip_for(_ra)
+	return _resolved_grip()
 
 func surface_at(x: float, z: float) -> int:
 	return _classify(x, z)
@@ -202,12 +230,18 @@ func road_class_at(x: float, z: float) -> float:
 	for a in areas:
 		if not a.in_area(x, z):
 			continue
+		if a is StageArea and a.imported and a.car != null:
+			# The three vertices are constant between weather changes. Only the
+			# on-road test needs projection, and never outside the corridor.
+			if not a.near_road(x,z) or not a.on_road(x,z):
+				return _road_class_for(Surface.GRASS)
+			return lerpf(_road_class_for(Surface.ASPHALT), _road_class_for(Surface.DIRT), smoothstep(2,3,a.winter_at(x,z)))
 		if a.has_method("road_is_gravel_at") and a.road_is_gravel_at(x, z):
 			return _road_class_for(Surface.DIRT)
 		_resolve_area(a, x, z)
-		return lerpf(_road_class_for(_ra), _road_class_for(_rb), _rt) if _rt > 0.0 else _road_class_for(_ra)
+		return _resolved_class()
 	_resolve_legacy(x, z)
-	return lerpf(_road_class_for(_ra), _road_class_for(_rb), _rt) if _rt > 0.0 else _road_class_for(_ra)
+	return _resolved_class()
 
 func audio_at(x: float, z: float) -> StringName:
 	return SURFACE_NAMES[_classify(x, z)]

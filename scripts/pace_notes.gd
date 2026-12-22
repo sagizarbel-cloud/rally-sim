@@ -69,7 +69,7 @@ func rebuild_routes() -> void:
 		var s_fin := -1.0
 		if stage_area != null and stage_area.gen != null:
 			s_fin = float(stage_area.gen.timed_end_s)
-		_routes.append(_build_route(centrelines[3], "SHAKEDOWN", curv_min_dirt, 1.0, s_fin))
+		_routes.append(_build_route(centrelines[3], stage_area.gen.title if stage_area != null and stage_area.imported else "SHAKEDOWN", curv_min_dirt, 1.0, s_fin))
 	_active = -1
 	_build_nearest_grid()
 	if debug_print:

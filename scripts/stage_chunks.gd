@@ -190,6 +190,8 @@ uniform float blend_m = 2.0;
 uniform float forest_edge = 5.0;     // StageForest.clearance: where the trunks start
 uniform float rut_pos = 1.3;         // StageArea.rut_pos: the wheel lines, metres inside each edge
 varying float edge_d;
+uniform bool alpine = false;
+uniform float winter = 0.48;
 varying float mix_t;
 varying vec3 wpos;
 // Cheap value noise. Surface DETAIL with no textures: the ground is one colour per surface type,
@@ -232,9 +234,29 @@ void fragment() {
 	vec3 seal = seal_col * mix(0.9, 1.06, n_big) * mix(0.94, 1.04, n_fine);
 	vec3 surf = mix(gravel, seal, mix_t);
 	float t = 1.0 - smoothstep(0.0, blend_m, edge_d + (n_mid - 0.5) * 0.8);
+	if (alpine) {
+		float slope = 1.0 - abs((INV_VIEW_MATRIX * vec4(NORMAL,0.0)).y);
+		float rock = smoothstep(0.12, 0.38, slope);
+		float strata = vnoise(vec2(p.x+p.y, wpos.y*4.0)*0.42);
+		g = mix(vec3(0.22,0.16,0.09)*(0.65+n_mid*0.5),vec3(0.35,0.32,0.29)*(0.55+strata*0.65),rock);
+		float snow = smoothstep(1300.0,1570.0,wpos.y+(winter-0.48)*1800.0+n_big*150.0-75.0);
+		g = mix(g,vec3(0.84,0.89,0.95),snow*(1.0-rock));
+		float cold = mix_t + winter*12.0-6.0;
+		float wet = smoothstep(0.0,1.0,cold);
+		float ice = smoothstep(1.0,2.0,cold);
+		float packed = smoothstep(2.0,3.0,cold);
+		float patch = smoothstep(0.53,0.57,n_mid);
+		float seam = 1.0-smoothstep(0.003,0.014,abs(n_mid-0.55));
+		surf = seal*(1.12-0.18*patch-0.35*seam-0.10*lines)*(0.86+0.28*n_fine);
+		surf = mix(surf,vec3(0.16,0.11,0.065),smoothstep(-0.6,0.1,edge_d)*n_mid);
+		surf = mix(surf,surf*0.55,wet);
+		surf = mix(surf,vec3(0.12,0.16,0.19),ice*0.55);
+		surf = mix(surf,vec3(0.76,0.82,0.89)*(0.9+0.15*n_fine),packed);
+		ROUGHNESS = mix(0.95,mix(0.78-0.32*wet-0.29*ice,0.84,packed),t);
+	}
 	ALBEDO = mix(g, surf, t);
 	// Sealed road is a smoother surface than gravel, and only where it IS road.
-	ROUGHNESS = mix(mix(0.95, 0.88, lines * t), 0.62, mix_t * t);
+	if (!alpine) ROUGHNESS = mix(mix(0.95, 0.88, lines * t), 0.62, mix_t * t);
 	SPECULAR = 0.35;
 }
 """
@@ -377,57 +399,89 @@ var _baked := 0
 
 func _build_backdrop() -> void:
 	var t0 := Time.get_ticks_usec()
-	var cells := 96
+	var cells := 512 if area.imported else 96
 	var size: float = area._size * 1.6        # past the area's own edge, so the horizon is not a cliff
 	var c0: Vector3 = area._origin - Vector3(size * 0.5, 0.0, size * 0.5)
+	if area.imported:
+		size = 44000.0
+		c0 = area._origin - Vector3(size*0.5,0,size*0.5)
 	var step: float = size / float(cells)
 	var n := cells + 1
+	var axis := PackedFloat32Array()
+	for i in range(n):
+		var u := float(i) / cells * 2.0 - 1.0
+		axis.append((u*0.14 + u*u*u*0.86 + 1.0)*size*0.5 if area.imported else float(i)*step)
 	var hs := PackedFloat32Array(); hs.resize(n * n)
 	for j in range(n):
 		for i in range(n):
-			hs[j * n + i] = area.def.elevation_at(c0.x + float(i) * step, c0.z + float(j) * step)
+			hs[j * n + i] = area.def.elevation_at(c0.x + axis[i], c0.z + axis[j])
 	# How far can a coarse triangle stand ABOVE the fine ground? Compare each cell's centre with the
 	# interpolated value there; the worst over-shoot is how far the whole sheet is lowered.
 	var drop := 0.0
-	for j in range(cells):
+	for j in range(0 if area.imported else cells):
 		for i in range(cells):
 			var a: int = j * n + i
 			var mid: float = (hs[a] + hs[a + 1] + hs[a + n] + hs[a + n + 1]) * 0.25
 			var real: float = area.def.elevation_at(c0.x + (float(i) + 0.5) * step, c0.z + (float(j) + 0.5) * step)
 			drop = maxf(drop, mid - real)
-	drop += 1.0
+	drop += 18.0 if area.imported else 1.0
 	var verts := PackedVector3Array(); verts.resize(n * n)
 	var norms := PackedVector3Array(); norms.resize(n * n)
 	for j in range(n):
 		for i in range(n):
 			var a: int = j * n + i
-			verts[a] = Vector3(c0.x + float(i) * step, hs[a] - drop, c0.z + float(j) * step)
+			verts[a] = Vector3(c0.x + axis[i], hs[a] - drop, c0.z + axis[j])
 			var hx: float = hs[j * n + mini(i + 1, n - 1)] - hs[j * n + maxi(i - 1, 0)]
 			var hz: float = hs[mini(j + 1, n - 1) * n + i] - hs[maxi(j - 1, 0) * n + i]
-			norms[a] = Vector3(-hx, 2.0 * step, -hz).normalized()
-	var idxs := PackedInt32Array()
-	for j in range(cells):
-		for i in range(cells):
-			var a: int = j * n + i
-			var bb: int = a + 1
-			var c: int = a + n
-			var d: int = a + n + 1
-			idxs.append_array([a, bb, c, bb, d, c])     # same winding as the chunks: top is the front
-	var arr := []
-	arr.resize(Mesh.ARRAY_MAX)
-	arr[Mesh.ARRAY_VERTEX] = verts
-	arr[Mesh.ARRAY_NORMAL] = norms
-	arr[Mesh.ARRAY_INDEX] = idxs
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			if area.imported:
+				var dx := axis[mini(i+1,n-1)]-axis[maxi(i-1,0)]
+				var dz := axis[mini(j+1,n-1)]-axis[maxi(j-1,0)]
+				norms[a] = Vector3(-hx/dx,1,-hz/dz).normalized()
+			else:
+				norms[a] = Vector3(-hx, 2.0 * step, -hz).normalized()
 	var sh := Shader.new()
 	sh.code = BACKDROP_SHADER
+	if area.imported:
+		sh.code = BACKDROP_SHADER.replace("ALBEDO = c;", "ALBEDO = mix(c,vec3(0.78,0.83,0.9),smoothstep(1350.0,1750.0,wpos.y+stands*140.0));")
 	var m := ShaderMaterial.new()
 	m.shader = sh
-	mesh.surface_set_material(0, m)
 	_backdrop = MeshInstance3D.new()
 	_backdrop.name = "Backdrop"
-	_backdrop.mesh = mesh
+	# Split the distant DEM for camera frustum culling without discarding samples.
+	var tile := 64 if area.imported else cells
+	var stride := tile+1
+	for row in range(0,cells,tile):
+		for col in range(0,cells,tile):
+			var points := PackedVector3Array()
+			var normals := PackedVector3Array()
+			var indices := PackedInt32Array()
+			for j in stride:
+				var start := (row+j)*n+col
+				points.append_array(verts.slice(start,start+stride))
+				normals.append_array(norms.slice(start,start+stride))
+			for j in tile:
+				for i in tile:
+					var a := j*stride+i
+					var c := a+stride
+					if area.imported and minf(minf(points[a].y,points[a+1].y),minf(points[c].y,points[c+1].y)) < -drop:
+						continue
+					indices.append_array([a,a+1,c,a+1,c+1,c])
+			if indices.is_empty():
+				continue
+			var arr := []
+			arr.resize(Mesh.ARRAY_MAX)
+			arr[Mesh.ARRAY_VERTEX] = points
+			arr[Mesh.ARRAY_NORMAL] = normals
+			arr[Mesh.ARRAY_INDEX] = indices
+			var mesh := ArrayMesh.new()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
+			mesh.surface_set_material(0,m)
+			var part := _backdrop
+			if area.imported and _backdrop.mesh != null:
+				part = MeshInstance3D.new()
+				_backdrop.add_child(part)
+			part.mesh = mesh
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_backdrop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_backdrop.visible = false            # _scan() shows it once the car is on the stage
 	add_child(_backdrop)
@@ -458,6 +512,7 @@ func _ready() -> void:
 	add_child(sun_cache)
 	# Passed as COLOR, not Vector3: a `source_color` uniform is converted from sRGB only when it is
 	# given a Color. A Vector3 goes in raw - the second half of why the stage was washed out.
+	_set_u("alpine", area.imported)
 	_set_u("grass_col", area.grass_color)
 	_set_u("road_col", area.road_color)
 	_set_u("seal_col", area.seal_color)
@@ -909,7 +964,7 @@ func _sync_collider(k: Vector2i) -> void:
 	var has: bool = rec["col"] != null
 	if not has and d <= r_solid:
 		var hh: PackedFloat32Array = rec["h"]
-		var n: int = chunk_cells + 1
+		var n := roundi(sqrt(hh.size()))
 		if hh.size() != n * n:
 			return
 		var o := chunk_origin(k)
@@ -920,7 +975,7 @@ func _sync_collider(k: Vector2i) -> void:
 		var col := CollisionShape3D.new()
 		col.name = "K%d_%d" % [k.x, k.y]
 		col.shape = shape
-		col.scale = Vector3(cell, 1.0, cell)
+		col.scale = Vector3(span/(n-1), 1.0, span/(n-1))
 		col.position = Vector3(o.x + span * 0.5, 0.0, o.z + span * 0.5)
 		area.add_child(col)
 		rec["col"] = col
@@ -985,7 +1040,8 @@ func _evict(ck: Vector3i) -> void:
 # ---------------------------------------------------------------- the resumable build
 
 func _start_job(k: Vector2i, lod: int) -> void:
-	var n: int = chunk_cells / lod + 1          # mesh vertices per side
+	var factor := 4 if lod == 1 and area.imported and area.gen.tight.has(k) else 1
+	var n: int = chunk_cells * factor / lod + 1          # mesh vertices per side
 	var ax: int = n + 2                         # + the one-vertex apron for seam-exact normals
 	var h := PackedFloat32Array(); h.resize(ax * ax)
 	var b := PackedFloat32Array(); b.resize(ax * ax)
@@ -1015,6 +1071,7 @@ func _step_job(budget_us: int = -1) -> void:
 	var m: PackedFloat32Array = _job["m"]
 	var i: int = _job["i"]
 	var total: int = ax * ax
+	var pitch: float = span / float(ax-3) if area.imported else cell*lod
 	var base_x: int = k.x * chunk_cells
 	var base_z: int = k.y * chunk_cells
 	while i < total:
@@ -1023,6 +1080,9 @@ func _step_job(budget_us: int = -1) -> void:
 		# apron index -1 .. n, so the lattice offset is (ii - 1) * lod
 		var x: float = float(base_x + (ii - 1) * lod) * cell
 		var z: float = float(base_z + (jj - 1) * lod) * cell
+		if area.imported:
+			x = float(k.x*(ax-3)+ii-1)*pitch
+			z = float(k.y*(ax-3)+jj-1)*pitch
 		var s: Vector3 = area.sample_at(x, z)
 		h[i] = s.x
 		b[i] = s.y
@@ -1030,13 +1090,18 @@ func _step_job(budget_us: int = -1) -> void:
 		# D6. FREE at this point and nowhere else: sample_at has just done this vertex's
 		# nearest_point search and StageArea memoises it per position, so asking for the surface mix
 		# here costs a float compare. Asking anywhere else would pay the 11.4 us search twice.
-		m[i] = area.road_mix_at(x, z)
+		if area.imported:
+			m[i] = area.winter_vertex(x,z)
+		else:
+			m[i] = area.road_mix_at(x, z)
 		i += 1
 		if (i & 63) == 0 and Time.get_ticks_usec() - t0 >= budget_us:
 			break
 	_job["i"] = i
 	_job["us"] = int(_job["us"]) + (Time.get_ticks_usec() - t0)
 	if i >= total:
+		if area.imported and ax > chunk_cells+3:
+			_join_borders(h,k,ax)
 		if shadow_mode > 0 and forest != null:
 			if lod == 1:
 				_early_collider()
@@ -1046,6 +1111,22 @@ func _step_job(budget_us: int = -1) -> void:
 			_finalise()
 
 # ---------------------------------------------------------------- the shadow + AO bake (resumable)
+
+# Match the linear border of a neighbouring standard-resolution tile.
+func _join_borders(h: PackedFloat32Array,k: Vector2i,ax: int) -> void:
+	var factor := int((ax-3)/chunk_cells)
+	for side in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+		if area.gen.tight.has(k+side):
+			continue
+		var first := ax+1
+		var stride := 1 if side.x==0 else ax
+		if side.x>0:
+			first += ax-3
+		if side.y>0:
+			first += (ax-3)*ax
+		for i in range(0,ax-3,factor):
+			for j in range(1,factor):
+				h[first+(i+j)*stride] = lerpf(h[first+i*stride],h[first+(i+factor)*stride],float(j)/factor)
 
 func _bake_begin() -> void:
 	var k: Vector2i = _job["k"]
@@ -1085,7 +1166,7 @@ func _bake_step(budget_us: int) -> void:
 	var n: int = _job["n"]
 	var ax: int = _job["ax"]
 	var lod: int = _job["lod"]
-	var step: float = cell * float(lod)
+	var step: float = span / float(n-1) if area.imported else cell * float(lod)
 	var o := chunk_origin(k)
 	var h: PackedFloat32Array = _job["h"]
 	var u: Vector2 = bk["u"]
@@ -1439,7 +1520,7 @@ func _early_collider() -> void:
 	var col := CollisionShape3D.new()
 	col.name = "E%d_%d" % [k.x, k.y]
 	col.shape = shape
-	col.scale = Vector3(cell, 1.0, cell)
+	col.scale = Vector3(span/(n-1), 1.0, span/(n-1))
 	col.position = Vector3(o.x + span * 0.5, 0.0, o.z + span * 0.5)
 	area.add_child(col)
 	_job["early_col"] = col
@@ -1516,7 +1597,7 @@ func _finalise() -> void:
 	var b: PackedFloat32Array = _job["b"]
 	var e: PackedFloat32Array = _job["e"]
 	var m: PackedFloat32Array = _job["m"]
-	var step: float = cell * float(lod)
+	var step: float = span / float(n-1) if area.imported else cell * float(lod)
 	var o := chunk_origin(k)
 	# Vertex positions come from the INTEGER lattice index, exactly as _step_job sampled them, not
 	# from origin + i*step. `a*c + b*c` and `(a+b)*c` are not the same float: when the area grew to
@@ -1542,6 +1623,8 @@ func _finalise() -> void:
 			var idx: int = j * n + i
 			var hh: float = h[aj * ax + ai]
 			verts[idx] = Vector3(float(bx + i * lod) * cell, hh, float(bz + j * lod) * cell)
+			if area.imported:
+				verts[idx] = Vector3(o.x+i*step,hh,o.z+j*step)
 			heights[idx] = hh
 			cols[idx] = area.grass_color.lerp(area.road_color, b[aj * ax + ai])
 			if baked:

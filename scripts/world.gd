@@ -80,7 +80,16 @@ func _ready() -> void:
 	_build_tuning(car)
 	_build_rearview(car)
 	_build_reactive_patch(car, stage)
-	_build_area_manager(car, stage)               # D5: the tunnel between the two areas
+	if _stage_area.imported:
+		_env.fog_density = 0.000085
+		_sun.rotation_degrees = Vector3(-19, 37, 0)
+		_sun.light_color = Color("ffebd1")
+		_stage_area.chunks.set_shadow_bake(_shadow_mode, _sun_toward())
+		for camera in [_chase_cam, _cockpit_cam, _dash_cam, _hood_cam]:
+			camera.far = 25000.0
+		tt._switch_circuit(3)
+	else:
+		_build_area_manager(car, stage)               # D5: the tunnel between the two areas
 	_build_sound(car, stage)
 	_warm_shaders()
 	if OS.get_cmdline_user_args().has("--bench"):
@@ -181,14 +190,24 @@ func _build_stage_area(stage) -> StageArea:
 	## nothing in stage.gd, sound.gd, effects.gd, roughness.gd or wear.gd needed changing for the
 	## car to grip, sound and throw dust correctly on a road none of them knew about.
 	var sdef := StageDef.new()
-	var g := StageGen.new(sdef)
-	g.generate()
+	var g: StageGen
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--mc=") and arg.substr(5) in ["1","2","3","4","5","6","7","8","9"]:
+			g = preload("res://scripts/monte_road.gd").new(sdef)
+			g.read_section(arg.substr(5).to_int())
+			break
+	if g == null:
+		g = StageGen.new(sdef)
+		g.generate()
 	var area := StageArea.new()
-	area.name = "ShakedownStage"
+	area.imported = g.has_method("read_section")
+	area.name = "MonteCarlo" if area.imported else "ShakedownStage"
 	area.gen = g
 	area.def = sdef
 	add_child(area)
 	stage.ground_map.areas.append(area)
+	if area.imported and g.title.begins_with("MC2"):
+		preload("res://scripts/monte_scenery.gd").new().build(area)
 	return area
 
 func _wire_stage_area_live(area: StageArea, car: Node3D, tt: Node) -> void:
