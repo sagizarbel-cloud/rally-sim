@@ -50,6 +50,7 @@ func _ready() -> void:
 	Engine.max_fps = 144
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)    # smooth 60 on the built-in 60Hz panel (no tearing)
 	_setup_input()
+	add_child(load("res://scripts/xbox_pad.gd").new())   # wired Xbox pad: macOS drops its input
 	_build_environment()
 	var stage = _build_stage()                   # untyped so get_spawn() resolves dynamically
 	_stage = stage

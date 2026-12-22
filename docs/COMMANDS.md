@@ -1,7 +1,7 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-22, PR 11
-(the game now starts in the Astra WRC97 car; its dash camera is lower, closer and wider).
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-22
+(wired Xbox pad support, with its button list at the bottom).
 
 All commands run in Terminal on the Mac. `G` below is shorthand for Godot:
 
@@ -82,4 +82,23 @@ python3 tools/framelog_report.py "$HOME/Library/Application Support/Godot/app_us
 | K | dust plume material: game shader, old material, Astra |
 | N | big dust plumes on / off |
 
-The PS4 pad works too. Its layout is in `scripts/world.gd` `_setup_input()`.
+## Gamepad
+
+A PS4 pad or a wired Xbox One / Series pad. Plug it in before or after starting the game.
+
+| Xbox | PS4 | Does |
+|---|---|---|
+| RT / LT | R2 / L2 | throttle / brake |
+| left stick | left stick | steer |
+| right stick, click | right stick, R3 | look around, look back |
+| RB / LB | R1 / L1 | shift up / down |
+| A | Cross | handbrake |
+| X | Square | clutch |
+| B | Circle | ignition |
+| Y | Triangle | camera |
+| D-pad left / right | same | next circuit / time of day |
+| D-pad up / down | same | HUD bigger / smaller |
+| View | Share | drive mode |
+| Menu | Options | tuning panel |
+| left stick click | L3 | reset the car |
+| (none) | touchpad click | next diff preset |

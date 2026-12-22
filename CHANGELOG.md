@@ -20,6 +20,25 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-22, afternoon (wired Xbox pad: listed but dead, now read directly)
+
+Grep words: *controller doesn't work*, *Xbox pad*, *gamepad detected but does nothing*, *is_joy_known*,
+*no gamepad input*.
+
+sagi: "the controller doesnt work yet". Wired Xbox Series X|S pad (045e:0b12), Godot 4.4, macOS 15.0.
+The HUD named the pad, the car ignored it.
+
+- **Not a button mapping.** `is_joy_known()` is false, but Godot 4.4 on macOS passes unmapped pads
+  straight through, already in its own button names. Adding an SDL mapping would scramble them.
+- **macOS drops the input.** In a press test 436 raw reports reached the HID layer and Apple's
+  GameController framework delivered **0** events. macOS's own Xbox driver log still called the pad
+  idle since it was plugged in, 48 minutes earlier, straight after the presses.
+- **Fix:** `tools/xbox_pad/xbox_pad` (small C helper, source beside it) reads the raw reports and
+  sends them to `scripts/xbox_pad.gd`, which feeds them in as normal pad events. It stands down if
+  macOS starts delivering the input itself, and exits with the game.
+- Checked by replaying recorded reports through the real game, headless: throttle 1.0, brake 1.0,
+  steering, handbrake and shift all arrived, car reached 79 km/h. **Not yet driven with the live pad.**
+
 ## 2026-12-22, afternoon (WRC97 is now the default car)
 
 Grep words: *old dash*, *new dash*, *default car*, *game starts in the wrong car*.
