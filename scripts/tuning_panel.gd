@@ -93,6 +93,7 @@ const HELP := {
 	"patch_amp": "SUSPENSION - height of the occasional tarmac patch-repair bumps.",
 	"camber_deg": "SUSPENSION - static wheel lean. Negative camber gives the loaded outside tyre a flatter contact patch mid-corner.",
 	# --- chassis / tyres ---
+	"car_model": "CAR - which car you drive, switched live (the car stops and drops back onto its wheels). BOX CAR: the original primitive-built body. ASTRA STYLISED: Astra's first model on the same calibrated geometry - identical physics. ASTRA WRC97: the true-size '97 Impreza WRC body and interior (working pedals, shifter, handbrake, wheel) on the real geometry - wheelbase 2.52 m, track 1.51 m - so it handles differently: more roll, quicker rotation. Not yet drive-verified.",
 	"chassis_mass": "CHASSIS - the car's mass, and the one authority for it: moving this re-rates the springs, bars, tyre load reference and rolling resistance live.",
 	"fwd_bias": "CHASSIS - how far the centre of mass shifts FORWARD in FWD mode, loading the front axle for traction.",
 	"rwd_bias": "CHASSIS - how far the centre of mass shifts REARWARD in RWD mode.",
@@ -312,6 +313,23 @@ func _ready() -> void:
 	_help_lbl.add_theme_color_override("font_color", Color(0.72, 0.84, 1.0))
 	vbox.add_child(_help_lbl)
 
+	# Car model: first, above the A-Z list, because it changes which car every slider below acts on.
+	if vehicle.has_method("set_car_model"):
+		var row := HBoxContainer.new()
+		var lbl := Label.new()
+		lbl.text = "Car model"
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var pick := OptionButton.new()
+		pick.focus_mode = Control.FOCUS_NONE
+		for i in range(vehicle.CAR_MODELS.size()):
+			pick.add_item(String(vehicle.CAR_MODELS[i]), i)
+		pick.select(int(vehicle.car_model))
+		pick.item_selected.connect(_on_car_model)
+		row.add_child(lbl); row.add_child(pick)
+		_wire_help(lbl, "car_model"); _wire_help(pick, "car_model")
+		vbox.add_child(row)
+		vbox.add_child(HSeparator.new())
+
 	# A-Z, because there are ~76 controls in one flat list and hunting for one by memory of the
 	# code order is hopeless. The system tag that opens every HELP line carries the grouping that
 	# alphabetical order throws away.
@@ -436,6 +454,15 @@ func _wire_help(ctl: Control, prop: String) -> void:
 	ctl.mouse_exited.connect(func():
 		if _help_lbl.text == text:
 			_help_lbl.text = "Hover any control for an explanation.")
+
+## The car model sets the CoM's place in the body frame (WRC97 sits 0.22 m lower on its wheels), so
+## "Reset to launch values" must move the launch com_height by the same amount or it would put the
+## CoM back where the OTHER model's ground was.
+func _on_car_model(idx: int) -> void:
+	var c0: float = vehicle.com_height
+	vehicle.set_car_model(idx)
+	if _defaults.has("com_height"):
+		_defaults["com_height"] = float(_defaults["com_height"]) + (float(vehicle.com_height) - c0)
 
 func _reset() -> void:
 	for ctl in _ctls:

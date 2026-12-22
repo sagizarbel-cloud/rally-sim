@@ -1,6 +1,6 @@
 # Rally Sim — project instructions
 
-Native Apple-Silicon (M1) realistic rally sim, **Godot 4.4 + Jolt**, built procedurally in code (no `.tscn` editing for gameplay). Full milestone state, decisions, and working patterns live in **`docs/ROADMAP.md` — read it first.**
+Native Apple-Silicon (M1) realistic rally sim, **Godot 4.4 + Jolt** (4.6.3 is installed beside it but ON HOLD since 2026-11-26: ~1.5 ms/frame slower on the M1, see `CHANGELOG.md`), built procedurally in code (no `.tscn` editing for gameplay). Full milestone state, decisions, and working patterns live in **`docs/ROADMAP.md` — read it first.**
 
 ## Verify every code change (headless)
 After editing `.gd` files, run **`./check.sh`** (or the command below). It must print no errors:
@@ -8,6 +8,12 @@ After editing `.gd` files, run **`./check.sh`** (or the command below). It must 
 "/Applications/Godot.app/Contents/MacOS/Godot" --headless --path /Users/sgyzrbl/rally-sim --quit-after 60 2>&1 | grep -iE "SCRIPT ERROR|Parse Error|Failed to load|Invalid call|nonexistent|Cannot infer"
 ```
 I verify that code **compiles/loads**; the **user drives to test feel** (grip, handling, sound). I cannot verify feel headlessly — don't claim a feel change works, ask the user to test it.
+
+## Keep `docs/COMMANDS.md` current
+It is the user's cheat sheet: git/branch, launch, import, bench, frame-log commands and in-game keys.
+**Update it in the same PR as any change that adds, removes or changes a command, a launch flag,
+a key, or which branch to test** (and bump its "Last updated" line). The user asked for this
+2026-12-22, so a PR that changes a key without touching it is incomplete.
 
 ## Naming the circuits and the stage — use these exact names
 `time_trial.gd` holds the canon: **DIRT CIRCLE** (the centre skid-pad inside the deformable

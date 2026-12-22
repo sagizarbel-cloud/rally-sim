@@ -1,0 +1,40 @@
+IMPREZA WRC97   /   TRUE-SIZE BODY
+Blender 4.3.2   •   glTF 2.0 binary   •   metres   •   XYZ
+Bounds and triangle counts read from the exported GLB accessors.
+
+body_wrc97.glb
+40,686 triangles   |   6 surfaces   |   1,213,724 bytes
+Livery, Flare, Glass, Trim, Metal, Lights
+GLB / Godot    min (-1.00000, -0.40850, -2.17000)    max (1.00000, 0.96000, 2.17000)
+Blender        min (-1.00000, -2.17000, -0.40850)    max (1.00000, 2.17000, 0.96000)
+
+FIT CHECKS  /  Blender coordinates
+Origin at centre of physics box. +Y forward in Blender maps to -Z in Godot.
+Wheel axle X. Centres (±0.755, ±1.26, -0.09). Tyre radius 0.34, width 0.26.
+At-rest wheel intersections (all four mounts)  0
+55/55 sightlines through Glass with no opaque hit from (-0.35, -0.16, 0.72).
+Yaw -15° to +35° in 5° steps. Pitch -7°, -5°, 0°, 5°, 10°. 
+Both front wheels clear the shell at rest height from -40° to +40° yaw in 5° steps.
+Static geometry checks. Full suspension travel and M1 frame time have not been measured.
+Glass uses BLEND at 0.2 alpha. The paint is plain, with vertex tints confined to Lights.
+The exterior uses one identity-transform mesh. No textures or normal maps. The previews instance four wheels.
+Length 4.340 m. Body 1.770 m. Flares 1.790 m. Width with mirrors 2.000 m.
+The hollow shell has door cards, a floor and a firewall. The game supplies the cockpit.
+References   github.com/sagizarbel-cloud/rally-sim/tree/claude/project-thread-4h1o93/models/WRX_STi_pictures
+
+INSTALL
+Add body_wrc97.glb to res://assets/car/. Keep the existing body.glb and wheel.glb. Run Godot --headless --path . --import.
+Select WRC97 real (body_profile = 1) and use_imported_body = true. Select Legacy to return to the prior body.
+
+REBUILD
+blender -b --factory-startup --python build_coupe.py -- ./out
+steering_wrc97.glb
+2,600 triangles   |   3 surfaces   |   86,524 bytes
+Charcoal, Brushed, CabinColour
+GLB / Godot    min (-0.15250, -0.15250, -0.02200)    max (0.15250, 0.15359, 0.01660)
+Blender        min (-0.15250, -0.01660, -0.15250)    max (0.15250, 0.02200, 0.15359)
+
+OPTIONAL COCKPIT    /    cockpit_wrc97.glb
+14,560 triangles in six meshes. Charcoal, Brushed, CabinColour.
+WRC97_ClusterSocket supplies the live gauge position and tilt. WRC97_Steering spins under WRC97_Column.
+The instrument display and shift lights are generated at runtime by the existing game scripts.

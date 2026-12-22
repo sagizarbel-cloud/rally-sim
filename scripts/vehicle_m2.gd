@@ -30,6 +30,16 @@ class_name VehicleM2
 # default since Astra's first model landed (2026-12-21); a missing file falls back to the
 # primitive car, so it can never go invisible.
 @export var use_imported_body := true
+# The car the player sees and drives, chosen at the top of the Tab panel and switchable live
+# (set_car_model). It is the authority over use_imported_body and body_profile:
+#   0 Box car         - the primitive-built body on the legacy (calibration) geometry
+#   1 Astra stylised  - Astra's first body.glb, legacy geometry (physics identical to 0)
+#   2 Astra WRC97     - Astra's true-size body_wrc97.glb + its cockpit, on the WRC97 real geometry
+const CAR_MODELS := ["Box car (legacy)", "Astra stylised", "Astra WRC97 (real size)"]
+@export_enum("Box car (legacy)", "Astra stylised", "Astra WRC97 (real size)") var car_model := 1
+## Astra's WRC97 interior (cockpit_wrc97.glb + steering_wrc97.glb) with working pedals, shifter,
+## handbrake and wheel. Missing or malformed assets fall back to the game's own cockpit.
+@export var use_wrc97_cockpit := true
 @export var body_model_path := "res://assets/car/body.glb"
 @export var wheel_model_path := "res://assets/car/wheel.glb"
 # Dimension profile. LEGACY is the drive-calibrated car every baseline is measured on (2.70 m
@@ -439,6 +449,10 @@ var _drive_mode := 0              # 0 = AWD, 1 = RWD, 2 = FWD (cycle with T)
 var _livery_mat: StandardMaterial3D
 var _flare_mat: StandardMaterial3D
 var _imported_body := false       # an imported .glb body is drawn (car_model_import.gd)
+var _base_geom := {}              # launch geometry, restored before a car-model profile applies
+var _model_nodes: Array = []      # every child _build_model() made, so set_car_model can swap them
+var _controls := {}               # WRC97 cockpit pivots: Throttle, Brake, Clutch, Shifter, Handbrake...
+var _wrc97_socket: Node3D         # where the WRC97 cockpit wants the gauge cluster
 var surface_source               # set by world.gd; supplies grip_at(x,z) so asphalt grips > dirt > grass
 var roughness_field               # set by world.gd; supplies sample_enveloped(x,z,heading) (C1)
 var _sat_moment := 0.0            # C2: summed front-wheel Mz about the steering axis (N*m at the wheels)
@@ -541,8 +555,9 @@ var _wheels: Array[Wheel] = []
 var _sgrip_live := false                # true only between the suspension pass and the end of the tick
 
 func _ready() -> void:
-	if body_profile == 1:
-		_apply_wrc97_profile()
+	_base_geom = {"wheelbase": wheelbase, "track": track, "mount_height": mount_height,
+		"body_size": body_size, "body_model_path": body_model_path}
+	_resolve_car_model()
 	mass = chassis_mass
 	gravity_scale = 1.0         # real gravity; air time is controlled by the (subtle) jump geometry
 	# Godot's project-wide default_linear_damp (0.1) is ADDED to the body's own value in COMBINE
@@ -561,8 +576,7 @@ func _ready() -> void:
 	collision_mask = 1 | 4
 	var pm := PhysicsMaterial.new(); pm.friction = 0.3
 	physics_material_override = pm
-	_build_body()
-	_build_wheels()
+	_build_model()
 	respawn()
 	_apply_mode()               # the car now casts a real (sun/directional) shadow again
 
@@ -711,14 +725,123 @@ func _build_revbar() -> void:
 	light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	host.add_child(light)
 
+## Astra's WRC97 interior (from Astra's own patch, adapted): the cabin scene plus the separate
+## steering wheel mounted on its column. Returns false - and the game's cockpit is built instead -
+## if a file or a named pivot is missing.
+func _attach_wrc97_cockpit() -> bool:
+	const CABIN := "res://assets/car/cockpit_wrc97.glb"
+	const RIM := "res://assets/car/steering_wrc97.glb"
+	if not ResourceLoader.exists(CABIN) or not ResourceLoader.exists(RIM):
+		return false
+	var scene := load(CABIN) as PackedScene
+	var wheel_scene := load(RIM) as PackedScene
+	if scene == null or wheel_scene == null:
+		return false
+	var cabin := scene.instantiate()
+	var parts := {}
+	for key in ["ClusterSocket", "Column", "Throttle", "Brake", "Clutch", "Shifter", "Handbrake"]:
+		var part := cabin.find_child("WRC97_" + key, true, false) as Node3D
+		if part == null:
+			cabin.free()
+			return false
+		parts[key] = part
+	var wheel := wheel_scene.instantiate() as Node3D
+	if wheel == null:
+		cabin.free()
+		return false
+	wheel.name = "WRC97_SteeringWheel"
+	(parts["Column"] as Node3D).add_child(wheel)
+	cabin.name = "WRC97Cockpit"
+	add_child(cabin)
+	_controls = parts
+	_wrc97_socket = parts["ClusterSocket"]
+	_steer_wheel = wheel               # the existing steering code spins it about local Z
+	return true
+
+## Moves the WRC97 cockpit's pedals, handbrake and gear lever from the car's own state. Visual only.
+## Angles and throws are Astra's visual choices. The lever leaves its gate, crosses neutral, then
+## goes into the new gate (H-pattern: 1/2 left, 3/4 centre, 5/6 right, reverse far right and back).
+func _animate_cockpit(dt: float, pull: float) -> void:
+	if _controls.is_empty():
+		return
+	(_controls["Throttle"] as Node3D).rotation.x = -0.155 * _throttle_pedal
+	(_controls["Brake"] as Node3D).rotation.x = -0.115 * _brake_pedal
+	(_controls["Clutch"] as Node3D).rotation.x = -0.244 * (1.0 - _clutch)
+	var hb := _controls["Handbrake"] as Node3D
+	hb.rotation.x = move_toward(hb.rotation.x, 0.49 * pull, 5.0 * dt)
+	var lever := _controls["Shifter"] as Node3D
+	var gate := -0.39 if _gear < 0 else (0.21 if _gear in [1, 2] else (-0.21 if _gear in [5, 6] else 0.0))
+	var fore := 0.0 if _gear == 0 else (-0.235 if _gear in [1, 3, 5] else 0.235)
+	if not is_equal_approx(lever.rotation.z, gate):
+		lever.rotation.x = move_toward(lever.rotation.x, 0.0, dt * 5.5)
+		if is_zero_approx(lever.rotation.x):
+			lever.rotation.z = move_toward(lever.rotation.z, gate, dt * 5.5)
+	else:
+		lever.rotation.x = move_toward(lever.rotation.x, fore, dt * 5.5)
+
 func _build_cluster() -> void:
 	# in-cabin gauge cluster (analog tacho + speedo + numeric gear) - see scripts/dashboard.gd.
 	# It reads the car through get_engine(), so it needs no wiring beyond this reference.
 	var dash: Node3D = load("res://scripts/dashboard.gd").new()
 	dash.name = "GaugeCluster"
 	dash.car = self
+	if _wrc97_socket != null:
+		# the WRC97 dash has its own binnacle: mount the cluster where it says, at 80% so it fits.
+		# dashboard.gd reads both in _ready(), so they are set before add_child.
+		var mount := MeshMerge._relative(self, _wrc97_socket)
+		dash.scale = Vector3.ONE * 0.8
+		dash.set("cluster_pos", mount.origin)
+		dash.set("cluster_tilt", rad_to_deg(mount.basis.get_euler().x))
 	add_child(dash)
 	_cluster = dash
+
+## Maps car_model onto the body/geometry switches and puts the geometry the profile needs in place.
+## Geometry goes back to its launch values first, so profiles never stack. com_height is the one
+## live-tunable value here: it moves WITH the mounts (the ground moves in the body frame by exactly
+## that much), so a CoM height the player tuned is kept as the same height above the ground.
+func _resolve_car_model() -> void:
+	use_imported_body = car_model != 0
+	body_profile = 1 if car_model == 2 else 0
+	var old_mount := mount_height
+	wheelbase = _base_geom["wheelbase"]
+	track = _base_geom["track"]
+	mount_height = _base_geom["mount_height"]
+	body_size = _base_geom["body_size"]
+	body_model_path = _base_geom["body_model_path"]
+	com_height += mount_height - old_mount
+	if body_profile == 1:
+		_apply_wrc97_profile()
+
+## Builds everything that depends on the car model - collision box, body, cockpit, cluster,
+## wheels - and remembers which children those were.
+func _build_model() -> void:
+	var before := get_children()
+	_static_parts.clear(); _rev_segs.clear(); _wheels.clear(); _controls = {}
+	_livery_mat = null; _flare_mat = null; _imported_body = false
+	_wrc97_socket = null; _steer_wheel = null; _cluster = null; _shift_mat = null
+	_build_body()
+	_build_wheels()
+	_model_nodes = get_children().filter(func(c): return not before.has(c))
+
+## Swaps the car model live (the Tab panel's top row). The car keeps where it is, stopped and lifted
+## 30 cm so the new geometry settles onto its wheels from above rather than starting inside the ground.
+## Wheel state (temperatures, wear) starts fresh, as on a new car.
+func set_car_model(idx: int) -> void:
+	idx = clampi(idx, 0, CAR_MODELS.size() - 1)
+	if idx == car_model and not _model_nodes.is_empty():
+		return
+	car_model = idx
+	for n in _model_nodes:
+		if is_instance_valid(n):
+			remove_child(n)
+			n.queue_free()
+	_model_nodes.clear()
+	_resolve_car_model()
+	_build_model()
+	_apply_mode()                 # CoM from the new com_height; livery colour onto the new materials
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	global_position += global_transform.basis.y * 0.3
 
 ## The real '97 Impreza WRC's geometry. Raising the mounts 0.22 m drops the body origin from 0.63 m
 ## to 0.41 m above the ground, which puts a true-height (1.39 m) roof at origin +0.98 - where the
@@ -747,7 +870,9 @@ func _build_body() -> void:
 		_imported_body = true
 	else:
 		_build_shell()
-	_build_cockpit()
+	var own_cabin := _imported_body and body_profile == 1 and use_wrc97_cockpit
+	if not own_cabin or not _attach_wrc97_cockpit():
+		_build_cockpit()
 	# ~75 opaque boxes and cylinders that never move relative to the body become ONE mesh with a
 	# surface per material, plus one shadow-only copy - the same triangles in a twentieth of the
 	# draw calls (see mesh_merge.gd for the measurement). The glass stays as separate panes: they
@@ -2005,6 +2130,7 @@ func _physics_process(delta: float) -> void:
 	_engine_temp += (q_in - q_out) / maxf(engine_heat_capacity, 1.0) * delta
 	_engine_temp = clampf(_engine_temp, ambient_temp, 135.0)
 
+	_animate_cockpit(delta, handbrake)
 	_prev_vel = linear_velocity     # M8: for next frame's impact detection
 	_sgrip_live = false             # the per-tick grip is only this tick's (see _surface_grip)
 

@@ -51,6 +51,34 @@ var stage_area                       # StageArea (SHAKEDOWN) - streaming stats f
 @export var plume_d_min_tyres := 1.2   # plume diameter at death, in tyre diameters, at 20 km/h
 @export var plume_d_max_tyres := 6.5   # ...and at the 160 km/h ceiling (~4.2x at 100 km/h)
 @export var plume_birth_frac := 0.25   # born a quarter of its final diameter
+# --- BIG-PLUME TEST (2026-12-21, user request) ---------------------------------------------
+# "make them 10x larger than they are now at end of life and get larger much faster", on the dirt
+# plume only for now. A TEST, toggled live with [N]: it deliberately undoes the shrinking tail that
+# keeps the plume's fill cost down (see LAYERS), so a 10x end diameter is up to 100x the tail's
+# area. Expect a frame-rate hit and read it on [J].
+@export var plume_big := true          # [N] on/off
+@export var plume_end_mult := 10.0     # end-of-life diameter, as a multiple of today's
+@export var plume_grow_speed := 3.0    # the growth knee comes this many times sooner in the life
+@export var plume_knee_share := 0.85   # share of the (new) end size already reached at that knee
+# GRASS holds its soil in roots and turf, so a tyre lifts far less of it than loose dirt or gravel
+# (drive verdict 2026-12-22: "grass should not kick up like dirt and gravel dust do"). A plume laid
+# on grass ends at `plume_grass_end_mult` x the OLD plume size (never above the dirt plume's), and is
+# thrown up `plume_grass_kick` times as hard.
+@export var plume_grass_end_mult := 2.0
+@export var plume_grass_kick := 0.4
+# [K] cycles the plume's material. 0 = the game's plume SHADER (shaders/dust_plume.gdshader): the
+# old look with the fog worked out once per puff instead of per pixel - the default since the
+# 2026-12-21 M1 bench showed per-pixel fog was ~5 ms of the BIG plumes' 10 ms. 1 = the old
+# StandardMaterial3D, kept for A/B and the bench. 2 = GPT-6.3 Astra's shader (no fog at all).
+@export_enum("Game shader", "StandardMaterial3D (old)", "Astra") var plume_mat := 0
+# Draw each plume puff on an EIGHT-SIDED card fitted to the atlas instead of a square quad
+# (Astra's suggestion 3, 2026-12-21). A square's corners hold no visible pixel yet still run the
+# fragment shader and the blend; the octagon is fitted to where the sprite is actually non-zero
+# (see _octagon_mesh), so the picture is the same and only empty pixels are dropped. Bench row.
+@export var plume_octagon := true
+# Set by bench.gd's plume run (`-- --bench --bench-plumes`): the bench carries a FROZEN car along the
+# road, whose wheels have no contact, so it drives the plume emitters itself via bench_drive().
+var external_drive := false
 # Frequency has TWO parts. Per-metre: emission proportional to speed, because particles are left in
 # world space and a fixed rate is smeared over more ground the faster you go. Fluidity gain: an
 # EXTRA multiplier on top, so the plume also thickens in its own right rather than only keeping up
@@ -70,8 +98,26 @@ var stage_area                       # StageArea (SHAKEDOWN) - streaming stats f
 # A tyre does not smoke at full volume the instant it slips: the column BUILDS under pressure and
 # keeps drifting after the pressure comes off. This integrates pressure rather than tracking it.
 @export var smoke_build_time := 2.6    # s of sustained slip to reach a full column
-@export var smoke_decay_time := 5.0    # s to subside once the pressure is off - deliberately slower
+@export var smoke_decay_time := 8.0    # s for a FULL column to drain once the slide ends (was 5.0)
 @export var smoke_scale := 0.55        # smoke stays thinner than the plumes
+# --- ASPHALT SMOKE: hard to start, slow to stop (2026-12-22, user request) ---------------------
+# "much harder to create - only on longer, hotter slides; once it starts it keeps coming after a
+# long burn and fades slowly, like real tyre smoke; ~5x bigger at end of life but drawing out
+# slower". Rubber smokes when the TREAD is hot enough to pyrolyse, not the instant it slips, and
+# keeps smoking while it cools. So emission now comes ONLY from the built column, which charges
+# only while the tyre slides HOT (rate scaled by how far past `smoke_temp` it is) and shows
+# nothing until it passes `smoke_onset_build`; a stab or a short cold slide never gets there. Off
+# the slide the column drains at 1/smoke_decay_time, so the tail is (build - onset) x decay time:
+# a long burn smokes for seconds afterwards, a just-started one stops almost at once.
+@export var smoke_onset_build := 0.35  # share of a full column a slide must build before smoke shows
+@export var smoke_release := 2.5       # s for the visible cloud to thin out (dust plumes use `release`)
+@export var smoke_life_mult := 2.0     # a puff lives this much longer, so it grows out more slowly
+# Size over life (drive verdict 2026-12-22, "about 2x bigger at the end of the curve, and fade into
+# 1.5x of that by end of life"; the first try's 5x end was too big): the puff swells to
+# `smoke_peak_mult` x the old peak by mid-life, then keeps spreading while it fades, ending at
+# `smoke_fade_grow` x that peak - real smoke goes on diluting outward as it thins, it never shrinks.
+@export var smoke_peak_mult := 2.0
+@export var smoke_fade_grow := 1.5
 # --- ASPHALT TIRE TRACKS ------------------------------------------------------------------
 @export var mark_pool := 900
 @export var mark_fade := 14.0
@@ -134,16 +180,27 @@ var _kg := false
 var _kj := false
 var _curves := {}                    # layer -> [CurveTexture], growth curves from slow to fast
 var _cbucket := {}                   # layer -> which bucket is currently assigned
+var _kk := false
+var _kn := false
+var _astra_mat: ShaderMaterial        # [K] plume material 2 (built on first use)
+var _spec := {}                      # layer -> its LAYERS entry with the exports applied (_layer_spec)
+var _game_mat: ShaderMaterial         # [K] plume material 0, shared by every plume emitter
+var _toast: Label                    # brief on-screen note of what [K] / [N] just switched to
+var _toast_t := 0.0
 const GROW_BUCKETS := 6              # speed steps for how FAST a puff expands (see _build_curves)
 
 func _ready() -> void:
 	_atlas = _make_puff_atlas(atlas_cells, atlas_px)
 	for lname in LAYERS.keys():
-		_build_curves(lname, LAYERS[lname])
-		_build_layer(lname, LAYERS[lname])
+		_spec[lname] = _layer_spec(lname)
+		_build_curves(lname, _spec[lname])
+		_build_layer(lname, _spec[lname])
 		_sm[lname] = [0.0, 0.0, 0.0, 0.0]
 	_build_marks()
 	_sun = _find_sun()
+	if plume_big:
+		_rebuild_plume_curves()          # the big-plume test's wider cull box
+	_apply_plume_material()
 
 func _process(_dt: float) -> void:
 	# Keys are POLLED, not taken from _unhandled_input, and they are letters rather than F-keys.
@@ -158,6 +215,24 @@ func _process(_dt: float) -> void:
 		_kj = not _kj
 		if _kj:
 			_toggle_perf()
+	#   [K] plume material: game / Astra   [N] big-plume test on/off
+	if Input.is_key_pressed(KEY_K) != _kk:
+		_kk = not _kk
+		if _kk:
+			plume_mat = (plume_mat + 1) % 3
+			_apply_plume_material()
+			_show_toast("dust plume material: %s" % PLUME_MAT_NAMES[plume_mat])
+	if Input.is_key_pressed(KEY_N) != _kn:
+		_kn = not _kn
+		if _kn:
+			plume_big = not plume_big
+			_rebuild_plume_curves()
+			_show_toast("dust plume size: %s" % ("BIG TEST (%.0fx end, %.0fx faster growth)" % [plume_end_mult, plume_grow_speed] if plume_big else "NORMAL"))
+	_update_plume_fog()
+	if _toast != null and _toast.visible:
+		_toast_t -= _dt
+		if _toast_t <= 0.0:
+			_toast.visible = false
 	if _perf != null and _perf.visible:
 		_perf_t += _dt
 		if _perf_t > 0.25:
@@ -206,6 +281,8 @@ func _update_perf() -> void:
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
 		String.num_uint64(int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))),
 		live, "ON" if enabled else "OFF"]
+	_perf.text += "\nplume [K] %s   [N] %s" % [PLUME_MAT_NAMES[plume_mat],
+		("BIG %.0fx" % plume_end_mult) if plume_big else "normal size"]
 	# SHAKEDOWN's streamer, on the same overlay as draw calls and primitives, because the resident
 	# chunk budget is what moves those two. `chunks n/N` is what you GOT against what you ASKED for
 	# on the Tab slider - they part company at the low end, where the collidable disc alone fills
@@ -293,7 +370,7 @@ func _build_curves(lname: String, spec: Dictionary) -> void:
 	# scales with speed; this scales the RATE. The curve is a baked texture, so rather than rebuild
 	# it every frame we bake a handful with progressively earlier peaks and swap between them, which
 	# is a texture-pointer assignment.
-	var g: Array = spec["grow"]
+	var g: Array = _grow_for(lname, spec)
 	var arr: Array = []
 	for i in range(GROW_BUCKETS):
 		var t := float(i) / float(GROW_BUCKETS - 1)
@@ -301,6 +378,206 @@ func _build_curves(lname: String, spec: Dictionary) -> void:
 		arr.append(_curve_tex([g[0], peak_t, g[2], g[3]]))
 	_curves[lname] = arr
 	_cbucket[lname] = -1
+
+func _layer_spec(lname: String) -> Dictionary:
+	# A layer's LAYERS entry with the live exports folded in. ASPHALT SMOKE lives `smoke_life_mult`
+	# times longer; its particle ceiling grows with it so the emission RATE (amount / life) is kept.
+	var spec: Dictionary = LAYERS[lname].duplicate()
+	if lname == "smoke":
+		var k: float = maxf(smoke_life_mult, 0.1)
+		spec["life"] = float(spec["life"]) * k
+		spec["amount"] = int(round(float(spec["amount"]) * k))
+	return spec
+
+func _grow_for(lname: String, spec: Dictionary) -> Array:
+	# The layer's [birth, knee_t, knee_frac, death], or for the PLUME under the big-plume test: the
+	# end grows by `plume_end_mult`, the knee moves `plume_grow_speed` times earlier, and the knee is
+	# set to `plume_knee_share` of the new end so most of the growth happens early - "much faster" -
+	# rather than as a slow late swell. With mult 1 and speed 1 this returns today's curve exactly.
+	var g: Array = spec["grow"]
+	if lname == "smoke":
+		var speak: float = float(g[2]) * maxf(smoke_peak_mult, 0.01)
+		return [g[0], g[1], speak, speak * maxf(smoke_fade_grow, 0.01)]
+	if lname != "plume" or not plume_big:
+		return g
+	var death: float = float(g[3]) * maxf(plume_end_mult, 0.01)
+	var knee_t: float = float(g[1]) / maxf(plume_grow_speed, 0.01)
+	var knee: float = maxf(float(g[2]), death * clampf(plume_knee_share, 0.0, 1.0))
+	return [g[0], knee_t, knee, death]
+
+func _rebuild_plume_curves() -> void:
+	# [N]: re-bake the plume's growth buckets and force _grow_bucket to re-assign on its next call.
+	# Particles already in the air keep sampling the curve they were assigned, which is the point:
+	# the switch is visible within one plume lifetime.
+	_build_curves("plume", _spec["plume"])
+	var big := plume_big
+	for p in _em.get("plume", []):
+		var gp: GPUParticles3D = p
+		# A wider cull box when the end size is 10x: a 20 m puff whose emitter box is off screen
+		# must not be culled while it still fills the view.
+		gp.visibility_aabb = AABB(Vector3(-60.0, -6.0, -60.0), Vector3(120.0, 60.0, 120.0)) if big \
+				else AABB(Vector3(-25.0, -4.0, -25.0), Vector3(50.0, 22.0, 50.0))
+		(gp.process_material as ParticleProcessMaterial).scale_curve = _curves["plume"][0]
+	_cbucket["plume"] = -1
+
+const PLUME_MAT_NAMES := ["GAME shader (per-puff fog)", "OLD StandardMaterial3D", "GPT-6.3 ASTRA shader"]
+
+func _apply_plume_material() -> void:
+	# [K]: put the chosen material on every plume emitter. The StandardMaterial3D and square QuadMesh
+	# that _make_emitter built are kept on the emitter as meta, so material 1 restores exactly them.
+	# With `plume_octagon` the material goes on the eight-sided card instead of the square.
+	if plume_mat == 2 and _astra_mat == null:
+		_astra_mat = ShaderMaterial.new()
+		_astra_mat.shader = load("res://shaders/dust_plume_astra.gdshader")
+		_astra_mat.set_shader_parameter("puff_atlas", _atlas)
+		_astra_mat.set_shader_parameter("fade_m", 0.5)          # the game's proximity_fade_distance
+		_astra_mat.render_priority = int(LAYERS["plume"]["prio"])
+	if plume_mat == 0 and _game_mat == null:
+		_game_mat = ShaderMaterial.new()
+		_game_mat.shader = load("res://shaders/dust_plume.gdshader")
+		_game_mat.set_shader_parameter("puff_atlas", _atlas)
+		_game_mat.render_priority = int(LAYERS["plume"]["prio"])
+		_update_plume_fog()
+	for p in _em.get("plume", []):
+		var gp: GPUParticles3D = p
+		if not gp.has_meta("std_mat"):
+			var q0: QuadMesh = gp.draw_pass_1
+			gp.set_meta("std_mat", q0.material)
+			gp.set_meta("quad", q0)
+		var mat: Material = gp.get_meta("std_mat")
+		if plume_mat == 0:
+			mat = _game_mat
+		elif plume_mat == 2:
+			mat = _astra_mat
+		if plume_octagon:
+			if not gp.has_meta("octa"):
+				gp.set_meta("octa", _octagon_mesh())
+			var om: ArrayMesh = gp.get_meta("octa")
+			om.surface_set_material(0, mat)
+			gp.draw_pass_1 = om
+		else:
+			var q: QuadMesh = gp.get_meta("quad")
+			q.material = mat
+			gp.draw_pass_1 = q
+
+func _update_plume_fog() -> void:
+	# The game plume shader does the fog itself, once per puff, so it is told what the Environment's
+	# fog and the sun are doing. Read live: time of day changes all of these.
+	if _game_mat == null:
+		return
+	var w := get_parent()
+	var env: Environment = w.get("_env") if w != null else null
+	if env == null or not env.fog_enabled:
+		_game_mat.set_shader_parameter("fog_density", 0.0)
+		return
+	_game_mat.set_shader_parameter("fog_density", env.fog_density)
+	# Colours go to the shader in LINEAR space, as the engine converts them before its own fog sum.
+	var fl: Color = env.fog_light_color.srgb_to_linear()
+	_game_mat.set_shader_parameter("fog_light", Vector3(fl.r, fl.g, fl.b) * env.fog_light_energy)
+	_game_mat.set_shader_parameter("fog_aerial", env.fog_aerial_perspective)
+	_game_mat.set_shader_parameter("fog_scatter", env.fog_sun_scatter)
+	var sky_mat: ShaderMaterial = w.get("_sky_mat")
+	if sky_mat != null:
+		var top: Variant = sky_mat.get_shader_parameter("top_col")
+		var hor: Variant = sky_mat.get_shader_parameter("horizon_col")
+		if top is Color and hor is Color:
+			var avg: Color = (hor as Color).lerp(top as Color, 0.35).srgb_to_linear()   # blurred hemisphere
+			_game_mat.set_shader_parameter("sky_col", Vector3(avg.r, avg.g, avg.b))
+	if _sun != null:
+		_game_mat.set_shader_parameter("sun_toward", _sun.global_transform.basis.z)
+		var sc: Color = _sun.light_color.srgb_to_linear()
+		_game_mat.set_shader_parameter("sun_light", Vector3(sc.r, sc.g, sc.b) * _sun.light_energy)
+
+var _octa_pts: PackedVector2Array = PackedVector2Array()
+func octagon_area_share() -> float:
+	# Area of the fitted octagon as a share of the unit square: the fraction of today's pixels kept.
+	if _octa_pts.is_empty():
+		_octa_pts = _fit_octagon()
+	var a := 0.0
+	for k in range(_octa_pts.size()):
+		var p0: Vector2 = _octa_pts[k]
+		var p1: Vector2 = _octa_pts[(k + 1) % _octa_pts.size()]
+		a += p0.x * p1.y - p1.x * p0.y
+	return absf(a) * 0.5
+
+func _fit_octagon() -> PackedVector2Array:
+	# For each of eight directions, push a straight edge out exactly as far as the furthest pixel
+	# with any alpha, over EVERY atlas cell (all cells share one mesh), plus one texel of margin
+	# for bilinear filtering. The axis edges can never pass the square's own edge. The octagon is
+	# the intersection of those eight half-planes, so nothing visible is ever clipped.
+	var img: Image = _atlas.get_image()
+	var cells := atlas_cells
+	var px: int = img.get_width() / cells
+	var h := PackedFloat32Array()
+	h.resize(8)
+	for k in range(8):
+		h[k] = -1.0
+	var dirs: Array = []
+	for k in range(8):
+		var a := float(k) * PI / 4.0
+		dirs.append(Vector2(cos(a), sin(a)))
+	for cy in range(cells):
+		for cx in range(cells):
+			for y in range(px):
+				for x in range(px):
+					if img.get_pixel(cx * px + x, cy * px + y).a <= 1.0 / 255.0:
+						continue
+					var q := Vector2((float(x) + 0.5) / float(px) - 0.5, 0.5 - (float(y) + 0.5) / float(px))
+					for k in range(8):
+						h[k] = maxf(h[k], q.dot(dirs[k]))
+	var margin := 1.0 / float(px)
+	for k in range(8):
+		h[k] = minf(h[k] + margin, 0.5 if k % 2 == 0 else 0.7072)
+	var pts := PackedVector2Array()
+	for k in range(8):
+		# corner between edge k and edge k+1: solve d_k . p = h_k, d_k1 . p = h_k1
+		var d0: Vector2 = dirs[k]
+		var d1: Vector2 = dirs[(k + 1) % 8]
+		var det := d0.x * d1.y - d0.y * d1.x
+		var h0: float = h[k]
+		var h1: float = h[(k + 1) % 8]
+		pts.append(Vector2((h0 * d1.y - h1 * d0.y) / det, (d0.x * h1 - d1.x * h0) / det))
+	return pts
+
+func _octagon_mesh() -> ArrayMesh:
+	if _octa_pts.is_empty():
+		_octa_pts = _fit_octagon()
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var nrm := PackedVector3Array()
+	var idx := PackedInt32Array()
+	for p in _octa_pts:
+		verts.append(Vector3(p.x, p.y, 0.0))
+		uvs.append(Vector2(p.x + 0.5, 0.5 - p.y))     # QuadMesh's mapping: uv (0,0) at top-left
+		nrm.append(Vector3(0, 0, 1))
+	for k in range(1, 7):
+		idx.append_array([0, k + 1, k])                 # clockwise seen from +Z = Godot's front face
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_TEX_UV] = uvs
+	arr[Mesh.ARRAY_NORMAL] = nrm
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
+
+func _show_toast(text: String) -> void:
+	print("[FX] " + text)
+	if _toast == null:
+		var cl := CanvasLayer.new()
+		cl.layer = 4
+		add_child(cl)
+		_toast = Label.new()
+		_toast.position = Vector2(16, 120)
+		_toast.add_theme_font_size_override("font_size", 18)
+		_toast.add_theme_color_override("font_color", Color(1.0, 0.9, 0.55))
+		_toast.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+		_toast.add_theme_constant_override("outline_size", 6)
+		cl.add_child(_toast)
+	_toast.text = text
+	_toast.visible = true
+	_toast_t = 2.5
 
 func _grow_bucket(lname: String, v: float) -> void:
 	if not _curves.has(lname):
@@ -353,7 +630,7 @@ func _build_layer(lname: String, spec: Dictionary) -> void:
 			row.append(p)
 			all.append(p)
 			crow.append(Color(-1, -1, -1))     # nothing can match this, so the first emit allocates
-			irow.append(0.0)
+			irow.append(1.0e9)                  # never used = long dead, free to take
 		per_wheel.append(row)
 		cols.append(crow)
 		idle.append(irow)
@@ -388,6 +665,23 @@ func _pick_slot(lname: String, i: int, col: Color) -> int:
 		for g in range(idle.size()):
 			if float(idle[g]) > float(idle[best]):
 				best = g
+		# ...but ONLY if every particle it laid has died. Writing a new colour into an emitter whose
+		# cloud is still in the air re-tints that whole cloud, which is the "old dust changes colour
+		# after it was born" bug: with 3 emitters per wheel and a 4.6 s life, a road edge flicking
+		# between dirt, grass and the wear line runs out of free emitters inside one lifetime, and
+		# the stalest one was being reused live. When none is free the new dust is laid by the
+		# emitter whose frozen colour is NEAREST instead - slightly the wrong shade for a moment,
+		# never a colour change on dust that already exists.
+		if float(idle[best]) < float(_spec[lname]["life"]):
+			var near := cur
+			var nd := INF
+			for g in range(cols.size()):
+				var d2: float = _cdist(cols[g], col)
+				if d2 < nd:
+					nd = d2
+					near = g
+			_slot_cur[lname][i] = near
+			return near
 		cols[best] = col                       # frozen for as long as this emitter keeps running
 	_slot_cur[lname][i] = best
 	return best
@@ -538,11 +832,15 @@ func gravel_frac(v: float, slip_amt: float) -> float:
 	return clampf(from_slip + from_speed, 0.0, 1.0)
 
 func smoke_build(prev: float, press: float, dt: float) -> float:
-	# Integrates pressure instead of tracking it: a long drift builds a column, a stab does not,
-	# and letting off tapers over smoke_decay_time rather than switching off.
-	if press > 0.12:
+	# Integrates pressure instead of tracking it: a long hot slide builds a column, a stab does not,
+	# and letting off drains it over smoke_decay_time rather than switching off.
+	if press > 0.0:
 		return clampf(prev + press * dt / maxf(smoke_build_time, 0.05), 0.0, 1.0)
 	return clampf(prev - dt / maxf(smoke_decay_time, 0.05), 0.0, 1.0)
+
+func smoke_emit_at(build: float) -> float:
+	# What the column actually puts out: nothing below the onset, rising to full at a full column.
+	return clampf((build - smoke_onset_build) / maxf(1.0 - smoke_onset_build, 0.01), 0.0, 1.0)
 
 func smoke_diameter_at(build: float) -> float:
 	# 0.5 -> 2.0 tyre diameters is the stated baseline (born half a tyre, grown to two), so it is
@@ -555,9 +853,15 @@ func smoke_density_at(v: float, build: float) -> float:
 	return clampf(smoke_density_floor + (1.0 - smoke_density_floor) * d, smoke_density_floor, 1.0)
 
 func smoke_frac(temp: float, fz: float, vslip: float, grip: float) -> float:
+	# HOW FAST the column builds, 0..1. Heat is the gate: below `smoke_temp` the tread does not
+	# smoke however hard it slips (before 2026-12-22 friction power alone could, which is why a cold
+	# stab smoked). Above it, the hotter the tread the faster it builds, and the slide's friction
+	# power sets how much of that it gets - a hot tyre that has stopped sliding builds nothing.
+	if vslip < slip_floor:
+		return 0.0
 	var thermal := clampf((temp - smoke_temp) / maxf(smoke_full_temp - smoke_temp, 1.0), 0.0, 1.0)
 	var power := clampf(grip * fz * vslip / maxf(smoke_power_ref, 1.0), 0.0, 1.0)
-	return maxf(thermal, power)
+	return thermal * lerpf(0.35, 1.0, power)
 
 func _smooth(prev: float, target: float, dt: float, rel: float = -1.0) -> float:
 	# Fast attack, slow release. CPUParticles3D.color is a uniform over the whole system, so a raw
@@ -605,7 +909,7 @@ func _ground_color_g0(x: float, z: float, g0_known: float) -> Color:
 
 func _physics_process(delta: float) -> void:
 	_fade_marks(delta)
-	if car == null or stage == null or not enabled:
+	if car == null or stage == null or not enabled or external_drive:
 		return
 	var wheels: Array = car.get_wheels()
 	if wheels.is_empty():
@@ -682,20 +986,43 @@ func _physics_process(delta: float) -> void:
 			# ASPHALT SMOKE
 			var press: float = smoke_frac(float(w.temp), float(w.Fz), vs, grip)
 			_build[i] = smoke_build(_build[i], press, delta)
-			_emit(i, "smoke", maxf(press, _build[i] * 0.6) * smoke_scale, delta, cp, kick,
+			_emit(i, "smoke", smoke_emit_at(_build[i]) * smoke_scale, delta, cp, kick,
 					Color(0.90, 0.90, 0.92), lit, smoke_diameter_at(_build[i]),
-					smoke_density_at(v, _build[i]), 1.0)
+					smoke_density_at(v, _build[i]), 1.0, smoke_release)
 			if lay and sa > 0.12:
 				_lay_mark(cp, w.contact_normal, fwd, clampf(sa, 0.0, 1.0))   # ASPHALT TIRE TRACKS
 		else:
-			_emit(i, "smoke", 0.0, delta, cp, kick, Color.WHITE, lit, 1.0, 1.0, 1.0)
+			_emit(i, "smoke", 0.0, delta, cp, kick, Color.WHITE, lit, 1.0, 1.0, 1.0, smoke_release)
 			_build[i] = maxf(_build[i] - delta / maxf(smoke_decay_time, 0.05), 0.0)
-			# DIRT/DUST PLUMES
+			# DIRT/DUST PLUMES - smaller and lower off grass (see plume_grass_end_mult)
+			var p_mult := 1.0
+			var p_kick := 1.0
+			if need_col and stage.ground_map.surface_at(cp.x, cp.z) == 0:     # GroundMap.Surface.GRASS
+				var end_now: float = plume_end_mult if plume_big else 1.0
+				p_mult = minf(plume_grass_end_mult, end_now) / maxf(end_now, 0.01)
+				p_kick = plume_grass_kick
 			_emit(i, "plume", plume_t, delta, cp, kick, col, lit,
-					float(_sz["pd"]), float(_sz["pn"]), float(_sz["pr"]))
+					float(_sz["pd"]) * p_mult, float(_sz["pn"]), float(_sz["pr"]) * p_kick)
 			# DIRT/GRAVEL PARTICLES
 			_emit(i, "gravel", gravel_t, delta, cp, kick, col.darkened(0.14), lit,
 					gravel_d, 1.0, 1.0, release_gravel)
+
+func bench_drive(delta: float, v: float, contacts: Array, on: bool) -> void:
+	# The plume half of _physics_process for bench.gd: the same speed-driven size, density, rise and
+	# growth bucket, the same _emit() and the same ground colour, at full intensity (`on`) or winding
+	# down (not `on`), from four contact points the bench puts on the ground under the frozen car.
+	var travel: Vector3 = car.linear_velocity
+	var back: Vector3 = -travel.normalized() if travel.length() > 1.0 else car.global_transform.basis.z
+	var kick: Vector3 = (Vector3.UP + back * 0.55).normalized()
+	var lit := _light()
+	_sz["pd"] = move_toward(float(_sz.get("pd", plume_diameter_at(v))), plume_diameter_at(v), delta * 6.0)
+	_sz["pn"] = move_toward(float(_sz.get("pn", plume_density_at(v))), plume_density_at(v), delta / 0.7)
+	var rise := lerpf(0.6, 1.7, plume_speed_t(v))
+	_grow_bucket("plume", v)
+	for i in range(mini(contacts.size(), 4)):
+		var cp: Vector3 = contacts[i]
+		_emit(i, "plume", 1.0 if on else 0.0, delta, cp, kick, ground_color(cp.x, cp.z), lit,
+				float(_sz["pd"]), float(_sz["pn"]), rise)
 
 func _will_emit(i: int, layer: String, target: float, dt: float, rel: float = -1.0) -> bool:
 	# What _emit() is about to decide for this wheel and layer, without deciding it: the same
@@ -726,7 +1053,7 @@ func _emit(i: int, layer: String, target: float, dt: float, cp: Vector3, kick: V
 			(slots[g] as GPUParticles3D).emitting = false   # retired: its particles finish as born
 	idle[gi] = 0.0
 	var p: GPUParticles3D = slots[gi]
-	var spec: Dictionary = LAYERS[layer]
+	var spec: Dictionary = _spec[layer]
 	var pm: ParticleProcessMaterial = p.process_material
 	p.global_position = cp + Vector3.UP * 0.05
 	pm.direction = kick if kick.length() > 0.01 else Vector3.UP

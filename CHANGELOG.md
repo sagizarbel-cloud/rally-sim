@@ -20,6 +20,122 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-22 (Astra WRC97 true-size car + interior; car model switch at the top of Tab)
+
+Grep words: *car model switch*, *switch car*, *WRC97 model*, *realistic car*, *working shifter*,
+*handbrake lever moves*, *pedals move*, *steering wheel model*, *cockpit glb*, *gauges smaller*.
+
+Astra's second car (`body_wrc97.glb` 40,686 tris; `cockpit_wrc97.glb` 14,560 tris with its own roll
+cage; `steering_wrc97.glb` 2,600 tris), built to the WRC97 brief from competition dimensions
+(JUWRA / Tech Racing Cars: 4340 x 1770 x 1390, wb 2520, track 1510). Its build script and notes are
+kept in `assets/car/wrc97_source/` (.gdignore'd).
+
+- **`car_model` (Tab panel, first row):** Box car (legacy) / Astra stylised / Astra WRC97 (real size),
+  switched LIVE by `set_car_model()`: the model's children are freed and rebuilt, the car stops and
+  is lifted 30 cm to settle. It is now the authority over `use_imported_body` and `body_profile`.
+  Default stays Astra stylised (WRC97 is not driven yet).
+- WRC97 cockpit: pedals, clutch, handbrake (28 deg, smoothed) and H-pattern shifter follow the car's
+  state (`_animate_cockpit`, adapted from Astra's patch); the steering wheel spins via the existing
+  code; the gauge cluster mounts on Astra's `WRC97_ClusterSocket` at 80%. Astra's patches were not
+  applied as-is - they targeted the branch before the cage removal.
+- com_height moves WITH the mounts on a switch (tuning preserved as height above ground), and the
+  panel's Reset value moves with it.
+- Probe, settled after each switch: stylised ground 0.671 / CoM 0.221 above ground / roll 1.47;
+  WRC97 0.444 / 0.214 / 1.74; box 0.662 / 0.212 / 1.47; back to stylised 0.658 / 0.208. Children
+  13 -> 11 -> 18 -> 13, so nothing leaks. In gear 3 the lever sits at rot.x -0.235 (forward), as
+  designed. Screenshots of WRC97: exterior, side, cockpit all correct.
+- Not yet: M1 frame time (the cockpit adds ~17k tris), the drive verdict on WRC97 handling.
+## 2026-12-22, later (drive verdicts: asphalt smoke too big; grass dust kicks up like dirt)
+
+- **ASPHALT SMOKE size**, user: *"about 2x bigger at the end of the curve, and fade into 1.5x of the
+  end of life"* (the 5x end was too big). Curve is now born 0.25, peak `smoke_peak_mult` 2.0 x the old
+  peak at mid-life, then still spreading while it fades to `smoke_fade_grow` 1.5 x that peak (3.0) at
+  death. Replaces `smoke_end_mult`/`smoke_knee_share`. Read as "grow to 2x, then 1.5x more while
+  fading"; if they meant 1.5x the OLD end, set `smoke_fade_grow` to 0.45.
+- **DIRT/DUST PLUMES on GRASS**, user: *"keep the grass about 2x the old size - grass should not kick
+  up like dirt and gravel dust do"*. Roots hold the soil, so a plume laid where `ground_map.surface_at`
+  is GRASS ends at `plume_grass_end_mult` 2.0 x the old plume (never above the dirt plume's) and is
+  thrown up `plume_grass_kick` 0.4 as hard. Dirt and gravel keep the 10x big plume. Caveat: a grass
+  and a dirt colour inside one `tint_bin` share an emitter, and its size follows the latest surface.
+
+## 2026-12-22 (plume shader with per-puff fog; asphalt smoke hard to start and slow to stop; dust re-tint fix)
+
+Grep words: *old dust changes colour*, *plume re-tints after it was born*, *smoke from every stab*,
+*smoke stops the instant you lift*, *fog costs 5 ms on big plumes*.
+
+- **DIRT/DUST PLUMES now draw with `shaders/dust_plume.gdshader` (default, `[K]` cycles game
+  shader / old StandardMaterial3D / Astra).** It is Godot 4.4's own generated code for the old
+  material (billboard, keep-scale, 2x2 non-looping frames, 0.5 m proximity fade) except the fog,
+  which is Godot's `fog_process()` sum evaluated ONCE PER PUFF in vertex() and handed over via
+  FOG. Static A/B against the StandardMaterial3D on lavapipe with 18x the game's fog density:
+  **max 1/255 difference** at 9 m and at 60 m. Aerial perspective mixes toward the sky's own
+  top/horizon colours (a material cannot read the sky cubemap); colours are passed LINEAR (the first
+  try passed sRGB and far plumes came out too bright - max 27/255). The 8-sided card is now on by
+  default. **M1 run 3 (battery, drift +1.94 ms - noisy; first baseline drew 441k tris/419 draws vs
+  ~400k/346 for every later row, so compare against the CLOSING baseline 17.36 ms):** BIG old material
+  30.56 ms (+13.2), **BIG game shader 8-sided 22.22 (+4.9)**, BIG game shader square 23.61, BIG Astra
+  8-sided 21.88 (+4.5), normal game shader 8-sided 18.49 (+1.1). The per-puff fog takes ~8 ms off
+  the old material and lands level with Astra (0.34 ms gap = noise) while keeping the haze.
+- **ASPHALT SMOKE, user request "much harder to create, only longer hotter slides, keeps coming
+  after a long burn and fades slowly, ~5x bigger at end but drawing out slower":** heat is now the
+  gate (`smoke_frac` returns 0 below `smoke_temp`; friction power alone used to smoke a cold stab)
+  and only scales how fast the column builds. Emission comes only from the column, and nothing shows
+  until it passes `smoke_onset_build` 0.35. Off the slide the column drains over `smoke_decay_time`
+  8 s (was 5), so the tail is (build - 0.35) x 8 s - about 5 s after a full burn, almost none after
+  a short one. Visible cloud thins over `smoke_release` 2.5 s (was the shared 1.6). Puffs live 2x
+  (6 s) with the particle ceiling doubled to keep the rate, end at 5x the old end size, knee at
+  mid-life at 45% of the new end, so they swell steadily. Untested by drive.
+- **"Old smoke switching materials after being born" - the dust re-tint, root cause:** `_pick_slot`
+  took the stalest emitter for a new ground colour even when its cloud was still alive, re-tinting
+  it. 3 emitters per wheel against a 4.6 s life run out on a road edge flicking dirt/grass/wear line.
+  Now an emitter is only re-coloured once its last particle is dead; otherwise new dust goes to the
+  emitter with the nearest frozen colour. Unused emitters start "long dead" (idle 1e9). Which of
+  the four effects the user meant is asked; this is the only re-colour path found.
+
+## 2026-12-21, late night (plume bench run 2: where Astra's 5.6 ms comes from; 8-sided card; frame logger back)
+
+- **`--bench-plumes` rows replaced** (all BIG 10x): game material, Astra shader, game with fog off,
+  game with soft fade off, 8-sided card on each material, game fog-off + 8-sided. Run 1's numbers are
+  in the entry below.
+- **8-sided card (`effects.plume_octagon`, Astra's suggestion 3):** fitted to the atlas - each of 8
+  edges pushed out to the furthest pixel with any alpha over all cells, plus one texel - so it keeps
+  **61.9% of the square's pixels** and renders the same: a static A/B on lavapipe differs by at most
+  4/255 on 559 pixels (game) and 3/255 on 61 (Astra), i.e. bilinear edge rounding. Off by default;
+  the bench switches it. Fan wound clockwise from +Z, which Astra's cull-back shader needs.
+- **M1 result, run 2 (2880x1800, drift +0.00 ms), median frame vs 15.00 ms baseline:** BIG game
+  25.00 ms; **game fog off 19.79** (Astra 20.11); game soft fade off 22.50; game 8-sided 22.86;
+  Astra 8-sided **18.75** (fastest); game fog off + 8-sided 19.17. **Astra's whole advantage was
+  the FOG it skips** - StandardMaterial3D's per-pixel fog (with aerial perspective) costs ~5.2 ms
+  on BIG plumes; the soft fade ~2.5 ms; the 8-sided card saves 1.4-2.1 ms on either material.
+  Next candidate that keeps the look: our material as a shader with the fog worked out ONCE PER
+  PUFF (per vertex) instead of per pixel - a 4-20 m sprite spans no visible fog gradient at 0.0011/m.
+- **Frame logger restored from c7b5a3d** (`scripts/probe_framelog.gd`, `tools/framelog_report.py`)
+  for the user's next drive, armed on every normal run, OFF under `--bench`. TEMPORARY: delete with
+  its block in `world.gd` once the drive is read.
+
+## 2026-12-21, night (plume bench; chase camera half as far and less pulled back by speed)
+
+**User's first look at the big-plume test:** *"the larger plumes are a big improvement"*; keep the
+game's own plume material, not Astra's, but bench both before Astra's is removed.
+- **`-- --bench --bench-plumes`** (bench.gd): the same frozen-car forest path, rows = no plumes,
+  game material, Astra shader, and both at BIG 10x, then a thermal-check baseline. The frozen car's
+  wheels touch nothing (why the normal bench emits no plumes), so `effects.bench_drive()` emits at
+  four ground points under the car through the same `_emit()`/sizes/growth curves; settle raised to
+  6 s so no particle from the previous row survives. Ran end to end on the cloud software renderer
+  (+7 draws with plumes on, render CPU up ~1.9x for BIG).
+  **M1 result (4.4, 2880x1800 fullscreen, drift +0.15 ms):** baseline 15.00 ms median / 66.3 fps;
+  normal plumes +0.97 ms for BOTH materials (tied); **BIG 10x: game material +10.00 ms (40.1 fps,
+  p95 29.8 ms), Astra shader +4.44 ms (51.5 fps, p95 21.3 ms)**. So per-pixel work DOES matter once
+  the sprites are this big. Likely why (untested): Astra's shader skips fog and does the soft-fade
+  depth maths with one reciprocal instead of a matrix multiply. If the fog skip is the saving, it is
+  also the visual difference (far plumes unfogged).
+- **Chase camera (`chase_camera.gd`):** distance 8 -> 4 m and height 3.2 -> 1.6 m ("half as close").
+  New `speed_lag` 0.25: a plain lerp trailed the car by speed/smooth (5 m at 108 km/h), so the car
+  shrank away as you sped up; the camera is now carried by (1 - speed_lag) of the car's velocity
+  before the lerp, leaving a quarter of that pull. 1.0 restores the old feel.
+- "Started with the old model": the Mac had never imported `assets/car/body.glb` (no entry in
+  `.godot/imported`), so the loader fell back to the primitive car. Fix = one `--import`.
+
 ## 2026-12-21, evening (Astra's first car model in the game: white tyres fixed, roll cage poking out fixed)
 
 Grep words: *white tyres*, *white wheels*, *grey wheels*, *roll cage sticking out*, *bar through the
@@ -86,6 +202,218 @@ existing pipeline rather than replacing it. sagi chose: car body first, then sta
 - Not yet: a real model, a screenshot of one, the M1 frame-time check, or a drive.
 
 ---
+## 2026-11-26, later still (FIX: turning round at the tunnel's transition point fell out of the world)
+
+Grep words: *turn around in the tunnel*, *fell out of the tunnel*, *drive back through the swap*,
+*reverse in the tunnel*, *tunnel open end*, *one-way gate*.
+
+The bug logged 2026-11-23 ("when reaching the transition point of the tunnel, the user can just
+circle back and fall out of it"). **Cause:** the swap gate (400 m into each 800 m tube) was ONE-WAY.
+After a swap `_armed` stayed false until the car left every tube, so a car that turned round - or
+simply reversed - at the arrival gate drove on into the arrival tube's far half, which nothing swaps
+out of, and off its open end into the void. Reproduced headless: in from the calibration map,
+reverse at the gate, and the car went on to 501 m deep in the stage-start tube with 1 transition.
+
+**Fix, no wall** (sagi asked to be consulted before walling the tunnel): the gate is now a plane
+crossed in EITHER direction - a swap fires whenever the car crosses `gate_depth` going deeper, or is
+found past it on arriving in a tube from outside - so no car can be deeper than the gate in any tube.
+Turning back returns the car to the tube it CAME from (`_came_from`), so reversing out of the
+finish tunnel's arrival leads back to the finish, not on to the calibration map. After the fix, the
+same probe: calibration -> stage start -> reverse -> back in the calibration tube at 299 m, heading
+out; finish -> stage start -> reverse -> back in the finish tube. The swap's rigid motion is
+unchanged, so it should look as seamless backwards as forwards. Awaiting sagi's drive verdict.
+
+## 2026-11-26, later (FIX: trees and tree shadows popping in near the car after a shadow-mode switch)
+
+Grep words: *trees spawn close to the car*, *trees pop in*, *tree shadows pop in*, *after switching
+shadow mode*, *missing trees after time of day change*, *visibility range dead band*, *70-90 m*.
+
+The bug logged 2026-11-23 ("the trees (very few) sometime seem to spawn only when really close to
+the vehicle ... the same for some random shadows of the trees (more then a few)"). Not the re-bake
+dropping trees: a headless probe of every live chunk across LIVE -> HYBRID -> BAKED -> LIVE found
+every chunk with trees still carrying its tree nodes, and no full-detail chunk made coarser.
+
+**Cause: the near/far swap's hysteresis has a dead band for NEW trees.** A full-detail chunk carries
+`TreesNear` and `TreesShadow` up to `detail_m` (80 m) and `TreesFar` (silhouettes) beyond it, each
+with a 10 m margin. Godot (`RendererSceneCull::_visibility_range_check`, read in the 4.4 source)
+applies the margin against each instance's OWN last state, and a new instance starts as hidden - so
+a new near set needs the camera within 70 m and a new silhouette set needs it beyond 90 m. A chunk
+born with its trees 70-90 m away drew no trees and cast no tree shadows until the car came within
+70 m. Streaming builds chunks out at `r_detail` (155-230 m), so it almost never happens while
+driving; a re-bake (shadow mode or time of day) rebuilds every chunk around the car at once, which
+puts a ring of them there.
+
+**Fix** (`stage_forest.gd attach()` / `settle()`): a new chunk's three tree sets are born with NO
+margin - each draws on its own side of 80 m from the first frame - and get the 10 m margin three
+drawn frames later, once they hold a real state for it to keep. The anti-flicker hysteresis is
+unchanged after that. MEASURED (cloud, lavapipe, 640x360, parked 40 m into SHAKEDOWN, rebake): 4
+chunks had trees in the band; objects drawn 669 streamed-in vs **666 after the re-bake before the
+fix, 669 after it**. Awaiting sagi's drive verdict.
+
+## 2026-11-26 (ENGINE: 4.6.3's extra ~1.5 ms is a flat renderer base cost, not any feature we can switch)
+
+Grep words: *4.6 slower*, *specular occlusion*, *tonemap cost*, *sky reflections cost*, *per-frame base cost 4.6*.
+
+**Decision (sagi, 2026-11-26): stay on Godot 4.4 for now.** The project flag, `check.sh`, CLAUDE.md
+and README go back to 4.4; the baseline tools (`tools/baseline/`), the wall-clock bench and its
+diagnostic rows, and both sets of baselines stay, so a later engine move can be re-measured with
+one command. To retry 4.6: re-apply the engine switch from commit `cfdffaa` and re-run the bench.
+
+Three wall-clock bench runs on the M1 at 2880x1800 (vsync_mode=0, max_fps=0), A -> B -> C with 3 min
+idle between, under caffeinate: **A** 4.4 (/tmp/rs-bl44), **B** 4.6.3 (/tmp/rs-bl46, 7db822a),
+**C** 4.6.3 with 4.6's new default `rendering/reflections/specular_occlusion/enabled` turned off
+(temporary override.cfg, deleted afterwards). Heat drift +0.01 / +0.16 / +0.15 ms. Medians in ms:
+
+| row | A: 4.4 | B: 4.6.3 | C: 4.6.3, spec. occl. off | B - A | C - B |
+|---|---|---|---|---|---|
+| baseline | 15.01 | 16.46 | 16.38 | +1.45 | -0.08 |
+| no sun shadows | 12.42 | 13.67 | 13.59 | +1.25 | -0.08 |
+| no trees at all | 12.62 | 14.42 | 14.36 | +1.80 | -0.06 |
+| plain sky (Godot's built-in) | 14.73 | 16.16 | 16.13 | +1.43 | -0.03 |
+| tonemap linear (diag) | 15.08 | 16.66 | 16.51 | +1.58 | -0.15 |
+| no sky reflections (diag) | 14.44 | 15.78 | 15.71 | +1.34 | -0.07 |
+| no fog | 14.17 | 15.21 | 15.08 | +1.04 | -0.13 |
+| baseline (heat check) | 15.02 | 16.62 | 16.53 | +1.60 | -0.09 |
+| baseline (after re-bakes) | 15.01 | 16.62 | 16.47 | +1.61 | -0.15 |
+
+**Ruled out:** specular occlusion (off saves 0.03-0.15 ms, noise), tonemap (linear moves it +0.07 on
+4.4, +0.20 on 4.6.3), sky reflections (save 0.57 on 4.4, 0.68 on 4.6.3), and the sky, fog, sun
+shadows and trees, which each cost the same on both engines. **The 4.6.3 gap survives every row**
+(+1.04 to +1.80 ms), so it is a base cost every 4.6.3 frame pays in its Metal renderer (driver
+path, depth prepass, clustering or post passes), and it still scales with pixels (2026-11-24,
+evening). The bench cannot isolate it further; a one-frame Xcode Metal capture / Instruments
+Metal System Trace on each engine would show which pass grew.
+
+## 2026-11-24, evening (ENGINE: fixed bench re-run - 4.6.3 really is ~1.5 ms / ~10% slower per frame)
+
+Grep words: *4.6 slower*, *fps dropped after the upgrade*, *bench re-run*, *per-pixel cost 4.6*.
+
+Re-run with the wall-clock bench (4e4301d): vsync_mode=0 and max_fps=0 confirmed on both, no more
+pile-up at 16.67 ms. 4.4 from /tmp/rs-bl44 (0e751f1 + the new bench.gd), 4.6.3 from /tmp/rs-bl46
+(4e4301d), 5 min idle between, Mac kept awake; drift +0.07 / +0.13 ms. Same triangles and draws.
+
+| row (2880x1800 unless noted) | 4.4 median (p5 / p95) | 4.6.3 median (p5 / p95) | change |
+|---|---|---|---|
+| baseline | 14.98 (11.99 / 17.97) - 66.8 fps | 16.45 (13.12 / 20.28) - 60.5 fps | +1.47 |
+| no sun shadows | 12.27 | 13.60 | +1.33 |
+| no trees at all | 12.71 | 14.42 | +1.71 |
+| no fog | 14.18 | 15.19 | +1.01 |
+| + SSAO | 18.14 | 19.93 | +1.79 |
+| + glow | 17.65 | 19.43 | +1.78 |
+| HYBRID | 15.49 | 17.40 | +1.91 |
+| BAKED | 12.83 | 14.64 | +1.81 |
+| 3D at 1600 lines | 12.76 | 13.96 | +1.20 |
+| 3D at 1080 lines | 8.05 (124.0 fps) | 8.40 (118.4 fps) | +0.35 |
+
+**The extra cost scales with the number of pixels** (+0.35 ms at 1080 lines, +1.20 at 1600, +1.47
+at 1800) and barely with the scene (shadows off or trees off move it by a few tenths): 4.6.3 spends
+~10% more per pixel on this M1, somewhere in the per-pixel path. Relative costs keep their order
+(shadows -2.8, trees -2.0..-2.3, SSAO +3.2..+3.5, glow +2.7..+3.0, BAKED -1.8..-2.2). Physics: see
+2026-11-23, night - tiny drift only. Not yet known WHICH per-pixel stage grew.
+
+## 2026-11-24 (ENGINE: GPU bench 4.4 vs 4.6.3 - 4.6.3 draws ~1.4-1.9 ms slower; the bench's own clock was snapped)
+
+Grep words: *4.6 slower*, *fps dropped after the upgrade*, *16.67 ms*, *bench stuck at 60 fps*,
+*delta smoothing*, *first launch takes forever*.
+
+Same code (0e751f1 on 4.4, cfdffaa on 4.6.3 - only the project flag differs), Mac M1, fullscreen
+2880x1800, noon, uncapped, both runs cool (drift -0.13 / +0.00 ms). Both engines: "Metal 3.2 -
+Forward+ - Apple M1 (Apple7)", same triangles and draw calls (369k / 481 at baseline).
+
+| row | 4.4 median | 4.6.3 median |
+|---|---|---|
+| baseline | 15.23 ms (65.6 fps) | 16.67 (60.1) |
+| no sun shadows | 12.44 | 13.89 |
+| no trees at all | 12.88 | 14.47 |
+| BAKED shadows | 12.88 | 14.81 |
+| HYBRID shadows | 15.62 | 17.42 |
+| + SSAO | 18.12 | 20.00 |
+| + glow | 17.71 | 19.49 |
+| 3D at 1080 lines | 8.07 (123.9 fps) | 8.33 (118.6) |
+
+**The 4.6.3 medians sat on exactly 16.67 ms on six rows** (all three baselines among them), i.e. on
+the 60 Hz panel's refresh, while 4.4's moved freely (15.23 / 15.10 / 15.15). The bench timed frames
+with `delta`, which Godot SMOOTHS (application/run/delta_smoothing, default on) by snapping it to the
+refresh period - so those rows cannot say what the frame really cost. **Rows slower than one refresh
+cannot be inflated by that, and they show 4.6.3 1.3-1.9 ms slower (SSAO +1.88, glow +1.78, HYBRID
++1.80): that part of the regression is real.** Fix: `bench.gd` now times frames from the wall clock
+(`Time.get_ticks_usec()` between frames), re-asks for vsync off after the fullscreen switch, prints
+the vsync mode it ended with, and adds p5 per row. Re-run both engines with it before deciding.
+
+Also: the first 4.6.3 bench ran 42 min without finishing (log: "Shader cache miss"); the re-run took
+410 s - expect a long first start on 4.6. 4.6.3 warns "Image format RGBFloat not supported by
+hardware, converting to RGBAFloat" 42 times from `effects.gd _curve_tex` (harmless).
+
+## 2026-11-23, night (ENGINE: Godot 4.4 -> 4.6.3 - measured; the car did not move, the sky light did)
+
+Grep words: *godot 4.6*, *engine upgrade*, *migration*, *looks brighter after the upgrade*, *sky
+ambient brighter*, *lap times changed after upgrade*, *baselines*.
+
+sagi: "before fixing these i want to migrate the build to godot 4.6". PR #4 merged first (sagi's
+choice), the move is its own branch. Plan: `docs/PROMPT-godot-46-migration.md` (from the Mac's
+"before PR4 drive" stash, not committed). Installed on the Mac BESIDE 4.4:
+`/Applications/Godot_4.6.3.app` (official universal build, SHA-512 matches the release sums,
+notarised, Gatekeeper accepts it). `check.sh` now looks for the 4.6.3 app first.
+
+**How it was measured.** `tools/baseline/` (new): `capture.gd` runs one scripted test per process,
+headless at a fixed 120 Hz, unchanged on either engine; `run.sh` runs the set with one binary;
+`compare.py` diffs two result directories. Tests: a standing-start drag run with 25 s of coast-down,
+the pogo statistic at 198 / 299 / 468 / 489.6 km/h (spun-up wheels, neutral, 4 s each), a constant-
+steer constant-throttle circle on the drag strip's asphalt runoff pad (r 95 m), three laps of each
+circuit behind a pure-pursuit harness, SHAKEDOWN streamer counts on arrival and after 60 s, and the
+golden ground lattice. **4.4 repeats itself bit for bit** (cloud: all eight; Mac: four re-run), so
+every difference below is the engine. Summaries: `docs/baselines-4.4/`, `docs/baselines-4.6.3/`.
+
+| quantity (Mac, M1) | 4.4 | 4.6.3 |
+|---|---|---|
+| ground lattice sha256 | 80bffdd150893337... | **identical** |
+| 0-100 / 0-160 / 0-200 km/h | 5.19 / 10.50 / 17.68 s | identical |
+| 402 m / 1000 m | 13.40 / 24.08 s | identical (traces part at 9.5 s, by 3 mm) |
+| km/h after 30 s; after 25 s coast | 226.25; 98.84 | +0.0001; -0.0001 |
+| pogo % ticks < 15% static load, 198 / 299 / 468 / 489.6 | 0 / 0 / 0.83 / 1.04 | identical |
+| skid pad: km/h, yaw rate after 30 s | 64.37, 0.5496 rad/s | 64.24, 0.5466 (paths part at 3.7 s; 8.7 m apart at 30 s) |
+| DIRT CIRCLE laps | 20.108 / 20.100 / 20.100 | identical |
+| RALLY LOOP laps | 73.267 / 73.217 / 73.200 | 73.267 / 73.233 / 73.192 |
+| ASPHALT RING laps | 54.742 / 54.225 / 54.242 | 54.725 / 54.275 / 54.283 |
+| SHAKEDOWN streamer: live/built/colliders, arrival and after 60 s | 139/144/16, 184/586/24 | identical |
+
+So: straight-line physics and the ground are the same to the millimetre; turning drifts by a few
+hundredths of a second a lap and a few metres over 30 s of circling - small, but real, and it starts
+at the spawn settle on the two hilly circuits. The cloud (Linux x86) gives the same picture (its 4.4
+lap numbers differ from the Mac's by up to 0.06 s: baselines are per platform). The pogo reference
+of 2026-08-13 (4% at 468 km/h) was a different method; these are the new reference.
+
+**The look moved: lit ground about 5-10% brighter on 4.6.3, sky itself unchanged** (cloud stills,
+SHAKEDOWN, chase view at 6 m, noon). Isolated by switching one term off at a time on both engines:
+the sun's direct light and its shadows are the same, a flat ambient COLOUR is the same, and a plain
+one-colour sky gives the same ground - the difference is how 4.6 turns OUR SKY's gradient and
+clouds into ambient light (sky ambient on a shaded patch of grass ~+20% in linear terms). Not the
+glow change (glow is off unless gfx_high), not fog, not the sky's sun disc, not the sky-reflection
+roughness-layers default (8 -> 7; forcing 8 changes nothing). Left as the engine draws it; to restore
+the 4.4 look, lower `ambient_light_sky_contribution` - sagi's call on the drive.
+
+Not checked yet: the GPU bench on 4.4 vs 4.6.3 (takes over the screen), the drive checklist in the
+plan, and the DualShock 4 on 4.6.
+
+## 2026-12-21 (big dirt/dust plume TEST + GPT-6.3 Astra's plume shader on [K]; nothing adopted)
+
+**Test build, awaiting the user's drive.** Asked for: the dirt/dust plumes "10x larger at end of
+life and getting larger much faster", on dirt only for now, compared on both the game's material and
+the shader GPT-6.3 Astra wrote. Two live toggles in `effects.gd`, shown on `[J]` and as a toast:
+- **`[N]` big-plume test, ON by default.** `_grow_for()` rewrites only the plume's growth curve:
+  end diameter x`plume_end_mult` (10), knee `plume_grow_speed` (3) times earlier in the life, and the
+  knee at `plume_knee_share` (0.85) of the new end, so most growth is early. Mult 1 + speed 1 gives
+  today's curve exactly. Cull box widened to 120 m while on. **This undoes the shrinking tail that
+  was a fill-rate fix**, so expect the frame rate to fall: on the cloud software renderer the same
+  68 km/h frame went from 145 ms to 484 ms GPU (3.3x). Only a ratio; the M1 `[J]` reading is the one
+  that counts. At 68 km/h the 10x plume already swallows the chase camera.
+- **`[K]` plume material: game StandardMaterial3D or Astra's `shaders/dust_plume_astra.gdshader`.**
+  Astra's file is verbatim apart from a header. It compiles on 4.4 and renders the same as ours. Its
+  soft ground fade is a cheaper copy of our existing `proximity_fade` (one reciprocal per pixel instead
+  of a matrix multiply). Two known regressions: **no mipmaps** on the atlas (distant shimmer) and
+  **`fog_disabled`** (far plumes ignore the aerial fog). If either shows in the drive, that is why.
+Astra's engine loop bank (`6.3Astra_results/engine_sounds`, on the Mac only) was also checked: it
+rebakes byte-identical, seams clean, 22,050 Hz mono 16-bit, 1,000-7,000 rpm on/off. Not wired in.
 
 ## 2026-11-23, later still (two bugs logged, not fixed: trees pop in after a shadow-mode switch; tunnel exit backwards)
 
