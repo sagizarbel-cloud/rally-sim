@@ -68,7 +68,7 @@ python3 tools/framelog_report.py "$HOME/Library/Application Support/Godot/app_us
 | I | ignition (restart a stalled engine) |
 | T | drive mode |
 | 1 / 2 / 3 | diff presets: open / viscous / rally |
-| R | reset the car (fresh tyres) |
+| R | restart from the start line (fresh tyres). On a stage, going 12 m off the road puts you back on it by itself |
 | B | next circuit / stage: dirt circle, rally loop, asphalt ring, SHAKEDOWN |
 | C | camera: chase, cockpit, dash, hood |
 | V | look back |

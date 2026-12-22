@@ -66,6 +66,11 @@ func _ready() -> void:
 	_circuit_cls = _build_circuit_centrelines(stage)
 	_stage_area = _build_stage_area(stage)        # D3: the generated SHAKEDOWN stage, its own area
 	_circuit_cls.append(_stage_area.gen.centreline)
+	var rr: Node = load("res://scripts/road_reset.gd").new()   # off a stage by > 12 m: back on the road
+	rr.name = "RoadReset"
+	rr.car = car
+	rr.area = _stage_area
+	add_child(rr)
 	var wn := _build_wear(car, stage)             # M6: surface degradation wraps grip_at (corners + braking zones)
 	_build_roughness(car, stage, wn)              # C1: procedural surface texture fed into the suspension raycast
 	_build_cameras(car)

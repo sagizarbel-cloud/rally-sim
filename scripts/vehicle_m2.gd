@@ -2160,6 +2160,25 @@ func respawn() -> void:
 		w.punctured = false
 		w.tyre_grip = 1.0
 
+func place_at(xf: Transform3D) -> void:
+	## Stand the car still at `xf` WITHOUT repairing it. [R] restarts the run on fresh tyres and a
+	## straight car; being put back on the road after an off (road_reset.gd) must not be a pit stop.
+	var dmg := _damage
+	var pull := _pull_dir
+	var et := _engine_temp
+	var keep: Array = []
+	for w in _wheels:
+		keep.append([w.temp, w.tyre_wear, w.punctured, w.tyre_grip])
+	respawn()
+	global_transform = xf
+	_damage = dmg; _pull_dir = pull; _engine_temp = et
+	for i in range(_wheels.size()):
+		var k: Array = keep[i]
+		_wheels[i].temp = k[0]
+		_wheels[i].tyre_wear = k[1]
+		_wheels[i].punctured = k[2]
+		_wheels[i].tyre_grip = k[3]
+
 func get_steer_torque() -> float:
 	# C2: torque at the steering rack (N*m). Sign follows the lateral force, so it reverses with
 	# steering direction and sits at ~0 straight-ahead and at a standstill (no slip angle, no Fy).

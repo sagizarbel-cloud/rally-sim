@@ -20,6 +20,34 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-22 (Pace notes graded by the driven line; put back on the road after an off)
+
+Grep words: *pace notes always hairpin one two*, *notes too tight*, *respawn too far*, *stuck off the
+road*, *car stuck have to restart*, *fell to the lower hairpin leg*, *upside down*.
+
+Driver on Astra's COL DE TURINI: *"the pacenotes ... are not accurate and seem to always be hairpin/
+one/ two tho it feels in a lot of places 3-4"*, and *"after 10-15 meters the car should respawn - on
+the track so it wont get stuck"*.
+
+**Pace notes.** Severity came from the single sharpest pair of neighbouring samples. A generated road
+is smooth, so that was harmless; a surveyed road has kinks, and one kink made a whole corner a "1".
+Reproduced on the real route (OSM centreline, 6.2 km): hairpin/1/2/3/4/5/6 = 13/28/14/17/1/0/0. Stages
+now measure curvature as heading change over 12 m, and grade the line the CAR takes, not the road's
+centre: `R = r + u cot^2(sweep/4)` for `u` metres of spare width, limited by the straights either side.
+"Hairpin" now also needs 120 degrees of turn. Same road: 7/4/19/12/7/11/5, and 7 is the number of
+real hairpins on it. RALLY LOOP and ASPHALT RING notes are bit-identical (hash checked).
+**SHAKEDOWN changes too**: from mostly 2-3 to mostly 4-6, because its bends turn through few degrees.
+Its old notes had been accepted on a drive, so this needs a drive verdict. Lever: `line_use`.
+
+**Road reset** (`road_reset.gd`, stages only). More than 12 m outside the road's EDGE, or 3 s on the
+roof, puts the car back where it left, facing down the road, stopped. It also catches a car that slides
+down a bank onto another leg of a hairpin, where it is never 12 m from "a" road: the arc length jumps
+by more than it drove. Damage, tyre wear and punctures are kept, so an off is not a free repair; [R]
+still restarts from the start line on fresh tyres. The clock keeps running.
+Not driven yet.
+
+---
+
 ## 2026-12-22 (Astra WRC97 true-size car + interior; car model switch at the top of Tab)
 
 Grep words: *car model switch*, *switch car*, *WRC97 model*, *realistic car*, *working shifter*,
