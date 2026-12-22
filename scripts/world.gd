@@ -713,7 +713,28 @@ func _build_cameras(car: Node3D) -> void:
 	car.add_child(_hood_cam)
 	_rigid_cams.append({"cam": _hood_cam, "base": _hood_cam.rotation})
 
+	_mount_interior_cams()
+	if car.has_signal("model_changed"):
+		car.connect("model_changed", _mount_interior_cams)
 	_apply_camera()
+
+## Puts the cockpit and dash cameras where the current car's cabin wants them (vehicle_m2.gd
+## camera_mounts()), and re-bases the look-around so it pivots from the new pitch.
+func _mount_interior_cams() -> void:
+	if _car == null or not _car.has_method("camera_mounts"):
+		return
+	var m: Dictionary = _car.camera_mounts()
+	for pair in [[_cockpit_cam, "cockpit"], [_dash_cam, "dash"]]:
+		var cam: Camera3D = pair[0]
+		if cam == null or not m.has(pair[1]):
+			continue
+		var spec: Array = m[pair[1]]
+		cam.position = spec[0]
+		cam.fov = float(spec[2])
+		for entry in _rigid_cams:
+			if entry["cam"] == cam:
+				entry["base"] = Vector3(deg_to_rad(float(spec[1])), 0.0, 0.0)
+		cam.rotation = Vector3(deg_to_rad(float(spec[1])), 0.0, 0.0)
 
 func _apply_camera() -> void:
 	_chase_cam.current = (_cam_mode == 0)

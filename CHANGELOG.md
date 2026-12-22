@@ -20,6 +20,20 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-22, later (WRC97 drive: dash view roof-blocked, lowered + wider; cockpit verdict good)
+
+Grep words: *dash camera too high*, *roof blocks the dash view*, *dash view fov*, *can't see the
+shifter*, *camera per car model*.
+
+sagi drove the WRC97 (test copy of PR 10): "cockpit view is good - tho the shifter is not visible
+... the dashboard view is too high up - the roof is blocking 1/3 of it". The WRC97 roof is true
+height (origin +0.96) and its cage bar sits just under it, so the legacy dash eye (0.82) looked into
+them. `vehicle_m2.camera_mounts()` now gives each car its interior mounts; world.gd applies them at
+start and on every `model_changed`. WRC97 dash: (-0.35, 0.71, 0.06), pitch -9, fov 96 (was 0.82 /
+-12 / 86); lavapipe shot: roof and bar down to a thin strip at the top, bonnet visible. The shifter
+sits by the driver's hip, below and right of the eye - a wider FOV does not reach it; the right-stick
+look-around does.
+
 ## 2026-12-22 (Astra WRC97 true-size car + interior; car model switch at the top of Tab)
 
 Grep words: *car model switch*, *switch car*, *WRC97 model*, *realistic car*, *working shifter*,

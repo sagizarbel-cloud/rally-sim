@@ -35,6 +35,7 @@ class_name VehicleM2
 #   0 Box car         - the primitive-built body on the legacy (calibration) geometry
 #   1 Astra stylised  - Astra's first body.glb, legacy geometry (physics identical to 0)
 #   2 Astra WRC97     - Astra's true-size body_wrc97.glb + its cockpit, on the WRC97 real geometry
+signal model_changed               # set_car_model() rebuilt the car; world.gd re-mounts its cameras
 const CAR_MODELS := ["Box car (legacy)", "Astra stylised", "Astra WRC97 (real size)"]
 @export_enum("Box car (legacy)", "Astra stylised", "Astra WRC97 (real size)") var car_model := 1
 ## Astra's WRC97 interior (cockpit_wrc97.glb + steering_wrc97.glb) with working pedals, shifter,
@@ -842,6 +843,20 @@ func set_car_model(idx: int) -> void:
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	global_position += global_transform.basis.y * 0.3
+	model_changed.emit()
+
+## Interior camera mounts for the current car: {name: [position, pitch_deg, fov]}. The cabins differ:
+## the WRC97's true-height roof (origin +0.96) and its built-in cage bar hid the top third of the
+## legacy dash view (eye at 0.82), so on it the dash camera sits 16 cm lower, looks up a little
+## more and sees wider (sagi's drive, 2026-12-22).
+func camera_mounts() -> Dictionary:
+	var m := {
+		"cockpit": [Vector3(-0.35, 0.72, 0.16), -10.0, 85.0],
+		"dash": [Vector3(-0.35, 0.82, 0.08), -12.0, 86.0],
+	}
+	if body_profile == 1 and _imported_body:
+		m["dash"] = [Vector3(-0.35, 0.71, 0.06), -9.0, 96.0]
+	return m
 
 ## The real '97 Impreza WRC's geometry. Raising the mounts 0.22 m drops the body origin from 0.63 m
 ## to 0.41 m above the ground, which puts a true-height (1.39 m) roof at origin +0.98 - where the
