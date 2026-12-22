@@ -34,7 +34,9 @@ to zero gaps. MC2 now peaks at 1.25 cm road error and 28.27 cm per metre away fr
 Per-wheel cleaning has zero reversals at all five tested settings. Added the MC2 image pass,
 rail and masonry runs, and the two edge dashes. [Evidence and limitations](docs/MC2_REVIEW.md).
 The input-only driver completed the stage in 665.125 s with 0.78 m maximum lateral offset.
-Still awaiting the user's new drive verdict.
+Six AC-powered fullscreen runs at 2880 × 1800 measured MC2 at 12.56 / 12.45 / 12.30 ms
+and SHAKEDOWN at 15.04 / 15.09 / 14.90 ms. The paired median was −2.60 ms. Terrain was the
+largest measured MC2 cost at 4.78 ms. Still awaiting the user's new drive verdict.
 
 ## 2026-12-22 (Monte Carlo map merged with main, local branch claude/monte-carlo-combined)
 

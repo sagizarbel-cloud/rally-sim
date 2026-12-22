@@ -33,6 +33,31 @@ The original failure thresholds remain active. Turini totals 23,349.07 m and Sis
 
 [Reference geometry](../.mc-cache/ref.log) and the matching report show where the 135° over 70 m detector differs. MC2 misses three peaks around the summit and finish, including one 15.88 m from the IGN line. MC5, MC6 and MC9 each miss one near the finish. The supplied final reversals are 167°, 179° and 174° respectively. MC7 reaches only 128.6° near its unmatched turn. MC1 misses one turn at 133.4° and a second where the game actually turns 184° but the peak fails the 15 m one-to-one position rule. These cases remain failures. No geometry was lengthened artificially and no matching radius was increased.
 
+## Fullscreen frame cost
+
+Apple M1, Godot 4.4 Forward+, 2880 × 1800, VSync off. Three alternating pairs on AC, MC2 first. Each configuration uses a 3 s settling period followed by 6 s of measurement. The camera follows the opening road at 25 m/s from 220 m after the start. Only the opening baseline is used for the limit. Each stage is restarted for every run. The Mac reported AC power and no thermal warnings. Temperature was not directly measured. The opening stretch has little building coverage, so these costs do not describe a crowded view at the col.
+
+| Pair | MC2 ms | SHAKEDOWN ms | MC2 minus SHAKEDOWN ms | Baseline drift, MC2 / SHAKEDOWN ms |
+|---|---:|---:|---:|---:|
+| 1 | 12.56 | 15.04 | -2.48 | -0.30 / +0.02 |
+| 2 | 12.45 | 15.09 | -2.64 | +0.00 / -0.25 |
+| 3 | 12.30 | 14.90 | -2.60 | +0.02 / +0.11 |
+
+Median paired difference **-2.60 ms** against a limit of +1.50 ms. [Local logs](../.mc-cache/pairs-20261222-191630/).
+
+The estimates below subtract each feature-off median from its own opening baseline, then take the median across runs. These changes overlap and cannot be added. A negative change means disabling the feature made that sample slower. Small readings can be obscured by run-to-run drift. Hiding the terrain or road also removes pixels that would otherwise occlude the background. The sky row substitutes the Godot procedural sky.
+
+| Feature | MC2 ms | SHAKEDOWN ms |
+|---|---:|---:|
+| Terrain, cuts and shoulders | +4.78 | — |
+| Asphalt and paint | +1.72 | — |
+| Buildings | +0.12 | — |
+| Barriers | -0.04 | — |
+| Trees | -0.51 | +2.27 |
+| Sun shadows | +1.65 | +2.72 |
+| Sky change | -0.12 | +0.05 |
+| Fog | +0.85 | +0.88 |
+
 ## Visual limitations
 
 The five fixed cockpit views at 5.750, 5.825, 5.910, 5.975 and 6.050 km had median frame cost 7.24 ms before and 5.42 ms in the pilot, with median visible triangles 387,559 and 93,204. The separate elevated camera had 253,791 versus 10,583 triangles but its ten-frame pilot timing was worse at 12.24 versus 4.36 ms. That short sample is outside the cockpit comparison. The full capture script now samples 80 frames there. The [gallery](../.mc-cache/mc2.html) contains the pilot and final drive survey.
