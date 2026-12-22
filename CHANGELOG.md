@@ -20,6 +20,19 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-22, later (drive verdicts: asphalt smoke too big; grass dust kicks up like dirt)
+
+- **ASPHALT SMOKE size**, user: *"about 2x bigger at the end of the curve, and fade into 1.5x of the
+  end of life"* (the 5x end was too big). Curve is now born 0.25, peak `smoke_peak_mult` 2.0 x the old
+  peak at mid-life, then still spreading while it fades to `smoke_fade_grow` 1.5 x that peak (3.0) at
+  death. Replaces `smoke_end_mult`/`smoke_knee_share`. Read as "grow to 2x, then 1.5x more while
+  fading"; if they meant 1.5x the OLD end, set `smoke_fade_grow` to 0.45.
+- **DIRT/DUST PLUMES on GRASS**, user: *"keep the grass about 2x the old size - grass should not kick
+  up like dirt and gravel dust do"*. Roots hold the soil, so a plume laid where `ground_map.surface_at`
+  is GRASS ends at `plume_grass_end_mult` 2.0 x the old plume (never above the dirt plume's) and is
+  thrown up `plume_grass_kick` 0.4 as hard. Dirt and gravel keep the 10x big plume. Caveat: a grass
+  and a dirt colour inside one `tint_bin` share an emitter, and its size follows the latest surface.
+
 ## 2026-12-22 (plume shader with per-puff fog; asphalt smoke hard to start and slow to stop; dust re-tint fix)
 
 Grep words: *old dust changes colour*, *plume re-tints after it was born*, *smoke from every stab*,

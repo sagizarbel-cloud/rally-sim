@@ -60,6 +60,12 @@ var stage_area                       # StageArea (SHAKEDOWN) - streaming stats f
 @export var plume_end_mult := 10.0     # end-of-life diameter, as a multiple of today's
 @export var plume_grow_speed := 3.0    # the growth knee comes this many times sooner in the life
 @export var plume_knee_share := 0.85   # share of the (new) end size already reached at that knee
+# GRASS holds its soil in roots and turf, so a tyre lifts far less of it than loose dirt or gravel
+# (drive verdict 2026-12-22: "grass should not kick up like dirt and gravel dust do"). A plume laid
+# on grass ends at `plume_grass_end_mult` x the OLD plume size (never above the dirt plume's), and is
+# thrown up `plume_grass_kick` times as hard.
+@export var plume_grass_end_mult := 2.0
+@export var plume_grass_kick := 0.4
 # [K] cycles the plume's material. 0 = the game's plume SHADER (shaders/dust_plume.gdshader): the
 # old look with the fog worked out once per puff instead of per pixel - the default since the
 # 2026-12-21 M1 bench showed per-pixel fog was ~5 ms of the BIG plumes' 10 ms. 1 = the old
@@ -105,9 +111,13 @@ var external_drive := false
 # a long burn smokes for seconds afterwards, a just-started one stops almost at once.
 @export var smoke_onset_build := 0.35  # share of a full column a slide must build before smoke shows
 @export var smoke_release := 2.5       # s for the visible cloud to thin out (dust plumes use `release`)
-@export var smoke_end_mult := 5.0      # end-of-life diameter vs the old curve
 @export var smoke_life_mult := 2.0     # a puff lives this much longer, so it grows out more slowly
-@export var smoke_knee_share := 0.45   # share of the new end size reached at mid-life: steady growth
+# Size over life (drive verdict 2026-12-22, "about 2x bigger at the end of the curve, and fade into
+# 1.5x of that by end of life"; the first try's 5x end was too big): the puff swells to
+# `smoke_peak_mult` x the old peak by mid-life, then keeps spreading while it fades, ending at
+# `smoke_fade_grow` x that peak - real smoke goes on diluting outward as it thins, it never shrinks.
+@export var smoke_peak_mult := 2.0
+@export var smoke_fade_grow := 1.5
 # --- ASPHALT TIRE TRACKS ------------------------------------------------------------------
 @export var mark_pool := 900
 @export var mark_fade := 14.0
@@ -386,10 +396,8 @@ func _grow_for(lname: String, spec: Dictionary) -> Array:
 	# rather than as a slow late swell. With mult 1 and speed 1 this returns today's curve exactly.
 	var g: Array = spec["grow"]
 	if lname == "smoke":
-		# 5x the old end size, with the knee left at mid-life but set to a share of that new end, so
-		# the puff swells steadily over its (now longer) life instead of popping out early.
-		var sdeath: float = float(g[3]) * maxf(smoke_end_mult, 0.01)
-		return [g[0], g[1], maxf(float(g[2]), sdeath * clampf(smoke_knee_share, 0.0, 1.0)), sdeath]
+		var speak: float = float(g[2]) * maxf(smoke_peak_mult, 0.01)
+		return [g[0], g[1], speak, speak * maxf(smoke_fade_grow, 0.01)]
 	if lname != "plume" or not plume_big:
 		return g
 	var death: float = float(g[3]) * maxf(plume_end_mult, 0.01)
@@ -986,9 +994,15 @@ func _physics_process(delta: float) -> void:
 		else:
 			_emit(i, "smoke", 0.0, delta, cp, kick, Color.WHITE, lit, 1.0, 1.0, 1.0, smoke_release)
 			_build[i] = maxf(_build[i] - delta / maxf(smoke_decay_time, 0.05), 0.0)
-			# DIRT/DUST PLUMES
+			# DIRT/DUST PLUMES - smaller and lower off grass (see plume_grass_end_mult)
+			var p_mult := 1.0
+			var p_kick := 1.0
+			if need_col and stage.ground_map.surface_at(cp.x, cp.z) == 0:     # GroundMap.Surface.GRASS
+				var end_now: float = plume_end_mult if plume_big else 1.0
+				p_mult = minf(plume_grass_end_mult, end_now) / maxf(end_now, 0.01)
+				p_kick = plume_grass_kick
 			_emit(i, "plume", plume_t, delta, cp, kick, col, lit,
-					float(_sz["pd"]), float(_sz["pn"]), float(_sz["pr"]))
+					float(_sz["pd"]) * p_mult, float(_sz["pn"]), float(_sz["pr"]) * p_kick)
 			# DIRT/GRAVEL PARTICLES
 			_emit(i, "gravel", gravel_t, delta, cp, kick, col.darkened(0.14), lit,
 					gravel_d, 1.0, 1.0, release_gravel)
