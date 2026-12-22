@@ -1,0 +1,116 @@
+# Astra fix pass 1: Col de Turini (paste into the Codex chat that built the map)
+
+```text
+GOAL
+I drove MC2 COL DE TURINI. The atmosphere, the shape of the road and the feel of ice and asphalt were
+convincing: keep them. Four things were not, and this pass fixes them on MC2 through the shared code,
+so that the other eight sections inherit the fixes:
+1. The road has stair-like bumps and the ground beside it is jagged, worst at hairpins.
+2. Textures, trees, buildings and mountains look poor for what they cost.
+3. Walls and guard rails are lacking.
+4. Grip must reward the line other cars have driven.
+Do not start scenery on other sections. Stop when MC2 is ready for me to drive.
+
+START FROM
+Branch claude/monte-carlo-combined (local, worktree /Users/sgyzrbl/rally-monte-combined): your map
+merged with the current game. Make a new branch astra/monte-carlo-2 from it in a new worktree, then
+merge origin/claude/project-thread-uxi5x1 (or origin/main, if PR 13 is merged by then). That brings
+fixes that are already done. Keep them, do not redo them:
+- centreline.gd nearest_point() returned the wrong side on the outside of bends. It tilted the road
+  the wrong way and made 0.4 to 0.55 m bumps and jumping wall tops.
+- pace notes are graded by the driven line. Your sections must use that path (by_line).
+- road_reset.gd puts the car back after 12 m off the road. Point it at the active MC section.
+Follow CLAUDE.md, as before. All boundaries of the first task still apply, except where this prompt
+changes them.
+
+WHAT WAS MEASURED (positions are km from MC2's start line; L/R in driving direction)
+Probes, logs and pictures: /Users/sgyzrbl/rally-mc-diagnosis-2026-12-22/
+A. The centreline is a chain of straight pieces. 80% of its 1 m steps do not turn at all; the turning
+   sits in corners ~5 m apart, up to 75 degrees at km 5.914 and 43 degrees at km 5.844. Width jumps
+   5.5 -> 15 m and back within 1 m at the col.
+B. The whole hillside is squeezed into 4.5 m beside the road (stage_area.gd sample_at). 92% of the
+   stage has over 1 m of height change within 1 m, 2 to 6 m past the edge. Worst: km 0.930 L (8.3 m),
+   2.141 L, 2.078 L, 0.875 L, 0.971 L, 1.934 L, 0.738 L.
+C. Where hairpin legs run close, "nearest road" flips from one leg to the other and leaves a cliff:
+   6.4% of the stage. Worst: km 1.302 L, 1.320 L, 1.342 L, 1.437 L, 1.451 L, 1.528 R, 1.550 R, 1.678 R.
+   The stacked-leg handling covers only one 45 m tile.
+D. The 1.4 m ground grid cannot draw a 5.5 m road or a bank, so edges look sawn.
+E. Your 5 cm check only tests tile seams. Road height error is printed but cannot fail, and the
+   verge is never sampled. That is why the checks passed.
+F. 54 of 167 wall pieces are 6 m or shorter; a parapet floats up to 4.6 m at km 1.426 L. 9 of 32
+   buildings stand on ground falling over 3 m (one wall is 18 m tall, km 5.799). 14 trees grow inside
+   buildings. There are no guard rails.
+G. Distant mountains are about 60% of all triangles, 190k to 240k, against 18k on SHAKEDOWN. Walls and
+   buildings are one mesh for the whole stage, so all of it is drawn into the shadow map every frame.
+
+1. ROAD AND VERGE: what done looks like
+- A smooth centreline with continuous curvature that stays within the 1.0 / 2.5 m survey tolerance,
+  and width that changes gradually, as a real road does.
+- The road, its shoulders, ditch and the first metres of bank are their own strip of geometry that
+  follows the road, drawn and collided from the same data. The coarse ground meets its outer edge
+  without a gap. No flat 1.4 m grid triangles on the driven surface.
+- Beside the road the ground has believable earthwork: bank slopes, rock cut or retaining wall. A
+  vertical face is always a wall or rock mesh, never a stretched ground triangle.
+- Between stacked legs, both legs shape the ground between them together, at any tile boundary.
+
+2. LOOK: more convincing for less work
+I want what Colin McRae Rally 2 and Richard Burns Rally did: the illusion of detail. Smaller textures
+and fewer polygons are welcome if the picture looks more real. This replaces "prefer procedural
+shaders" from the first task. What to aim for, and prove by comparison:
+- Real photographic surfaces (CC0, source recorded), 512 or 1024, shared in a few atlases or arrays,
+  in place of per-pixel noise. Break repetition with large-scale colour variation baked per vertex or
+  in one low-resolution map per section, from aerial-style ground colour, not with more shader layers.
+- Light baked where the sun cannot change it: ambient shade under trees, walls and rock.
+- The road carries the detail, because that is where I look: patches, cracks, seams, dirty edges and
+  leaf litter from decals or strip texture.
+- Trees in tiers: a few good near trees, simple crossed or cut-out trees behind them, then continuous
+  treeline strips, then forest painted into the hillside. Vary height, lean and tint. No visible pop.
+- Mountains as a light, well-textured shell: spend triangles on the skyline, use one baked texture for
+  snow, rock, forest and shade, and let haze do the rest. Aim for under 30k triangles.
+- Buildings from a small kit of textured facades with shutters, stone and tiled roofs, on a stepped
+  base that meets the slope. No trees inside.
+- Cut walls and buildings into pieces that can be culled; keep distant ones out of the shadow map.
+This is an M1, a tile-based GPU: large layers of alpha-cutout foliage and per-pixel noise are the
+usual cost, not vertex count alone. Measure each change; do not trust that rule or this list blindly.
+
+3. WALLS AND GUARD RAILS
+- Every drop of more than 2 m within 5 m of the edge has a barrier: low stone parapet at hairpins and
+  old masonry, steel W-beam rail elsewhere. Leave one out only where imagery shows an open edge, and
+  list those places.
+- Continuous runs that follow the smoothed road edge, with proper ends, no stubs, nothing floating or
+  buried. Retaining walls meet the ground at top and bottom.
+- They are solid, and a car sliding along one does not snag on joints.
+
+4. GRIP ON THE DRIVEN LINE
+- Cars before me have cleaned a line. It follows how a rally car takes the road: wide in, clipping the
+  inside, wide out, not simply the centre. It has two wheel tracks about 1.5 m apart.
+- On frost, ice and snow, grip in the tracks is always better than beside them. Away from the line
+  the ice is fresh and slippery. Today, in snowy settings, clearing snow exposes ice and makes the
+  tracks WORSE on 22% of the stage; that must be impossible at any weather setting.
+- On dry road the line makes little difference. Loose dirt collects off the line in corners.
+- Compute it across the road for each wheel, not from the 1.4 m grid, which loses half the effect. The
+  picture uses the same line; now the dark wheel mark is painted 1.45 m from centre, the grip at 0.8 m.
+- The verge is not asphalt: it has almost full asphalt grip now. Give it grass, gravel or snow.
+- Sliders in the Tab panel: how clean the line is, and fresh-ice grip.
+
+PROVE IT, with checks that can FAIL
+- Before fixing, extend the checker so that it fails on the current build at the places listed above.
+- Road surface: sampled every 0.25 m along and 0.25 m across on the collider the car drives on, no
+  bump over 3 cm from the intended smooth surface.
+- Verge to 8 m from the edge: no height change over 0.3 m within 1 m unless a wall or rock mesh
+  covers it; no jump where legs meet.
+- Tracks at least as grippy as beside them at weather 0, 0.25, 0.5, 0.75 and 1.
+- No floating, buried or road-crossing scenery; no trees in buildings; no unprotected drops.
+- All earlier checks still run on all nine sections. Two known failures to resolve or explain: MC2 and
+  MC4 are about 70 m short, and six sections fail the hairpin match. If the reference is at fault,
+  show me evidence; do not loosen a check.
+- Frame cost: bench MC2 and SHAKEDOWN alternately, three times each, on a cool, plugged-in Mac with no
+  other game window open. Report cost per system. The limit stays 1.5 ms over SHAKEDOWN.
+- Pictures from the same camera positions before and after: km 0.93, 1.32, 1.43, 4.34, 5.91, the widest
+  mountain view, and driver's eye every 500 m. Look at each one critically and fix what is wrong.
+
+WHEN YOU STOP, GIVE ME
+The command to play it, one table of checks, before/after pictures, cost per system, and an honest
+list of what still looks weak. If the look or the frame limit cannot be reached in Godot 4.4, tell me
+which measured cost blocks it. Do not start moving to another engine.
+```

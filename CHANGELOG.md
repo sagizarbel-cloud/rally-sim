@@ -39,6 +39,13 @@ real hairpins on it. RALLY LOOP and ASPHALT RING notes are bit-identical (hash c
 **SHAKEDOWN changes too**: from mostly 2-3 to mostly 4-6, because its bends turn through few degrees.
 Its old notes had been accepted on a drive, so this needs a drive verdict. Lever: `line_use`.
 
+**Bumps along the outside of bends, on SHAKEDOWN too.** Grep words: *stair like drops*, *jagged road*,
+*bump on the right edge*, *wall tops jump*. `Centreline.nearest_point()` gave an unsigned `lateral` when
+the nearest road point was a sample itself (outside of a bend: both projections clamp to it and tie).
+Superelevation multiplies by it, so patches of road tilted the wrong way. On SHAKEDOWN, 3 m off centre:
+99 height steps over 10 cm within 0.3 m of travel, worst 0.527 m; after the fix 0, worst 0.080 m. On
+Astra's Turini, whose centreline is kinked, 0.41-0.55 m. The sign is now set from the start.
+
 **Road reset** (`road_reset.gd`, stages only). More than 12 m outside the road's EDGE, or 3 s on the
 roof, puts the car back where it left, facing down the road, stopped. It also catches a car that slides
 down a bank onto another leg of a hairpin, where it is never 12 m from "a" road: the arc length jumps
