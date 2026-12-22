@@ -482,6 +482,9 @@ func _all_sliders(node: Node) -> Array:
 		out += _all_sliders(c)
 	return out
 
+func set_open(on: bool) -> void:
+	_panel.visible = on
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("tuning_toggle"):
 		_panel.visible = not _panel.visible

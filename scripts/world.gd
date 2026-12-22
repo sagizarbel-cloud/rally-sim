@@ -23,7 +23,7 @@ var _tod := 0                     # time-of-day preset index
 # --- Right-stick look. The LEFT stick steers, so looking around lives on the right one. The
 # mapping is ABSOLUTE (stick deflection = view angle) rather than accumulating, so letting go
 # re-centres the view by itself the way your head does - no drift, nothing to reset. Clicking
-# the stick (R3) toggles a 180 deg look-back. ---
+# the LEFT stick (L3) toggles a 180 deg look-back. ---
 var _look_yaw := 0.0              # rad, smoothed
 var _look_pitch := 0.0
 var _look_back := false
@@ -78,7 +78,8 @@ func _ready() -> void:
 	var tt := _build_timetrial(car, stage)
 	_time_trial = tt
 	hud.time_trial = tt                          # HUD shows the active circuit's lap/last/best
-	_build_tuning(car)
+	var tuning := _build_tuning(car)
+	_build_pad_controls(car, stage, tt, hud, tuning)
 	_build_rearview(car)
 	_build_reactive_patch(car, stage)
 	_build_area_manager(car, stage)               # D5: the tunnel between the two areas
@@ -295,13 +296,29 @@ func _build_stage() -> Node:
 	add_child(stage)
 	return stage
 
-func _build_tuning(car: Node) -> void:
+func _build_tuning(car: Node) -> CanvasLayer:
 	var panel: CanvasLayer = load("res://scripts/tuning_panel.gd").new()
 	panel.name = "TuningPanel"
 	panel.layer = 6                              # above the HUD layers, so the sliders are never
 	                                             # hidden behind the bottom-right instrument
 	panel.vehicle = car
 	add_child(panel)
+	return panel
+
+func _build_pad_controls(car: Node3D, stage, tt, hud: CanvasLayer, tuning: CanvasLayer) -> void:
+	var menu: CanvasLayer = load("res://scripts/pad_menu.gd").new()
+	menu.name = "PadMenu"
+	menu.hud = hud
+	menu.tuning = tuning
+	hud.tuning = tuning
+	add_child(menu)
+	var resp: Node = load("res://scripts/pad_respawn.gd").new()
+	resp.name = "PadRespawn"
+	resp.car = car
+	resp.stage = stage
+	resp.stage_area = _stage_area
+	resp.time_trial = tt
+	add_child(resp)
 
 func _build_course() -> void:
 	var course: Node3D = load("res://scripts/course.gd").new()
@@ -339,27 +356,27 @@ func _setup_input() -> void:
 
 	# --- Gamepad: Assetto-Corsa-style rally layout (PS4 DualShock 4 names in comments;
 	# Godot's A/B/X/Y are SDL positions, so on a DS4 they read Cross/Circle/Square/Triangle).
-	# Driving lives on triggers + shoulders + face buttons; everything utility sits on the
-	# d-pad, the menu buttons and the stick clicks so nothing important is a thumb-slip away.
 	_add_axis("throttle",    JOY_AXIS_TRIGGER_RIGHT, 1.0)      # R2
 	_add_axis("brake",       JOY_AXIS_TRIGGER_LEFT,  1.0)      # L2
 	_add_axis("steer_left",  JOY_AXIS_LEFT_X, -1.0)            # left stick
 	_add_axis("steer_right", JOY_AXIS_LEFT_X,  1.0)
-	_add_button("shift_up",   JOY_BUTTON_RIGHT_SHOULDER)       # R1
-	_add_button("shift_down", JOY_BUTTON_LEFT_SHOULDER)        # L1
-	_add_button("handbrake",  JOY_BUTTON_A)                    # Cross - rally standard
-	_add_button("clutch",     JOY_BUTTON_X)                    # Square (hold = disengaged)
-	_add_button("ignition",   JOY_BUTTON_B)                    # Circle - starter button
-	_add_button("camera_toggle", JOY_BUTTON_Y)                 # Triangle
+	# Buttons: sagi's own layout, 2026-12-22 (Xbox names; same positions on a PS4 pad).
+	_add_button("shift_up",      JOY_BUTTON_A)
+	_add_button("shift_down",    JOY_BUTTON_X)
+	_add_button("handbrake",     JOY_BUTTON_B)
+	_add_button("road_respawn",  JOY_BUTTON_Y)                # tap: nearest road, hold: restart (pad_respawn.gd)
+	_add_button("camera_toggle", JOY_BUTTON_RIGHT_STICK)
+	_add_button("look_back",     JOY_BUTTON_LEFT_STICK)
+	_add_button("drive_mode",    JOY_BUTTON_BACK)             # View, left of the Xbox button: AWD/RWD/FWD
+	# Menu, right of the Xbox button, opens the menu: pad_menu.gd, which also takes over the d-pad,
+	# A and B while a menu is open.
+	_add_button("clutch",        JOY_BUTTON_LEFT_SHOULDER)    # hold = disengaged
+	_add_button("ignition",      JOY_BUTTON_RIGHT_SHOULDER)   # starter button
 	_add_button("circuit_toggle", JOY_BUTTON_DPAD_LEFT)
 	_add_button("time_of_day",    JOY_BUTTON_DPAD_RIGHT)
 	_add_button("hud_bigger",     JOY_BUTTON_DPAD_UP)
 	_add_button("hud_smaller",    JOY_BUTTON_DPAD_DOWN)
-	_add_button("drive_mode",    JOY_BUTTON_BACK)     # Share: AWD/RWD/FWD
-	_add_button("tuning_toggle", JOY_BUTTON_START)    # Options: tuning panel
-	_add_button("reset",             JOY_BUTTON_LEFT_STICK)    # L3 - deliberate, never a slip
-	_add_button("look_back",         JOY_BUTTON_RIGHT_STICK)   # R3 - pairs with the look stick
-	_add_button("diff_preset_next",  JOY_BUTTON_TOUCHPAD)      # touchpad click: cycle 1/2/3
+	_add_button("diff_preset_next",  JOY_BUTTON_TOUCHPAD)     # PS4 touchpad click: cycle 1/2/3
 
 	# analog deadzones: triggers rest at 0 (small dz), sticks drift a little (a touch more)
 	InputMap.action_set_deadzone("throttle", 0.06)

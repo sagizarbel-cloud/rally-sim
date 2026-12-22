@@ -20,6 +20,24 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-22, afternoon (pad layout is sagi's own; Y respawns, the menus work from the pad)
+
+Grep words: *pad buttons*, *gear up on A*, *Y respawn*, *hold Y restart*, *d-pad menu*, *A changes gear
+while in the menu*, *handbrake stuck after menu*.
+
+sagi's layout: A gear up, X gear down, B handbrake, Y tap = nearest road, Y hold = restart, right stick
+click = camera, left stick click = look back, View = drive mode, Menu = menu, d-pad moves in it. Clutch
+and ignition had to give up their buttons and moved to LB and RB. Full list in `docs/COMMANDS.md`.
+
+- **Y** (`pad_respawn.gd`): tap uses `place_at()`, so wear, damage and the clock carry on. Hold (0.6 s)
+  sends the ordinary `reset` action, so car, lap timer and dirt patch all restart as with [R].
+- **Menus** (`pad_menu.gd`): works on the HUD menu and the tuning panel, which is now an item in that
+  menu. Godot's focus navigation is not used because it also listens to the arrow keys and left stick,
+  which are steering. The game runs on behind a menu, so d-pad, A and B are taken off the driving
+  actions while one is open. Taking them also releases them, or a held handbrake would stick.
+- Checked headless with simulated presses, 36 checks: every button above, menu navigation, and Y tap
+  and hold on all four tracks (put back 0.03 m from the centreline or closer, facing along the road).
+
 ## 2026-12-22, afternoon (wired Xbox pad: listed but dead, now read directly)
 
 Grep words: *controller doesn't work*, *Xbox pad*, *gamepad detected but does nothing*, *is_joy_known*,
@@ -37,7 +55,7 @@ The HUD named the pad, the car ignored it.
   sends them to `scripts/xbox_pad.gd`, which feeds them in as normal pad events. It stands down if
   macOS starts delivering the input itself, and exits with the game.
 - Checked by replaying recorded reports through the real game, headless: throttle 1.0, brake 1.0,
-  steering, handbrake and shift all arrived, car reached 79 km/h. **Not yet driven with the live pad.**
+  steering, handbrake and shift all arrived, car reached 79 km/h. Drive verdict: *"the pad drives now"*.
 
 ## 2026-12-22, afternoon (WRC97 is now the default car)
 

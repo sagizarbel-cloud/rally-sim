@@ -1,7 +1,7 @@
 # Commands you should know
 
 **Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-22
-(wired Xbox pad support, with its button list at the bottom).
+(wired Xbox pad support and sagi's button layout, listed at the bottom).
 
 All commands run in Terminal on the Mac. `G` below is shorthand for Godot:
 
@@ -74,7 +74,7 @@ python3 tools/framelog_report.py "$HOME/Library/Application Support/Godot/app_us
 | V | look back |
 | L | time of day: noon, morning, evening, night |
 | Tab | tuning panel (first row: car model - Box car, Astra stylised, Astra WRC97; the game starts in WRC97) |
-| H | HUD menu (keys can be rebound inside it) |
+| H | menu: HUD, resolution, and the tuning panel (its key can be rebound inside it) |
 | + / - | HUD bigger / smaller |
 | P | debug: puncture a tyre |
 | G | all surface effects off / on |
@@ -90,15 +90,22 @@ A PS4 pad or a wired Xbox One / Series pad. Plug it in before or after starting 
 |---|---|---|
 | RT / LT | R2 / L2 | throttle / brake |
 | left stick | left stick | steer |
-| right stick, click | right stick, R3 | look around, look back |
-| RB / LB | R1 / L1 | shift up / down |
-| A | Cross | handbrake |
-| X | Square | clutch |
-| B | Circle | ignition |
-| Y | Triangle | camera |
+| left stick click | L3 | look back on / off |
+| right stick | right stick | look around |
+| right stick click | R3 | change camera |
+| A | Cross | gear up |
+| X | Square | gear down |
+| B | Circle | handbrake |
+| Y, tap | Triangle | back onto the nearest road (tyre wear and damage kept, clock keeps running) |
+| Y, hold 0.6 s | Triangle | restart the track, same as R |
+| View (left of the Xbox button) | Share | drive mode |
+| Menu (right of the Xbox button) | Options | open / close the menu |
+| LB | L1 | clutch (manual-clutch mode) |
+| RB | R1 | ignition (restart a stalled engine) |
 | D-pad left / right | same | next circuit / time of day |
 | D-pad up / down | same | HUD bigger / smaller |
-| View | Share | drive mode |
-| Menu | Options | tuning panel |
-| left stick click | L3 | reset the car |
 | (none) | touchpad click | next diff preset |
+
+**While a menu is open:** d-pad up / down moves, left / right changes the value, A selects, B goes
+back. Hold the d-pad to run through a long list. The tuning panel is inside the menu, under "Car
+model and tuning". The game keeps running behind it, but these buttons no longer reach the car.
