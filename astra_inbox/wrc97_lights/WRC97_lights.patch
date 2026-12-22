@@ -1,0 +1,189 @@
+diff --git a/scripts/vehicle_m2.gd b/scripts/vehicle_m2.gd
+--- a/scripts/vehicle_m2.gd
++++ b/scripts/vehicle_m2.gd
+@@ -812,6 +812,15 @@
+ 	if body_profile == 1:
+ 		_apply_wrc97_profile()
+ 
++const WRC97Lamps := preload("res://scripts/wrc97_lamps.gd")
++var _lamps: WRC97Lamps
++var _stage_night := false
++
++func set_stage_night(enabled: bool) -> void:
++	_stage_night = enabled
++	if _lamps != null:
++		_lamps.set_night(enabled)
++
+ ## Builds everything that depends on the car model - collision box, body, cockpit, cluster,
+ ## wheels - and remembers which children those were.
+ func _build_model() -> void:
+@@ -819,6 +828,7 @@
+ 	_static_parts.clear(); _rev_segs.clear(); _wheels.clear(); _controls = {}
+ 	_livery_mat = null; _flare_mat = null; _imported_body = false
+ 	_wrc97_socket = null; _steer_wheel = null; _cluster = null; _shift_mat = null
++	_lamps = null
+ 	_build_body()
+ 	_build_wheels()
+ 	_model_nodes = get_children().filter(func(c): return not before.has(c))
+@@ -868,6 +878,12 @@
+ 		_livery_mat = CarImport.find_material(imported, "Livery")
+ 		_flare_mat = CarImport.find_material(imported, "Flare")
+ 		_imported_body = true
++		if car_model == 2 and body_model_path == "res://assets/car/body_wrc97.glb":
++			_lamps = WRC97Lamps.new()
++			add_child(_lamps)
++			_lamps.mount(imported)
++			_lamps.set_night(_stage_night)
++			_lamps.set_brake(_brake_pedal)
+ 	else:
+ 		_build_shell()
+ 	var own_cabin := _imported_body and body_profile == 1 and use_wrc97_cockpit
+@@ -1420,6 +1436,9 @@
+ 		var b_up: float = brake_rise_time if brake_key > _brake_pedal else brake_fall_time
+ 		_brake_pedal = move_toward(_brake_pedal, brake_key, delta / maxf(b_up, 0.001))
+ 	var throttle := _throttle_pedal
++	# Brake lamps follow the service pedal independently of the cockpit.
++	if _lamps != null:
++		_lamps.set_brake(_brake_pedal)
+ 	var brake := _brake_pedal
+ 	var handbrake := Input.get_action_strength("handbrake")   # raw - it's a lever, not a pedal
+ 	if Input.is_action_just_pressed("puncture_test"):     # [P] debug: puncture the next intact tyre (R resets)
+@@ -2148,6 +2167,8 @@
+ 	for i in range(_esc.size()):
+ 		_esc[i] = 0.0                                                          # A4: stability assist
+ 	_sat_moment = 0.0; _sat_filt = 0.0                                         # C2: steering signal
++	if _lamps != null:
++		_lamps.set_brake(0.0)
+ 	_throttle_pedal = 0.0; _brake_pedal = 0.0   # Phase 0: virtual pedals
+ 	_damage = 0.0; _pull_dir = 0.0; _prev_vel = Vector3.ZERO   # M8: repaired on respawn
+ 	for w in _wheels:
+diff --git a/scripts/world.gd b/scripts/world.gd
+--- a/scripts/world.gd
++++ b/scripts/world.gd
+@@ -55,6 +55,7 @@
+ 	_stage = stage
+ 	var car: RigidBody3D = _build_car()
+ 	_car = car
++	_car.set_stage_night(TOD[_tod]["name"] == "NIGHT")
+ 	car.surface_source = stage                   # per-surface traction (asphalt grips > dirt > grass)
+ 	car.spawn_transform = stage.get_spawn()      # start on the road
+ 	car.respawn()
+@@ -609,6 +610,8 @@
+ 
+ func _apply_tod(i: int) -> void:
+ 	var p: Dictionary = TOD[i]
++	if _car != null:
++		_car.set_stage_night(p["name"] == "NIGHT")
+ 	_sun.rotation_degrees = p["rot"]
+ 	_sun.light_color = p["col"]
+ 	_sun.light_energy = p["energy"]
+diff --git a/scripts/wrc97_lamps.gd b/scripts/wrc97_lamps.gd
+new file mode 100644
+--- /dev/null
++++ b/scripts/wrc97_lamps.gd
+@@ -0,0 +1,72 @@
++extends Node3D
++
++const LENS := preload("res://scripts/wrc97_lamps.gdshader")
++var lens := ShaderMaterial.new()
++var beams: Array[SpotLight3D] = []
++var spill: SpotLight3D
++var _night := false
++var _braking := false
++
++func mount(body: Node3D) -> void:
++	name = "WRC97Lamps"
++	lens.shader = LENS
++	var found := false
++	for mi in body.find_children("*", "MeshInstance3D", true, false):
++		if mi.mesh == null:
++			continue
++		for i in mi.mesh.get_surface_count():
++			var mat: Material = mi.get_active_material(i)
++			if mat != null and mat.resource_name == "Lights":
++				mi.set_surface_override_material(i, lens)
++				found = true
++	if not found:
++		push_warning("WRC97 lamp surface missing. Only the projected lights will work.")
++	# One cone per side represents both the headlamp and the round driving lamp.
++	# Put their origins ahead of the bumper. Slight toe-out widens corner coverage.
++	for side in [-1, 1]:
++		var beam := _spot("Left" if side < 0 else "Right", Vector3(side * 0.51, 0.203, -2.185),
++			Vector3(-2.1, -side * 3.3, 0.0), 112.0, 22.0, Color(1.0, 0.948, 0.845))
++		beam.light_energy = 23.0
++		beam.spot_attenuation = 0.05
++		beam.spot_angle_attenuation = 1.65
++		beams.append(beam)
++	# One short cone lights the road behind the bumper without tinting the cabin.
++	spill = _spot("TailSpill", Vector3(0, 0.263, 2.18), Vector3(-31, 180, 0),
++		2.35, 67.0, Color(1.0, 0.065, 0.035))
++	set_night(false)
++
++func _spot(label: String, pos: Vector3, angles: Vector3, reach: float, cone: float, tint: Color) -> SpotLight3D:
++	var light := SpotLight3D.new()
++	light.name = label
++	light.position = pos
++	light.rotation_degrees = angles
++	light.spot_range = reach
++	light.spot_angle = cone
++	light.spot_angle_attenuation = 1.0
++	light.light_color = tint
++	light.light_specular = 0.08
++	light.light_volumetric_fog_energy = 0.0
++	light.spot_attenuation = 1.0
++	light.shadow_enabled = false
++	light.visible = false
++	add_child(light)
++	return light
++
++func set_night(enabled: bool) -> void:
++	_night = enabled
++	lens.set_shader_parameter("night", float(enabled))
++	for beam in beams:
++		beam.visible = enabled
++	spill.visible = enabled
++	_update_tail()
++
++func set_brake(pedal: float) -> void:
++	var pressed := pedal > 0.035
++	if pressed == _braking:
++		return
++	_braking = pressed
++	_update_tail()
++
++func _update_tail() -> void:
++	lens.set_shader_parameter("stop_light", float(_braking))
++	spill.light_energy = 1.7 if _braking else 0.47
+diff --git a/scripts/wrc97_lamps.gdshader b/scripts/wrc97_lamps.gdshader
+new file mode 100644
+--- /dev/null
++++ b/scripts/wrc97_lamps.gdshader
+@@ -0,0 +1,28 @@
++shader_type spatial;
++render_mode cull_disabled;
++
++// Only the WRC97 Lights surface uses this material. The mesh is in car space.
++// Classify at vertices so the marker and badge never borrow a lamp's glow.
++uniform float night = 0.0;
++uniform float stop_light = 0.0;
++varying vec3 lamp;
++
++void vertex() {
++    lamp = vec3(0.0);
++    if (VERTEX.z < -1.85 && abs(VERTEX.x) > 0.30 && COLOR.b > COLOR.r) {
++        lamp.x = (VERTEX.y < 0.09 ? 0.88 : 1.0) * (0.32 + COLOR.g);
++    }
++    if (VERTEX.z > 1.84 && COLOR.r > 0.12 && COLOR.g < 0.04 && COLOR.b < 0.05) {
++        lamp.y = COLOR.r;
++        lamp.z = VERTEX.y > 0.285 ? COLOR.r : 0.0;
++    }
++}
++
++void fragment() {
++    ALBEDO = COLOR.rgb;
++    METALLIC = 0.29;
++    ROUGHNESS = 0.195;
++    vec3 head = vec3(1.0, 0.875, 0.675) * (night * lamp.x * 3.2);
++    vec3 tail = vec3(1.0, 0.008, 0.002) * (night * lamp.y * 1.55 + stop_light * lamp.z * 6.5);
++    EMISSION = head + tail;
++}
