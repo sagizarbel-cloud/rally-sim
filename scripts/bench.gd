@@ -12,6 +12,12 @@ extends Node
 ## the deltas in between are suspect (a fanless MacBook Air throttles under sustained load).
 ##
 ## It changes nothing outside itself: every configuration is undone before the next one.
+##
+## PLUME RUN (2026-12-21):   Godot --path . -- --bench --bench-plumes
+## The same path and method, but the rows are the DIRT/DUST PLUMES instead of the shadow/sky/fog
+## systems: off, the game's material, GPT-6.3 Astra's shader, and both again with the big-plume test
+## (10x end size). The frozen car's wheels touch nothing, so the bench emits the plumes itself
+## through effects.gd's bench_drive() - the same _emit(), sizes and growth curves a drive uses.
 
 const SPEED := 25.0          # m/s along the centreline, ~90 km/h: streaming at a realistic rate
 const S_OFFSET := 220.0      # metres past the timed start - inside the forest, where fps fell
@@ -48,6 +54,9 @@ var _sky_saved: Material
 var _vp_rid: RID
 var _glow_saved: Array = []
 var _budget_saved := 1.0
+var _plumes := false         # --bench-plumes: the plume rows instead of the rendering-system rows
+var _plume_on := false       # this row emits plumes
+var fx: Node                 # SurfaceEffects
 const HOLD_MAX_S := 25.0
 
 func _ready() -> void:
@@ -58,13 +67,54 @@ func _ready() -> void:
 	get_tree().node_added.connect(_on_node_added)
 	_vp_rid = get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(_vp_rid, true)
-	_build_configs()
+	_plumes = OS.get_cmdline_user_args().has("--bench-plumes")
+	if _plumes:
+		settle_s = maxf(settle_s, 6.0)    # > the plume's 4.6 s life: no particle from the last row survives
+		_build_plume_configs()
+	else:
+		_build_configs()
 	# --bench-rows=a,b keeps only the rows whose names start with one of the given prefixes (plus
 	# their order): short A/B runs of a few rows, e.g. engine settings that need a restart
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--bench-rows="):
 			var keep: Array = Array(a.substr(13).split(","))
 			_configs = _configs.filter(func(c): return keep.any(func(k): return str(c[0]).begins_with(str(k))))
+
+func _build_plume_configs() -> void:
+	# Run 3 (2026-12-22). Run 2 found the BIG plumes' extra cost over Astra's shader was the fog:
+	# StandardMaterial3D runs it per pixel. The game's plume SHADER now does the same fog once per
+	# puff. These rows check it lands near Astra-with-8-sided (18.75 ms in run 2) with the fog kept.
+	# Materials: 0 = game shader, 1 = old StandardMaterial3D, 2 = Astra.
+	var nop := func(): pass
+	_configs = [
+		["baseline (no plumes)", nop, nop],
+		["BIG: old material (run 2 ref)", func(): _plume(1, true), _plume_off],
+		["BIG: Astra, 8-sided (run 2 ref)", func(): _plume(2, true, true), _plume_off],
+		["BIG: game shader, square", func(): _plume(0, true, false), _plume_off],
+		["BIG: game shader, 8-sided", func(): _plume(0, true, true), _plume_off],
+		["normal: game shader, 8-sided", func(): _plume(0, false, true), _plume_off],
+		["baseline (again: thermal check)", nop, nop],
+	]
+
+func _plume(mat: int, big: bool, octa := false, fog_off := false, fade_off := false) -> void:
+	fx.plume_mat = mat
+	fx.plume_octagon = octa
+	fx._apply_plume_material()       # also records each emitter's own StandardMaterial3D as meta
+	for p in fx._em.get("plume", []):
+		var m: StandardMaterial3D = (p as Node).get_meta("std_mat")
+		m.disable_fog = fog_off
+		m.proximity_fade_enabled = not fade_off
+	fx.plume_big = big
+	fx._rebuild_plume_curves()
+	_plume_on = true
+
+func _plume_off() -> void:
+	_plume_on = false
+	for p in fx._em.get("plume", []):
+		if (p as Node).has_meta("std_mat"):
+			var m: StandardMaterial3D = (p as Node).get_meta("std_mat")
+			m.disable_fog = false
+			m.proximity_fade_enabled = true
 
 func _build_configs() -> void:
 	var nop := func(): pass
@@ -165,6 +215,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_s += SPEED * delta
 	_place(_s)
+	if _plumes and fx != null:
+		fx.bench_drive(delta, SPEED, _contacts(), _plume_on)
 
 func _process(delta: float) -> void:
 	if _phase == 4:
@@ -205,6 +257,11 @@ func _begin() -> void:
 	tt = world._time_trial
 	tt._switch_circuit(3)
 	car.freeze = true
+	if _plumes:
+		fx = world.get_node_or_null("SurfaceEffects")
+		if fx != null:
+			fx.external_drive = true
+			print("BENCH plume 8-sided card keeps %.1f%% of the square's pixels" % (100.0 * float(fx.octagon_area_share())))
 	world._tod = 0
 	world._apply_tod(0)
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -266,7 +323,7 @@ func _report() -> void:
 	_phase = 3
 	var base: float = _results[0]["median_ms"]
 	var lines := PackedStringArray()
-	lines.append("Rally Sim GPU benchmark  %s" % Time.get_datetime_string_from_system())
+	lines.append("Rally Sim GPU benchmark%s  %s" % [" - DIRT/DUST PLUMES" if _plumes else "", Time.get_datetime_string_from_system()])
 	lines.append("renderer=%s  window=%s  path: SHAKEDOWN s=%.0f.. at %.0f m/s, noon, chase cam, uncapped" % [
 		ProjectSettings.get_setting("rendering/renderer/rendering_method"), str(get_tree().root.size), _s0, SPEED])
 	lines.append("engine=%s  vsync_mode=%d (0 = disabled)  max_fps=%d  frame time = wall clock between frames" % [
@@ -285,7 +342,7 @@ func _report() -> void:
 		"  <- the machine slowed during the run; treat small deltas as noise" if absf(drift) > 0.5 else ""])
 	var txt := "\n".join(lines)
 	print(txt)
-	var path := "user://bench-%s.txt" % Time.get_datetime_string_from_system().replace(":", "-")
+	var path := ("user://bench-plumes-%s.txt" if _plumes else "user://bench-%s.txt") % Time.get_datetime_string_from_system().replace(":", "-")
 	var fa := FileAccess.open(path, FileAccess.WRITE)
 	if fa != null:
 		fa.store_string(txt + "\n")
@@ -306,6 +363,16 @@ func _place(s: float) -> void:
 	car.global_transform = Transform3D(Basis(), o).looking_at(o + fwd, Vector3.UP)
 	car.linear_velocity = fwd * SPEED
 	car.angular_velocity = Vector3.ZERO
+
+func _contacts() -> Array:
+	# Where the four tyres would touch the ground under the carried car (wheelbase 2.7 m, track 1.64 m).
+	var out: Array = []
+	var tr := car.global_transform
+	for off in [Vector3(-0.82, 0, -1.35), Vector3(0.82, 0, -1.35), Vector3(-0.82, 0, 1.35), Vector3(0.82, 0, 1.35)]:
+		var p: Vector3 = tr * off
+		p.y = float(area.height_at(p.x, p.z))
+		out.append(p)
+	return out
 
 func _render_size() -> Vector2i:
 	var vp := get_tree().root

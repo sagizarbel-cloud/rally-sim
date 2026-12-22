@@ -45,6 +45,96 @@ kept in `assets/car/wrc97_source/` (.gdignore'd).
   13 -> 11 -> 18 -> 13, so nothing leaks. In gear 3 the lever sits at rot.x -0.235 (forward), as
   designed. Screenshots of WRC97: exterior, side, cockpit all correct.
 - Not yet: M1 frame time (the cockpit adds ~17k tris), the drive verdict on WRC97 handling.
+## 2026-12-22, later (drive verdicts: asphalt smoke too big; grass dust kicks up like dirt)
+
+- **ASPHALT SMOKE size**, user: *"about 2x bigger at the end of the curve, and fade into 1.5x of the
+  end of life"* (the 5x end was too big). Curve is now born 0.25, peak `smoke_peak_mult` 2.0 x the old
+  peak at mid-life, then still spreading while it fades to `smoke_fade_grow` 1.5 x that peak (3.0) at
+  death. Replaces `smoke_end_mult`/`smoke_knee_share`. Read as "grow to 2x, then 1.5x more while
+  fading"; if they meant 1.5x the OLD end, set `smoke_fade_grow` to 0.45.
+- **DIRT/DUST PLUMES on GRASS**, user: *"keep the grass about 2x the old size - grass should not kick
+  up like dirt and gravel dust do"*. Roots hold the soil, so a plume laid where `ground_map.surface_at`
+  is GRASS ends at `plume_grass_end_mult` 2.0 x the old plume (never above the dirt plume's) and is
+  thrown up `plume_grass_kick` 0.4 as hard. Dirt and gravel keep the 10x big plume. Caveat: a grass
+  and a dirt colour inside one `tint_bin` share an emitter, and its size follows the latest surface.
+
+## 2026-12-22 (plume shader with per-puff fog; asphalt smoke hard to start and slow to stop; dust re-tint fix)
+
+Grep words: *old dust changes colour*, *plume re-tints after it was born*, *smoke from every stab*,
+*smoke stops the instant you lift*, *fog costs 5 ms on big plumes*.
+
+- **DIRT/DUST PLUMES now draw with `shaders/dust_plume.gdshader` (default, `[K]` cycles game
+  shader / old StandardMaterial3D / Astra).** It is Godot 4.4's own generated code for the old
+  material (billboard, keep-scale, 2x2 non-looping frames, 0.5 m proximity fade) except the fog,
+  which is Godot's `fog_process()` sum evaluated ONCE PER PUFF in vertex() and handed over via
+  FOG. Static A/B against the StandardMaterial3D on lavapipe with 18x the game's fog density:
+  **max 1/255 difference** at 9 m and at 60 m. Aerial perspective mixes toward the sky's own
+  top/horizon colours (a material cannot read the sky cubemap); colours are passed LINEAR (the first
+  try passed sRGB and far plumes came out too bright - max 27/255). The 8-sided card is now on by
+  default. **M1 run 3 (battery, drift +1.94 ms - noisy; first baseline drew 441k tris/419 draws vs
+  ~400k/346 for every later row, so compare against the CLOSING baseline 17.36 ms):** BIG old material
+  30.56 ms (+13.2), **BIG game shader 8-sided 22.22 (+4.9)**, BIG game shader square 23.61, BIG Astra
+  8-sided 21.88 (+4.5), normal game shader 8-sided 18.49 (+1.1). The per-puff fog takes ~8 ms off
+  the old material and lands level with Astra (0.34 ms gap = noise) while keeping the haze.
+- **ASPHALT SMOKE, user request "much harder to create, only longer hotter slides, keeps coming
+  after a long burn and fades slowly, ~5x bigger at end but drawing out slower":** heat is now the
+  gate (`smoke_frac` returns 0 below `smoke_temp`; friction power alone used to smoke a cold stab)
+  and only scales how fast the column builds. Emission comes only from the column, and nothing shows
+  until it passes `smoke_onset_build` 0.35. Off the slide the column drains over `smoke_decay_time`
+  8 s (was 5), so the tail is (build - 0.35) x 8 s - about 5 s after a full burn, almost none after
+  a short one. Visible cloud thins over `smoke_release` 2.5 s (was the shared 1.6). Puffs live 2x
+  (6 s) with the particle ceiling doubled to keep the rate, end at 5x the old end size, knee at
+  mid-life at 45% of the new end, so they swell steadily. Untested by drive.
+- **"Old smoke switching materials after being born" - the dust re-tint, root cause:** `_pick_slot`
+  took the stalest emitter for a new ground colour even when its cloud was still alive, re-tinting
+  it. 3 emitters per wheel against a 4.6 s life run out on a road edge flicking dirt/grass/wear line.
+  Now an emitter is only re-coloured once its last particle is dead; otherwise new dust goes to the
+  emitter with the nearest frozen colour. Unused emitters start "long dead" (idle 1e9). Which of
+  the four effects the user meant is asked; this is the only re-colour path found.
+
+## 2026-12-21, late night (plume bench run 2: where Astra's 5.6 ms comes from; 8-sided card; frame logger back)
+
+- **`--bench-plumes` rows replaced** (all BIG 10x): game material, Astra shader, game with fog off,
+  game with soft fade off, 8-sided card on each material, game fog-off + 8-sided. Run 1's numbers are
+  in the entry below.
+- **8-sided card (`effects.plume_octagon`, Astra's suggestion 3):** fitted to the atlas - each of 8
+  edges pushed out to the furthest pixel with any alpha over all cells, plus one texel - so it keeps
+  **61.9% of the square's pixels** and renders the same: a static A/B on lavapipe differs by at most
+  4/255 on 559 pixels (game) and 3/255 on 61 (Astra), i.e. bilinear edge rounding. Off by default;
+  the bench switches it. Fan wound clockwise from +Z, which Astra's cull-back shader needs.
+- **M1 result, run 2 (2880x1800, drift +0.00 ms), median frame vs 15.00 ms baseline:** BIG game
+  25.00 ms; **game fog off 19.79** (Astra 20.11); game soft fade off 22.50; game 8-sided 22.86;
+  Astra 8-sided **18.75** (fastest); game fog off + 8-sided 19.17. **Astra's whole advantage was
+  the FOG it skips** - StandardMaterial3D's per-pixel fog (with aerial perspective) costs ~5.2 ms
+  on BIG plumes; the soft fade ~2.5 ms; the 8-sided card saves 1.4-2.1 ms on either material.
+  Next candidate that keeps the look: our material as a shader with the fog worked out ONCE PER
+  PUFF (per vertex) instead of per pixel - a 4-20 m sprite spans no visible fog gradient at 0.0011/m.
+- **Frame logger restored from c7b5a3d** (`scripts/probe_framelog.gd`, `tools/framelog_report.py`)
+  for the user's next drive, armed on every normal run, OFF under `--bench`. TEMPORARY: delete with
+  its block in `world.gd` once the drive is read.
+
+## 2026-12-21, night (plume bench; chase camera half as far and less pulled back by speed)
+
+**User's first look at the big-plume test:** *"the larger plumes are a big improvement"*; keep the
+game's own plume material, not Astra's, but bench both before Astra's is removed.
+- **`-- --bench --bench-plumes`** (bench.gd): the same frozen-car forest path, rows = no plumes,
+  game material, Astra shader, and both at BIG 10x, then a thermal-check baseline. The frozen car's
+  wheels touch nothing (why the normal bench emits no plumes), so `effects.bench_drive()` emits at
+  four ground points under the car through the same `_emit()`/sizes/growth curves; settle raised to
+  6 s so no particle from the previous row survives. Ran end to end on the cloud software renderer
+  (+7 draws with plumes on, render CPU up ~1.9x for BIG).
+  **M1 result (4.4, 2880x1800 fullscreen, drift +0.15 ms):** baseline 15.00 ms median / 66.3 fps;
+  normal plumes +0.97 ms for BOTH materials (tied); **BIG 10x: game material +10.00 ms (40.1 fps,
+  p95 29.8 ms), Astra shader +4.44 ms (51.5 fps, p95 21.3 ms)**. So per-pixel work DOES matter once
+  the sprites are this big. Likely why (untested): Astra's shader skips fog and does the soft-fade
+  depth maths with one reciprocal instead of a matrix multiply. If the fog skip is the saving, it is
+  also the visual difference (far plumes unfogged).
+- **Chase camera (`chase_camera.gd`):** distance 8 -> 4 m and height 3.2 -> 1.6 m ("half as close").
+  New `speed_lag` 0.25: a plain lerp trailed the car by speed/smooth (5 m at 108 km/h), so the car
+  shrank away as you sped up; the camera is now carried by (1 - speed_lag) of the car's velocity
+  before the lerp, leaving a quarter of that pull. 1.0 restores the old feel.
+- "Started with the old model": the Mac had never imported `assets/car/body.glb` (no entry in
+  `.godot/imported`), so the loader fell back to the primitive car. Fix = one `--import`.
 
 ## 2026-12-21, evening (Astra's first car model in the game: white tyres fixed, roll cage poking out fixed)
 
@@ -304,6 +394,26 @@ the 4.4 look, lower `ambient_light_sky_contribution` - sagi's call on the drive.
 
 Not checked yet: the GPU bench on 4.4 vs 4.6.3 (takes over the screen), the drive checklist in the
 plan, and the DualShock 4 on 4.6.
+
+## 2026-12-21 (big dirt/dust plume TEST + GPT-6.3 Astra's plume shader on [K]; nothing adopted)
+
+**Test build, awaiting the user's drive.** Asked for: the dirt/dust plumes "10x larger at end of
+life and getting larger much faster", on dirt only for now, compared on both the game's material and
+the shader GPT-6.3 Astra wrote. Two live toggles in `effects.gd`, shown on `[J]` and as a toast:
+- **`[N]` big-plume test, ON by default.** `_grow_for()` rewrites only the plume's growth curve:
+  end diameter x`plume_end_mult` (10), knee `plume_grow_speed` (3) times earlier in the life, and the
+  knee at `plume_knee_share` (0.85) of the new end, so most growth is early. Mult 1 + speed 1 gives
+  today's curve exactly. Cull box widened to 120 m while on. **This undoes the shrinking tail that
+  was a fill-rate fix**, so expect the frame rate to fall: on the cloud software renderer the same
+  68 km/h frame went from 145 ms to 484 ms GPU (3.3x). Only a ratio; the M1 `[J]` reading is the one
+  that counts. At 68 km/h the 10x plume already swallows the chase camera.
+- **`[K]` plume material: game StandardMaterial3D or Astra's `shaders/dust_plume_astra.gdshader`.**
+  Astra's file is verbatim apart from a header. It compiles on 4.4 and renders the same as ours. Its
+  soft ground fade is a cheaper copy of our existing `proximity_fade` (one reciprocal per pixel instead
+  of a matrix multiply). Two known regressions: **no mipmaps** on the atlas (distant shimmer) and
+  **`fog_disabled`** (far plumes ignore the aerial fog). If either shows in the drive, that is why.
+Astra's engine loop bank (`6.3Astra_results/engine_sounds`, on the Mac only) was also checked: it
+rebakes byte-identical, seams clean, 22,050 Hz mono 16-bit, 1,000-7,000 rpm on/off. Not wired in.
 
 ## 2026-11-23, later still (two bugs logged, not fixed: trees pop in after a shadow-mode switch; tunnel exit backwards)
 
