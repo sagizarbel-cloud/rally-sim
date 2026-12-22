@@ -70,25 +70,23 @@ func _ready() -> void:
 		_build_configs()
 
 func _build_plume_configs() -> void:
-	# Run 2 (2026-12-21). Run 1 found BIG plumes cost +10.0 ms on the game's material and +4.4 ms on
-	# Astra's shader, with normal-size plumes tied at +1.0 ms. These rows split that 5.6 ms gap: is it
-	# the fog Astra's shader skips, the soft ground fade it computes more cheaply, or neither - and
-	# what the eight-sided card (Astra's suggestion 3) saves on each material. All rows are BIG.
+	# Run 3 (2026-12-22). Run 2 found the BIG plumes' extra cost over Astra's shader was the fog:
+	# StandardMaterial3D runs it per pixel. The game's plume SHADER now does the same fog once per
+	# puff. These rows check it lands near Astra-with-8-sided (18.75 ms in run 2) with the fog kept.
+	# Materials: 0 = game shader, 1 = old StandardMaterial3D, 2 = Astra.
 	var nop := func(): pass
 	_configs = [
 		["baseline (no plumes)", nop, nop],
-		["BIG: game material", func(): _plume(false, true), _plume_off],
-		["BIG: Astra shader", func(): _plume(true, true), _plume_off],
-		["BIG: game, fog off", func(): _plume(false, true, false, true), _plume_off],
-		["BIG: game, soft fade off", func(): _plume(false, true, false, false, true), _plume_off],
-		["BIG: game, 8-sided card", func(): _plume(false, true, true), _plume_off],
-		["BIG: Astra, 8-sided card", func(): _plume(true, true, true), _plume_off],
-		["BIG: game, fog off + 8-sided", func(): _plume(false, true, true, true), _plume_off],
+		["BIG: old material (run 2 ref)", func(): _plume(1, true), _plume_off],
+		["BIG: Astra, 8-sided (run 2 ref)", func(): _plume(2, true, true), _plume_off],
+		["BIG: game shader, square", func(): _plume(0, true, false), _plume_off],
+		["BIG: game shader, 8-sided", func(): _plume(0, true, true), _plume_off],
+		["normal: game shader, 8-sided", func(): _plume(0, false, true), _plume_off],
 		["baseline (again: thermal check)", nop, nop],
 	]
 
-func _plume(astra: bool, big: bool, octa := false, fog_off := false, fade_off := false) -> void:
-	fx.plume_astra = astra
+func _plume(mat: int, big: bool, octa := false, fog_off := false, fade_off := false) -> void:
+	fx.plume_mat = mat
 	fx.plume_octagon = octa
 	fx._apply_plume_material()       # also records each emitter's own StandardMaterial3D as meta
 	for p in fx._em.get("plume", []):

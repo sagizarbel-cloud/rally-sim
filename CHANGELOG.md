@@ -20,6 +20,36 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-22 (plume shader with per-puff fog; asphalt smoke hard to start and slow to stop; dust re-tint fix)
+
+Grep words: *old dust changes colour*, *plume re-tints after it was born*, *smoke from every stab*,
+*smoke stops the instant you lift*, *fog costs 5 ms on big plumes*.
+
+- **DIRT/DUST PLUMES now draw with `shaders/dust_plume.gdshader` (default, `[K]` cycles game
+  shader / old StandardMaterial3D / Astra).** It is Godot 4.4's own generated code for the old
+  material (billboard, keep-scale, 2x2 non-looping frames, 0.5 m proximity fade) except the fog,
+  which is Godot's `fog_process()` sum evaluated ONCE PER PUFF in vertex() and handed over via
+  FOG. Static A/B against the StandardMaterial3D on lavapipe with 18x the game's fog density:
+  **max 1/255 difference** at 9 m and at 60 m. Aerial perspective mixes toward the sky's own
+  top/horizon colours (a material cannot read the sky cubemap); colours are passed LINEAR (the first
+  try passed sRGB and far plumes came out too bright - max 27/255). The 8-sided card is now on by
+  default. Bench rows replaced again (run 3); M1 numbers owed.
+- **ASPHALT SMOKE, user request "much harder to create, only longer hotter slides, keeps coming
+  after a long burn and fades slowly, ~5x bigger at end but drawing out slower":** heat is now the
+  gate (`smoke_frac` returns 0 below `smoke_temp`; friction power alone used to smoke a cold stab)
+  and only scales how fast the column builds. Emission comes only from the column, and nothing shows
+  until it passes `smoke_onset_build` 0.35. Off the slide the column drains over `smoke_decay_time`
+  8 s (was 5), so the tail is (build - 0.35) x 8 s - about 5 s after a full burn, almost none after
+  a short one. Visible cloud thins over `smoke_release` 2.5 s (was the shared 1.6). Puffs live 2x
+  (6 s) with the particle ceiling doubled to keep the rate, end at 5x the old end size, knee at
+  mid-life at 45% of the new end, so they swell steadily. Untested by drive.
+- **"Old smoke switching materials after being born" - the dust re-tint, root cause:** `_pick_slot`
+  took the stalest emitter for a new ground colour even when its cloud was still alive, re-tinting
+  it. 3 emitters per wheel against a 4.6 s life run out on a road edge flicking dirt/grass/wear line.
+  Now an emitter is only re-coloured once its last particle is dead; otherwise new dust goes to the
+  emitter with the nearest frozen colour. Unused emitters start "long dead" (idle 1e9). Which of
+  the four effects the user meant is asked; this is the only re-colour path found.
+
 ## 2026-12-21, late night (plume bench run 2: where Astra's 5.6 ms comes from; 8-sided card; frame logger back)
 
 - **`--bench-plumes` rows replaced** (all BIG 10x): game material, Astra shader, game with fog off,
