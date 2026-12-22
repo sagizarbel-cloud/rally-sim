@@ -70,7 +70,7 @@ func _physics_process(delta: float) -> void:
 		_put_back(cl, "overturned")
 	elif outside > off_road_m:
 		_put_back(cl, "%.0f m off the road" % outside)
-	elif absf(s - _road_s) > _off_dist + leg_skip_m:
+	elif outside <= 0.0 and absf(s - _road_s) > _off_dist + leg_skip_m:   # ON the other leg, not just nearer it
 		_put_back(cl, "fell to another leg of the road")
 	elif outside <= 0.0:
 		_road_s = s
