@@ -9,6 +9,12 @@ After editing `.gd` files, run **`./check.sh`** (or the command below). It must 
 ```
 I verify that code **compiles/loads**; the **user drives to test feel** (grip, handling, sound). I cannot verify feel headlessly — don't claim a feel change works, ask the user to test it.
 
+## Keep `docs/COMMANDS.md` current
+It is the user's cheat sheet: git/branch, launch, import, bench, frame-log commands and in-game keys.
+**Update it in the same PR as any change that adds, removes or changes a command, a launch flag,
+a key, or which branch to test** (and bump its "Last updated" line). The user asked for this
+2026-12-22, so a PR that changes a key without touching it is incomplete.
+
 ## Naming the circuits and the stage — use these exact names
 `time_trial.gd` holds the canon: **DIRT CIRCLE** (the centre skid-pad inside the deformable
 patch), **RALLY LOOP** (the main winding loop — the one nearly every measurement in this project
