@@ -1,7 +1,7 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-22, the
-asphalt smoke bench (`--bench-smoke`), after the combined PR of 5, 8 and 9.
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-22, PR 12
+(asphalt smoke bench `--bench-smoke`), after PR 11 (the game starts in the Astra WRC97 car).
 
 All commands run in Terminal on the Mac. `G` below is shorthand for Godot:
 
@@ -74,7 +74,7 @@ python3 tools/framelog_report.py "$HOME/Library/Application Support/Godot/app_us
 | C | camera: chase, cockpit, dash, hood |
 | V | look back |
 | L | time of day: noon, morning, evening, night |
-| Tab | tuning panel (first row: car model - Box car, Astra stylised, Astra WRC97) |
+| Tab | tuning panel (first row: car model - Box car, Astra stylised, Astra WRC97; the game starts in WRC97) |
 | H | HUD menu (keys can be rebound inside it) |
 | + / - | HUD bigger / smaller |
 | P | debug: puncture a tyre |
