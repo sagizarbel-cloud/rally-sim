@@ -20,6 +20,22 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-22, evening (FPS dips in fullscreen from ASPHALT SMOKE: smoke moved onto the plume shader)
+
+- **Symptom**, user: *"for some reason the plumes dip the fps much more now"*. The frame log
+  (framelog-2026-12-22T11-00-36.csv, fullscreen 2880x1800) blamed **asphalt smoke**, not the dirt/dust
+  plumes: low-speed tyre-smoke slides at ~20 km/h, 2 emitters, fx_live ~496, chase p95 55 ms / p99
+  88 ms against 18 ms with no effects. The morning's 1280x720 run held 60 fps. Dirt/dust plumes were
+  only slightly up (median 17.8 / p95 23.5 vs 16.6 / 19.5 on 22 Nov).
+- **Cause**: that day's smoke change doubled puff life and puffs per tyre and grew them to 3x, while
+  the smoke still used StandardMaterial3D, with Godot's fog run per PIXEL over a square quad. That is
+  the exact cost the plume shader removed from the big plumes (run 2: fog was the whole gap).
+- **Fix, same picture**: asphalt smoke now draws with `shaders/dust_plume.gdshader` (fog once per
+  puff) on the fitted 8-sided card, with its own material at the smoke's render priority. Size, life
+  and count are unchanged. `smoke_shader` (export) = false puts the old material back for A/B.
+- New bench `-- --bench --bench-smoke`: two rear tyres' fully built burn at 5.5 m/s, old material
+  vs shader. Cloud run only proves it runs (software renderer); M1 numbers pending.
+
 ## 2026-12-22 (Astra WRC97 true-size car + interior; car model switch at the top of Tab)
 
 Grep words: *car model switch*, *switch car*, *WRC97 model*, *realistic car*, *working shifter*,

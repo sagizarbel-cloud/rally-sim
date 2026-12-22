@@ -1,7 +1,7 @@
 # Commands you should know
 
 **Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-22, the
-combined PR of 5, 8 and 9 (car model picker, dust plumes, plume bench, frame logger, `--bench-rows`).
+asphalt smoke bench (`--bench-smoke`), after the combined PR of 5, 8 and 9.
 
 All commands run in Terminal on the Mac. `G` below is shorthand for Godot:
 
@@ -44,6 +44,7 @@ Run them plugged in, on a cool Mac. Each goes fullscreen and quits by itself, an
 |---|---|---|
 | Rendering systems (shadows, trees, sky, fog, SSAO, glow, resolution) | `"$G" --path ~/rally-sim -- --bench` | ~7 min |
 | Dust plumes (old material, Astra, game shader, square vs 8-sided, big vs normal) | `"$G" --path ~/rally-sim -- --bench --bench-plumes` | ~3 min |
+| Asphalt smoke at a ~20 km/h slide (old material vs plume shader) | `"$G" --path ~/rally-sim -- --bench --bench-smoke` | ~2 min |
 | Only some rows (names starting with these, comma-separated) | add `--bench-rows=baseline,BIG` | |
 | Shorter version of either | add `--bench-quick` | about half |
 | Don't quit at the end | add `--bench-stay` | |
