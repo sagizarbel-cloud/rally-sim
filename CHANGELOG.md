@@ -39,12 +39,27 @@ real hairpins on it. RALLY LOOP and ASPHALT RING notes are bit-identical (hash c
 **SHAKEDOWN changes too**: from mostly 2-3 to mostly 4-6, because its bends turn through few degrees.
 Its old notes had been accepted on a drive, so this needs a drive verdict. Lever: `line_use`.
 
-**Close fog (`close_fog.gd`, [F], OFF by default, M1 cost NOT yet measured).** sagi: fog everything more
+**Close fog (`close_fog.gd`, [F], OFF by default).** sagi: fog everything more
 than 20 m below the car, or above it on climbs, and past 100 m, and draw only what is left. Depth fog plus
 Godot's height fog (negative density = fog ABOVE a height), camera far plane at the fog's end, backdrop
 and sky shader off. Drawn on SHAKEDOWN (cloud, chase view): km 0.4 593k -> 309k triangles, 398 -> 272
 draw calls; km 1.74 456k -> 253k, 492 -> 253. Grep words: *trees glow against the fog*, *edge at the end
 of the fog*: Godot 4.4 decodes a background colour twice, so it is encoded twice to match the fog.
+
+MEASURED on the M1 (bench, 2880x1800, on battery, drift under 0.05 ms). Median ms a frame:
+
+| | Turini (Astra's first map) | SHAKEDOWN |
+|---|---|---|
+| baseline | 18.47 | 15.05 |
+| close fog 100 m / 200 m | 14.38 / 16.10 | 13.04 / 13.24 |
+| no sun shadows | 14.84 | 12.35 |
+| no trees (understated on Turini) | 17.00 | 12.64 |
+| plain sky | 18.10 | 14.86 |
+| 3D at 1080 lines | 9.77 | 8.19 |
+
+Driver before that: "i ran it and it didnt make a big difference". Both hold: vsync caps at 60 fps, and that
+drive shared the CPU with other checks. The 1080 row says most of the frame is work per PIXEL, which
+fewer triangles do not touch. Resolution is a diagnosis here, not a fix.
 
 **Bumps along the outside of bends, on SHAKEDOWN too.** Grep words: *stair like drops*, *jagged road*,
 *bump on the right edge*, *wall tops jump*. `Centreline.nearest_point()` gave an unsigned `lateral` when
