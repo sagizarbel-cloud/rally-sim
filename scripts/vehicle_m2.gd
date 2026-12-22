@@ -848,14 +848,15 @@ func set_car_model(idx: int) -> void:
 ## Interior camera mounts for the current car: {name: [position, pitch_deg, fov]}. The cabins differ:
 ## the WRC97's true-height roof (origin +0.96) and its built-in cage bar hid the top third of the
 ## legacy dash view (eye at 0.82), so on it the dash camera sits 11 cm lower, 22 cm further forward
-## (sagi chose "20 cm closer" from renders), looks up a little more and sees wider (drive, 2026-12-22).
+## and tilted 14 deg down so the dials stay on screen (sagi picked 20 cm / 14 deg from renders), and
+## sees wider (drive, 2026-12-22).
 func camera_mounts() -> Dictionary:
 	var m := {
 		"cockpit": [Vector3(-0.35, 0.72, 0.16), -10.0, 85.0],
 		"dash": [Vector3(-0.35, 0.82, 0.08), -12.0, 86.0],
 	}
 	if body_profile == 1 and _imported_body:
-		m["dash"] = [Vector3(-0.35, 0.71, -0.14), -9.0, 96.0]
+		m["dash"] = [Vector3(-0.35, 0.71, -0.14), -14.0, 96.0]
 	return m
 
 ## The real '97 Impreza WRC's geometry. Raising the mounts 0.22 m drops the body origin from 0.63 m

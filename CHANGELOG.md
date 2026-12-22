@@ -29,8 +29,9 @@ sagi drove the WRC97 (test copy of PR 10): "cockpit view is good - tho the shift
 ... the dashboard view is too high up - the roof is blocking 1/3 of it". The WRC97 roof is true
 height (origin +0.96) and its cage bar sits just under it, so the legacy dash eye (0.82) looked into
 them. `vehicle_m2.camera_mounts()` now gives each car its interior mounts; world.gd applies them at
-start and on every `model_changed`. WRC97 dash: (-0.35, 0.71, -0.14), pitch -9, fov 96 (was 0.82 / z 0.08 /
--12 / 86). sagi compared renders at z +0.06, -0.06, -0.16 and chose "20 cm closer": roof and cage
+start and on every `model_changed`. WRC97 dash: (-0.35, 0.71, -0.14), pitch -14, fov 96 (was 0.82 / z 0.08 /
+-12 / 86). sagi compared renders of 10/15/20 cm closer x 9/14/18 deg down and chose 20 cm / 14 deg (at
+9 deg the gear number fell off the bottom of a 16:10 screen): roof and cage
 out of view, big gauges, bonnet visible. The shifter
 sits by the driver's hip, below and right of the eye - a wider FOV does not reach it; the right-stick
 look-around does.
