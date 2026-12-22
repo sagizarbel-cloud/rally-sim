@@ -33,7 +33,11 @@ Grep words: *old dust changes colour*, *plume re-tints after it was born*, *smok
   **max 1/255 difference** at 9 m and at 60 m. Aerial perspective mixes toward the sky's own
   top/horizon colours (a material cannot read the sky cubemap); colours are passed LINEAR (the first
   try passed sRGB and far plumes came out too bright - max 27/255). The 8-sided card is now on by
-  default. Bench rows replaced again (run 3); M1 numbers owed.
+  default. **M1 run 3 (battery, drift +1.94 ms - noisy; first baseline drew 441k tris/419 draws vs
+  ~400k/346 for every later row, so compare against the CLOSING baseline 17.36 ms):** BIG old material
+  30.56 ms (+13.2), **BIG game shader 8-sided 22.22 (+4.9)**, BIG game shader square 23.61, BIG Astra
+  8-sided 21.88 (+4.5), normal game shader 8-sided 18.49 (+1.1). The per-puff fog takes ~8 ms off
+  the old material and lands level with Astra (0.34 ms gap = noise) while keeping the haze.
 - **ASPHALT SMOKE, user request "much harder to create, only longer hotter slides, keeps coming
   after a long burn and fades slowly, ~5x bigger at end but drawing out slower":** heat is now the
   gate (`smoke_frac` returns 0 below `smoke_temp`; friction power alone used to smoke a cold stab)
