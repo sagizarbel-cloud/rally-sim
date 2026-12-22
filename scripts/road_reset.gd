@@ -76,8 +76,33 @@ func _physics_process(delta: float) -> void:
 		_road_s = s
 		_off_dist = 0.0
 
+## The driver asks for it (Y on the pad): the nearest point of the road the car was ON. Nearest road by
+## map position alone can be the other leg of a stacked hairpin. False = no stage road seen yet.
+func back_to_road() -> bool:
+	if not _have:
+		return false
+	var cl: Centreline = area.gen.centreline
+	var p: Vector3 = car.global_position
+	var reach: float = _off_dist + leg_skip_m
+	var s: float = maxf(_road_s - reach, 0.0)
+	var best_s: float = _road_s
+	var best := INF
+	while s <= minf(_road_s + reach, cl.length()):
+		var q: Vector3 = cl.point_at(s)["pos"]
+		var d: float = Vector2(q.x - p.x, q.z - p.z).length_squared() + (q.y - p.y) * (q.y - p.y)
+		if d < best:
+			best = d
+			best_s = s
+		s += 1.0
+	_place(cl, best_s, "asked for")
+	_road_s = best_s
+	return true
+
 func _put_back(cl: Centreline, why: String) -> void:
-	var pt: Dictionary = cl.point_at(clampf(_road_s - set_back_m, 0.0, cl.length()))
+	_place(cl, _road_s - set_back_m, why)
+
+func _place(cl: Centreline, s: float, why: String) -> void:
+	var pt: Dictionary = cl.point_at(clampf(s, 0.0, cl.length()))
 	var pos: Vector3 = pt["pos"]
 	var h: Vector2 = pt["heading"]
 	var o := Vector3(pos.x, float(area.height_at(pos.x, pos.z)) + 1.0, pos.z)
