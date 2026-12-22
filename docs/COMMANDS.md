@@ -76,8 +76,8 @@ python3 tools/framelog_report.py "$HOME/Library/Application Support/Godot/app_us
 | V | look back |
 | F | close fog on / off: past 100 m, or 20 m below you (above you on a climb), nothing is seen or drawn. Distance and height are in the Tab panel |
 | L | time of day: noon, morning, evening, night |
-| Tab | tuning panel (first row: car model - Box car, Astra stylised, Astra WRC97; the game starts in WRC97) |
-| H | menu: HUD, resolution, and the tuning panel (its key can be rebound inside it) |
+| Tab | tuning panel (first rows: map, then car model - Box car, Astra stylised, Astra WRC97; the game starts in WRC97) |
+| H | menu: map, HUD, resolution, and the tuning panel (its key can be rebound inside it) |
 | + / - | HUD bigger / smaller |
 | P | debug: puncture a tyre |
 | G | all surface effects off / on |
@@ -110,7 +110,7 @@ A PS4 pad or a wired Xbox One / Series pad. Plug it in before or after starting 
 | (none) | touchpad click | next diff preset |
 
 **While a menu is open:** d-pad up / down moves, left / right changes the value, A selects, B goes
-back. Hold the d-pad to run through a long list. The tuning panel is inside the menu, under "Car
+back. Hold the d-pad to run through a long list. The first row picks the map. The tuning panel is inside the menu, under "Car
 model and tuning". The game keeps running behind it, but these buttons no longer reach the car.
 
 ## Monte Carlo preview
@@ -125,7 +125,7 @@ G=/Applications/Godot.app/Contents/MacOS/Godot
 "$G" --path . -- --mc=2
 ```
 
-The launch argument selects a single imported stage in the fourth slot. MC2 starts 45 m before the timed gate. B cycles through DIRT CIRCLE, RALLY LOOP, ASPHALT RING and the selected stage. R resets the car. Tab opens tuning, including the MC winter and grip sliders. The SHAKEDOWN generator sliders and portal are inactive in imported sessions. Launch without `--mc=2` for the usual SHAKEDOWN session. Numbers 1–9 select section data for inspection. Only MC2 has scenery work.
+The launch argument selects a single imported stage in the fourth slot. To change section without restarting, use the Map row at the top of the H or Tab menu: it lists MC1 to MC9 and holds the game for 3-4 seconds while the new one is built. MC2 starts 45 m before the timed gate. B cycles through DIRT CIRCLE, RALLY LOOP, ASPHALT RING and the selected stage. R resets the car. Tab opens tuning, including the MC winter and grip sliders. The SHAKEDOWN generator sliders and portal are inactive in imported sessions. Launch without `--mc=2` for the usual SHAKEDOWN session. Numbers 1–9 select section data for inspection. Only MC2 has scenery work.
 
 ### Monte Carlo checks and benchmarks
 

@@ -2,6 +2,7 @@ extends StageGen
 ## Local X east, Z south. Ground blocks store signed decimetres with one sample of apron.
 const TITLES := ["LA BOLLENE", "COL DE TURINI", "TURINI DESCENT", "MOULINET", "SISTERON", "SAINT-GENIEZ", "AUTHON", "FONTBELLE", "THOARD"]
 var title: String
+var section := 0                          ## 1..9
 var tight := {}
 var interior := {}
 var blocks := {}
@@ -11,9 +12,13 @@ var offset: Vector2
 var exposure := PackedFloat32Array()
 var buildings: Array
 
+static func title_of(index: int) -> String:
+	return "MC%d %s" % [index, TITLES[index - 1]]
+
 func read_section(index: int) -> void:
 	var path := "res://monte/MC%d" % index
-	title = "MC%d %s" % [index, TITLES[index - 1]]
+	section = index
+	title = title_of(index)
 	var info: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path + ".json"))
 	buildings = info.buildings
 	offset = Vector2(info.offset[0], info.offset[1])

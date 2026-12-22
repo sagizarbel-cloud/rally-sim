@@ -226,14 +226,22 @@ func _build_stage_area(stage) -> StageArea:
 	area.def = sdef
 	add_child(area)
 	stage.ground_map.areas.append(area)
-	if area.imported and g.title.begins_with("MC2"):
-		preload("res://scripts/monte_scenery.gd").new().build(area)
+	_build_section_scenery(area)
 	return area
+
+func _build_section_scenery(area: StageArea) -> void:
+	if area.imported and area.gen.section == 2:                # the only section with scenery work so far
+		preload("res://scripts/monte_scenery.gd").new().build(area)
 
 func _wire_stage_area_live(area: StageArea, car: Node3D, tt: Node) -> void:
 	# live stage-parameter edits: rebuild, then re-point everything that holds the old centreline
 	area.attach_car(car)               # D4: also re-derives the streamer's lead from the car's speed
 	area.regenerated.connect(func():
+		if area.imported:                                      # another MC section was picked (map_picker.gd)
+			tt.NAMES[3] = area.gen.title
+			_build_section_scenery(area)
+			area.chunks.set_bake_strength(_sun.shadow_opacity)
+			area.chunks.set_shadow_bake(_shadow_mode, _sun_toward())
 		_circuit_cls[3] = area.gen.centreline
 		tt.centrelines = _circuit_cls
 		tt.build_triggers()
@@ -340,6 +348,11 @@ func _build_pad_controls(car: Node3D, stage, tt, hud: CanvasLayer, tuning: Canva
 	menu.hud = hud
 	menu.tuning = tuning
 	hud.tuning = tuning
+	for box in [hud._menu.get_child(0), tuning.top_box]:   # first row under the title of each menu
+		var maps: HBoxContainer = load("res://scripts/map_picker.gd").new()
+		maps.time_trial = tt
+		box.add_child(maps)
+		box.move_child(maps, 1)
 	add_child(menu)
 	var resp: Node = load("res://scripts/pad_respawn.gd").new()
 	resp.name = "PadRespawn"
