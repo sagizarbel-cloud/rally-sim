@@ -40,35 +40,36 @@ the physical parameters.
 
 ## Controls
 
-Gamepad layout follows the Assetto Corsa rally convention (pedals on the triggers, gearbox on
-the shoulders, handbrake on the south face button). Button names below are **DualShock 4**;
-on an Xbox pad read Cross/Circle/Square/Triangle as A/B/X/Y.
+Button names below are for an **Xbox** pad; on a DualShock 4 read A/B/X/Y as
+Cross/Circle/Square/Triangle. The full list, menus included, is in `docs/COMMANDS.md`.
 
 **Driving**
 
 | Action | Keyboard | Gamepad |
 |---|---|---|
-| Throttle | W / ↑ | R2 |
-| Brake | S / ↓ | L2 |
+| Throttle | W / ↑ | RT |
+| Brake | S / ↓ | LT |
 | Steer | A / D or ← / → | Left stick |
-| Shift up | E | R1 |
-| Shift down (R–N–1..6) | Q | L1 |
-| Clutch (hold) | Left Shift | Square |
-| Handbrake | Space | Cross |
-| Ignition / starter | I | Circle |
+| Shift up | E | A |
+| Shift down (R–N–1..6) | Q | X |
+| Clutch (hold) | Left Shift | LB |
+| Handbrake | Space | B |
+| Ignition / starter | I | RB |
 
 **Setup & views**
 
 | Action | Keyboard | Gamepad |
 |---|---|---|
-| Drive mode AWD/RWD/FWD | T | Share |
-| Diff preset open/viscous/rally | 1 / 2 / 3 | Touchpad click (cycles) |
-| Tuning panel | Tab | Options |
-| Camera | C | Triangle |
+| Drive mode AWD/RWD/FWD | T | View |
+| Diff preset open/viscous/rally | 1 / 2 / 3 | DualShock touchpad click (cycles) |
+| Menu (HUD, tuning) | H (Tab: tuning) | Menu |
+| Camera | C | Right stick click |
+| Look back | V | Left stick click |
 | Circuit | B | D-pad left |
 | Time of day | L | D-pad right |
 | HUD size | − / + | D-pad up/down |
-| Reset car | R | R3 (right stick click) |
+| Restart the track | R | Y (hold) |
+| Back onto the nearest road | | Y (tap) |
 
 Analog triggers bypass the virtual-pedal input shaping (which exists to make binary keys
 behave like a foot), so a gamepad gives direct pedal travel. The HUD's `input` line names the

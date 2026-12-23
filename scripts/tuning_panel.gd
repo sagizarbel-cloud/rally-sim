@@ -5,6 +5,7 @@ extends CanvasLayer
 
 var vehicle
 var _panel: PanelContainer
+var top_box: VBoxContainer  # the panel's column; world.gd puts the map picker at its top
 var _defaults := {}
 var _ctls: Array = []      # cached slider/checkbox controls (built once in _ready)
 var _help_lbl: Label       # banner under the title: explains whatever is under the cursor
@@ -301,6 +302,7 @@ func _ready() -> void:
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vbox.add_theme_constant_override("separation", 6)
 	scroll.add_child(vbox)
+	top_box = vbox
 
 	var title := Label.new()
 	title.text = "TUNING   (Tab to hide)"
@@ -487,6 +489,9 @@ func _all_sliders(node: Node) -> Array:
 			out.append(c)
 		out += _all_sliders(c)
 	return out
+
+func set_open(on: bool) -> void:
+	_panel.visible = on
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("tuning_toggle"):
