@@ -37,7 +37,8 @@ for sigma in np.arange(2.6,{4:2.7,9:4.2}.get(id,6.6),.5):
     mask=maximum_filter1d(abs(k)*(width+.55)>.93,25)
     a=smooth(mask.astype(float),4)
     p+=(smooth(xy,sigma)-p)*a[:,None]
-h=smooth(rows[:,1],1.6)
+from mc_profile import profile
+h=profile(rows[:,1])
 d=np.gradient(p,axis=0)
 r=np.column_stack((-d[:,1],d[:,0]))/norm(d)[:,None]
 angle=np.unwrap(np.arctan2(d[:,1],d[:,0]))
