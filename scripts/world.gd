@@ -721,14 +721,9 @@ func _apply_tod(i: int) -> void:
 	# the fill there made shadows near-black. Scale the cut by how strong the sun is.
 	var sun_share: float = clampf((float(p["energy"]) - 0.3) / 0.75, 0.0, 1.0)
 	if _stage_area != null and _stage_area.imported and not _stage_area.gen.ribbon.is_empty():
-		var tint: Color = [Color.WHITE,Color(.94,.79,.72),Color(.94,.56,.39),Color(.09,.12,.19)][i]
-		var rgb := Vector3(tint.r,tint.g,tint.b)
-		for key in ["trees","grove","beam","fans","front","roof","retaining","stone"]:
-			var mat = _stage_area.chunks.materials.get(key)
-			if mat is ShaderMaterial:
-				mat.set_shader_parameter("tint",rgb)
-			elif mat is StandardMaterial3D:
-				mat.albedo_color = tint
+		# The sun and ambient sky already illuminate all lit materials.
+		# Only the panorama needs an explicit exposure and colour shift.
+		var rgb: Vector3 = [Vector3.ONE,Vector3(.94,.84,.78),Vector3(.75,.58,.53),Vector3(.04,.06,.12)][i]
 		if _env.sky.sky_material is ShaderMaterial:
 			_env.sky.sky_material.set_shader_parameter("tint",rgb)
 	_env.ambient_light_energy = float(p["ambient"]) * lerpf(0.95, 0.55, sun_share)

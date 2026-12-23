@@ -14,7 +14,7 @@ html.extend(f'<a href="#mc{i}">MC{i}</a>' for i in order)
 html.append('</nav>Click a frame for its full resolution. MC2 pairs show the earlier pass on the left.')
 for i in order:
     frames = sorted((cache / 'after' / f'MC{i}').glob('*.jpg'))
-    assert len(frames) == (35 if i == 2 else 7), (i, len(frames))
+    assert len(frames) == (36 if i == 2 else 8), (i, len(frames))
     html.append(f'<h2 id="mc{i}">MC{i}</h2>')
     for frame in frames:
         html.append(f'<h3>{escape(frame.stem.replace("_"," "))}</h3><section>')

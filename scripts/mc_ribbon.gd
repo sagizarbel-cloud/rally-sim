@@ -87,10 +87,9 @@ void fragment(){
 """
 const FOLIAGE := """
 shader_type spatial;
-render_mode unshaded,cull_disabled;
+render_mode cull_disabled;
 uniform sampler2D crowns : source_color,filter_linear_mipmap;
 uniform float winter;
-uniform vec3 tint=vec3(1.);
 varying float frost;
 varying float variation;
 void vertex(){
@@ -100,7 +99,10 @@ void vertex(){
 void fragment(){
 	vec4 dry=texture(crowns,UV);
 	vec4 coat=texture(crowns,UV+vec2(0.,.25));
-	ALBEDO=mix(dry.rgb,coat.rgb,frost)*tint*variation;
+	ALBEDO=mix(dry.rgb,coat.rgb,frost)*variation;
+	NORMAL=mat3(VIEW_MATRIX)*vec3(0.,1.,0.);
+	SPECULAR=0.;
+	ROUGHNESS=1.;
 	ALPHA=mix(dry.a,coat.a,frost);
 	ALPHA_SCISSOR_THRESHOLD=.52;
 }
@@ -110,12 +112,10 @@ shader_type spatial;
 render_mode cull_disabled;
 uniform sampler2D blocks : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D stain : source_color, filter_linear_mipmap;
-uniform vec3 tint=vec3(1.);
 void fragment(){
 	vec3 patina=texture(stain,UV*.43).rgb;
 	vec3 rock=texture(blocks,UV*2.6+patina.rg*.08).rgb;
-	ALBEDO=(mix(rock,vec3(dot(rock,vec3(.3,.5,.2))),.5)*(.72+patina.g)+vec3(.025,.028,.03))*tint;
-	EMISSION=ALBEDO*.1;
+	ALBEDO=(mix(rock,vec3(dot(rock,vec3(.3,.5,.2))),.5)*(.72+patina.g)+vec3(.025,.028,.03));
 	SPECULAR=0.;
 }
 """
@@ -266,7 +266,6 @@ func _batch() -> void:
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		if key in ["trees","grove","beam","fans","catch"]:
 			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 			m.alpha_scissor_threshold = .52
 		materials[key] = m

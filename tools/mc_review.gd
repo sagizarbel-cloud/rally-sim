@@ -33,6 +33,8 @@ func run() -> void:
 		world._apply_tod(2)
 		var sunset: float=stations[2] if section in [1,4] else stations[1]
 		await shot("evening",spot(sunset,0,1.55),spot(sunset+.018,0,.35))
+		world._apply_tod(3)
+		await shot("night",spot(sunset,0,1.55),spot(sunset+.018,0,.35))
 		quit()
 		return
 	if section==2:
@@ -51,6 +53,8 @@ func run() -> void:
 	world._car.mc_winter=.48
 	world._apply_tod(2)
 	await shot("evening",spot(5.75,0,1.5),spot(5.78,0,.6))
+	world._apply_tod(3)
+	await shot("night",spot(5.75,0,1.5),spot(5.78,0,.6))
 	world._apply_tod(0)
 	world._sun.rotation_degrees=Vector3(-19,37,0)
 	world._sun.light_color=Color("ffebd1")
