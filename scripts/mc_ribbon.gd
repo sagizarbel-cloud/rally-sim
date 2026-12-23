@@ -85,6 +85,40 @@ void fragment(){
 	SPECULAR=0.;
 }
 """
+const FOLIAGE := """
+shader_type spatial;
+render_mode unshaded,cull_disabled;
+uniform sampler2D crowns : source_color,filter_linear_mipmap;
+uniform float winter;
+uniform vec3 tint=vec3(1.);
+varying float frost;
+varying float variation;
+void vertex(){
+	frost=smoothstep(1.,2.9,(VERTEX.y-1208.)*.0065+winter*12.-6.);
+	variation=.92+.08*sin(VERTEX.y*.18);
+}
+void fragment(){
+	vec4 dry=texture(crowns,UV);
+	vec4 coat=texture(crowns,UV+vec2(0.,.25));
+	ALBEDO=mix(dry.rgb,coat.rgb,frost)*tint*variation;
+	ALPHA=mix(dry.a,coat.a,frost);
+	ALPHA_SCISSOR_THRESHOLD=.52;
+}
+"""
+const MASONRY := """
+shader_type spatial;
+render_mode cull_disabled;
+uniform sampler2D blocks : source_color, filter_linear_mipmap_anisotropic;
+uniform sampler2D stain : source_color, filter_linear_mipmap;
+uniform vec3 tint=vec3(1.);
+void fragment(){
+	vec3 patina=texture(stain,UV*.43).rgb;
+	vec3 rock=texture(blocks,UV*2.6+patina.rg*.08).rgb;
+	ALBEDO=(mix(rock,vec3(dot(rock,vec3(.3,.5,.2))),.5)*(.72+patina.g)+vec3(.025,.028,.03))*tint;
+	EMISSION=ALBEDO*.1;
+	SPECULAR=0.;
+}
+"""
 var materials := {}
 var stream: PackedByteArray
 var cursor := 0
@@ -121,6 +155,18 @@ func _ready() -> void:
 	cut.set_shader_parameter("rock_image",picture("cut"))
 	cut.set_shader_parameter("rock_tint",Vector3(.97,.96,.91) if area.gen.sisteron else Vector3(.75,.81,.89))
 	materials.ledge = cut
+	var leaves := ShaderMaterial.new()
+	leaves.shader=Shader.new()
+	leaves.shader.code=FOLIAGE
+	leaves.set_shader_parameter("crowns",picture("trees"))
+	materials.trees=leaves
+	var stone := ShaderMaterial.new()
+	stone.shader=Shader.new()
+	stone.shader.code=MASONRY
+	stone.set_shader_parameter("blocks",picture("stone"))
+	stone.set_shader_parameter("stain",cut.get_shader_parameter("rock_image"))
+	materials.retaining=stone
+	materials.plinth=stone
 	stream = area.gen.ribbon
 	cursor = area.gen.exposure.size()*32
 	while cursor < stream.size():
@@ -128,19 +174,22 @@ func _ready() -> void:
 	stream = PackedByteArray()
 	# Weld the actual panel faces to the road and soil before Jolt cooks
 	# the BVH. Otherwise rays through a shared edge can miss both bodies.
-	# Only the separate inset panel geometry is eligible for the test mask.
+
 	for key in ["retaining","ledge"]:
 		if colliders.has(key):
 			colliders.ground.append_array(colliders[key])
 	for category in colliders:
-		if category in ["retaining","ledge"] and not OS.get_cmdline_args().has("res://tools/mc_surface.gd"):
+		if category in ["retaining","ledge"]:
 			continue
 		var body := StaticBody3D.new()
 		if category=="ground":
 			body.collision_layer = 5
-		if category in ["retaining","ledge"]:
-			body.collision_layer = 8
-			body.collision_mask = 0
+		if category in ["web","beam","stone"]:
+			# Joining the sides keeps internal edges out of the slide.
+			body.add_to_group("mc_guard")
+			var slide := PhysicsMaterial.new()
+			slide.friction = .19 if category!="stone" else .38
+			body.physics_material_override = slide
 		var cs := CollisionShape3D.new()
 		var shape := ConcavePolygonShape3D.new()
 		shape.set_faces(colliders[category])
@@ -183,6 +232,12 @@ func _batch() -> void:
 		add_child(body)
 		return
 	arr[Mesh.ARRAY_TEX_UV] = _array(count,TYPE_PACKED_VECTOR2_ARRAY,8)
+	if key=="front":
+		var palette := PackedColorArray([Color(.91,.81,.71),Color(1.,.91,.8),Color(.82,.88,.92),Color(.86,.72,.59)])
+		var colour := PackedColorArray()
+		for uv: Vector2 in arr[Mesh.ARRAY_TEX_UV]:
+			colour.append(palette[clampi(int(uv.x/10.),0,3)])
+		arr[Mesh.ARRAY_COLOR]=colour
 	if key=="road":
 		arr[Mesh.ARRAY_TEX_UV2] = _array(count,TYPE_PACKED_VECTOR2_ARRAY,8)
 		arr[Mesh.ARRAY_COLOR] = _array(count,TYPE_PACKED_COLOR_ARRAY,16)
@@ -198,14 +253,11 @@ func _batch() -> void:
 	if not materials.has(key):
 		var m := StandardMaterial3D.new()
 		m.albedo_texture = picture("stone" if key in ["vault","retaining","plinth","coping","web"] else ("cut" if key=="ledge" else key))
-		if key=="retaining":
-			m.uv1_scale = Vector3(3.,3.,1.)
-			m.albedo_color = Color(.56,.61,.66)
 		if key in ["coping","web"]:
 			m.albedo_color = Color(.49,.51,.55)
 		if key=="vault":
 			m.albedo_color = Color(.29,.31,.34)
-		m.vertex_color_use_as_albedo = key=="snow"
+		m.vertex_color_use_as_albedo = key=="front"
 		m.roughness = 1.0
 		m.metallic_specular = 0.0
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -235,7 +287,9 @@ func _batch() -> void:
 		node.name = "TreesMC"+str(get_child_count())
 	node.add_to_group("mc_"+key)
 	add_child(node)
-	if key in ["trees","grove","fans"]:
+	# The horizontal trim is narrower than the tyre. Do not give the
+	# suspension ray a second road on top of the vertical barrier.
+	if key in ["trees","grove","fans","coping"]:
 		return
 	var category := "ground" if key in ["road","grit","litter","snow","cut"] else key
 	if not colliders.has(category):
@@ -260,6 +314,7 @@ func prime(_p: Vector3) -> void:
 
 func update(_p: Vector3) -> void:
 	_mat.set_shader_parameter("clean",car.mc_clean)
+	materials.trees.set_shader_parameter("winter",car.mc_winter)
 	if materials.get("snow") is ShaderMaterial:
 		materials.grit.set_shader_parameter("weather",car.mc_winter)
 		materials.snow.set_shader_parameter("weather",car.mc_winter)
