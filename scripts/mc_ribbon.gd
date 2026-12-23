@@ -88,16 +88,19 @@ func _ready() -> void:
 	while cursor < stream.size():
 		_batch()
 	stream = PackedByteArray()
-	# One continuous shape across material boundaries. Only the checker needs
-	# a second query mask for determining which triangles have rock artwork.
-	colliders.ground.append_array(colliders.cut)
+	# Weld the actual panel faces to the road and soil before Jolt cooks
+	# the BVH. Otherwise rays through a shared edge can miss both bodies.
+	# Only the separate inset panel geometry is eligible for the test mask.
+	for key in ["retaining","ledge"]:
+		if colliders.has(key):
+			colliders.ground.append_array(colliders[key])
 	for category in colliders:
-		if category=="cut" and not OS.get_cmdline_args().has("res://tools/mc_surface.gd"):
+		if category in ["retaining","ledge"] and not OS.get_cmdline_args().has("res://tools/mc_surface.gd"):
 			continue
 		var body := StaticBody3D.new()
-		if category in ["ground","cut"]:
+		if category=="ground":
 			body.collision_layer = 5
-		if category=="cut":
+		if category in ["retaining","ledge"]:
 			body.collision_layer = 8
 			body.collision_mask = 0
 		var cs := CollisionShape3D.new()
@@ -168,7 +171,7 @@ func _batch() -> void:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
 	if not materials.has(key):
 		var m := StandardMaterial3D.new()
-		m.albedo_texture = picture("stone" if key=="vault" else key)
+		m.albedo_texture = picture("stone" if key in ["vault","retaining"] else ("cut" if key=="ledge" else key))
 		if key=="vault":
 			m.albedo_color = Color(.29,.31,.34)
 		m.vertex_color_use_as_albedo = key=="snow"
@@ -194,7 +197,7 @@ func _batch() -> void:
 	add_child(node)
 	if key in ["trees","grove"]:
 		return
-	var category := "ground" if key in ["road","grit","litter","snow"] else key
+	var category := "ground" if key in ["road","grit","litter","snow","cut"] else key
 	if not colliders.has(category):
 		colliders[category] = PackedVector3Array()
 	colliders[category].append_array(mesh.get_faces())

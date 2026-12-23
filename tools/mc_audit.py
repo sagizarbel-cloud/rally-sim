@@ -39,7 +39,7 @@ w=rows[:,3]
 edges=np.vstack([p-r*w[:,None],(p+r*w[:,None])[::-1]])
 road=sh.Polygon(edges)
 assert road.is_valid
-surface=triangles(['grit','road','cut','snow'])
+surface=triangles(['grit','road','cut','snow','ledge','retaining'])
 verts,ix=np.unique(surface.reshape(-1,3),axis=0,return_inverse=True)
 f=ix.reshape(-1,3)
 # A welded interior edge must have exactly two incident faces across all categories.

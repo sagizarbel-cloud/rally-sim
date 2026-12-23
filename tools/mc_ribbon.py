@@ -156,19 +156,56 @@ dist,ix=tree.query(q)
 y=ground(q)
 delta=dist-width[ix]
 ey=h[ix]-width[ix]*.02-bank[ix]*np.sum((q-p[ix])*r[ix],1).clip(-width[ix],width[ix])
-# Blend all neighbouring shoulders across a saddle. Inverse-distance
-# weighting gives each surveyed edge an exact boundary condition.
-near=delta<13
-dd,ii=cKDTree(border).query(q[near],k=32)
-weight=1/np.maximum(dd,.02)**4
-ey[near]=(weight*by[ii]).sum(1)/weight.sum(1)
-t=np.clip((delta-2)/12,0,1)
-y=ey+(y-ey)*t*t*(3-2*t)
+# Build a cut-and-fill bench. The nearest *edge*, rather than the
+# centre, controls the level at switches in width. Average neighbouring
+# stations on the same leg only, so a higher deck cannot lift its verge.
+dd,ii=cKDTree(border).query(q,k=24)
+weight=1/(dd**2+.24)**2
+weight[abs(by[ii]-by[ii[:,0:1]])>1.2]=0
+ey=(weight*by[ii]).sum(1)/weight.sum(1)
+# A shallow drainage apron followed by a graded bank. Blend back to
+# natural terrain over more distance on high cuts.
+d0=dd[:,0]
+rise=y-ey
+graded=ey+.145*d0*np.tanh(rise/4)
+t=np.clip((d0-10)/(10+np.minimum(abs(rise)*.45,12)),0,1)
+y=graded+(y-graded)*t*t*(3-2*t)
 v=xyz(points,np.r_[by,y])
-a,b1,c=v[f].transpose(1,0,2)
-normal=np.cross(c-a,b1-a)
-normal/=norm(normal)[:,None]
-steep=(normal[:,1]<.962)&(tree.query((points[f]).mean(1))[0]<20)
+def slopes(v,f):
+    a,b,c=v[f].transpose(1,0,2)
+    normal=np.cross(c-a,b-a)
+    return normal/np.maximum(norm(normal)[:,None],1e-10)
+normal=slopes(v,f)
+# Retain steep terrace transitions between decks. Each exposed panel has
+# a recessed toe and a projecting coping, welded to its perimeter.
+# The rock and masonry are separate from the graded earth.
+near=cKDTree(border).query(points)[0][f].min(1)<9
+retain=near & (normal[:,1]<1/np.hypot(1,.28))
+cut=(~near)&(normal[:,1]<2**-.5)&(tree.query(points[f].mean(1))[0]<42)
+def panels(v,f,sel):
+    faces=f[sel]
+    # Inset course around the panel. Offset only the interior, never a
+    # shared boundary with earth or another course.
+    a=v[faces]
+    centre=a.mean(1,keepdims=True)
+    ring=.72*a+.28*centre
+    rise=a[:,:,1]-centre[:,:,1]
+    ring[:,:,1]+=.21*rise
+    vi=np.arange(ring.size//3).reshape(-1,3)+len(v)
+    tail=[vi]
+    for j in range(3):
+        h=(j+1)%3
+        tail.extend([np.c_[faces[:,j],faces[:,h],vi[:,j]],np.c_[faces[:,h],vi[:,h],vi[:,j]]])
+    return np.vstack((v,ring.reshape(-1,3))),np.vstack(tail)
+v,ret=panels(v,f,retain)
+v,led=panels(v,f,cut)
+f=np.vstack([f[~(retain|cut)],ret,led])
+points=v[:,[0,2]]+[0,5000]
+normal=slopes(v,f)
+kind=np.zeros(len(f),int)
+kind[-len(ret)-len(led):]=1
+if len(led):kind[-len(led):]=2
+print("retaining panels",retain.sum(),"rock panels",cut.sum())
 # Bake hillside aspect and forest cover on the common terrain vertices.
 shade=np.zeros(len(v))
 count=np.zeros(len(v))
@@ -185,10 +222,11 @@ cover=np.ones(len(v))
 if id!=2:
     cover=np.clip(.5+(v[:,1]-1200)/520+(1-shade)*.46,0,1)
     shade*=np.where(mask<25,.82+.18*np.clip((mask-4)/10,0,1),1)
-mesh('snow',v,f[~steep],points/23,col=np.c_[shade,shade,shade,cover],size=300)
-for axis in [0,2]:
-    mask=steep & ((abs(normal[:,0])>abs(normal[:,2]))==(axis==2))
-    mesh('cut',v,f[mask],v[:,[axis,1]]*[.22,-.22])
+mesh('snow',v,f[kind==0],points/23,col=np.c_[shade,shade,shade,cover],size=300)
+for mat,key in [(1,'retaining'),(2,'ledge')]:
+    for axis in [0,2]:
+        mask=(kind==mat)&((abs(normal[:,0])>abs(normal[:,2]))==(axis==2))
+        mesh(key,v,f[mask],v[:,[axis,1]]*[.22,-.22])
 if id in range(1,10):
     import matplotlib.tri as mt
     ti=mt.Triangulation(*points.T,f)

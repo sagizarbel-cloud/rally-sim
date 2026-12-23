@@ -77,7 +77,7 @@ func run() -> void:
 		var rise := 0.0
 		for signum in [-1,1]:
 			var history := PackedFloat32Array([0,0,0,0])
-			var rocks := 0
+			var panels := 0
 			for j in range(-ceili(w*4),33):
 				var d := maxf(w+j*0.25,0.0)
 				var q := pos+side*d*float(signum)
@@ -87,6 +87,8 @@ func run() -> void:
 				var hit := space.intersect_ray(ray)
 				if hit.is_empty():
 					gaps += 1
+					if gaps<=5:
+						print("Missing collider at ",m," offset ",j*.25*signum)
 					continue
 				var y: float = hit.position.y
 				if j <= 0:
@@ -96,10 +98,10 @@ func run() -> void:
 					peak = maxf(peak,error)
 				if j >= 0:
 					ray.collision_mask = 8
-					var rock := space.intersect_ray(ray) if strip else {}
+					var face := space.intersect_ray(ray) if strip else {}
 					ray.collision_mask = 4
-					rocks = ((rocks<<1) | int(not rock.is_empty() and absf(rock.position.y-y)<.025)) & 31
-					if j >= 4 and rocks==0:
+					panels = ((panels<<1) | int(not face.is_empty() and absf(face.position.y-y)<.025)) & 31
+					if j >= 4 and panels==0:
 						var change := absf(y-history[j%4])
 						rise = maxf(rise,change)
 						steep += int(change>0.3)
