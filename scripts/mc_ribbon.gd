@@ -115,7 +115,7 @@ uniform sampler2D stain : source_color, filter_linear_mipmap;
 void fragment(){
 	vec3 patina=texture(stain,UV*.43).rgb;
 	vec3 rock=texture(blocks,UV*2.6+patina.rg*.08).rgb;
-	ALBEDO=(mix(rock,vec3(dot(rock,vec3(.3,.5,.2))),.5)*(.72+patina.g)+vec3(.025,.028,.03));
+	ALBEDO=(mix(rock,vec3(dot(rock,vec3(.3,.5,.2))),.5)*(.56+patina.g*.65)+vec3(.014,.016,.017));
 	SPECULAR=0.;
 }
 """
@@ -126,6 +126,8 @@ var colliders := {}
 
 
 static func picture(key: String) -> Texture2D:
+	if key=="chalet" or key=="inn":
+		return load("res://monte/art/"+key+".svg") as Texture2D
 	if key=="catch":
 		return load("res://monte/art/catch.svg") as Texture2D
 	if key=="fans":
@@ -234,7 +236,14 @@ func _batch() -> void:
 		add_child(body)
 		return
 	arr[Mesh.ARRAY_TEX_UV] = _array(count,TYPE_PACKED_VECTOR2_ARRAY,8)
+	var material_key:=key
 	if key=="front":
+		var coords: PackedVector2Array=arr[Mesh.ARRAY_TEX_UV]
+		var style:=clampi(floori(coords[0].x/100.),0,2)
+		material_key=["front","chalet","inn"][style]
+		for j in count:
+			coords[j].x-=100.*style
+		arr[Mesh.ARRAY_TEX_UV]=coords
 		var palette := PackedColorArray([Color(.91,.81,.71),Color(1.,.91,.8),Color(.82,.88,.92),Color(.86,.72,.59)])
 		var colour := PackedColorArray()
 		for uv: Vector2 in arr[Mesh.ARRAY_TEX_UV]:
@@ -252,9 +261,9 @@ func _batch() -> void:
 	arr[Mesh.ARRAY_NORMAL] = normals
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
-	if not materials.has(key):
+	if not materials.has(material_key):
 		var m := StandardMaterial3D.new()
-		m.albedo_texture = picture("stone" if key in ["vault","retaining","plinth","coping","web"] else ("cut" if key=="ledge" else key))
+		m.albedo_texture = picture("stone" if key in ["vault","retaining","plinth","coping","web"] else ("cut" if key=="ledge" else material_key))
 		if key in ["coping","web"]:
 			m.albedo_color = Color(.49,.51,.55)
 		if key=="vault":
@@ -268,8 +277,8 @@ func _batch() -> void:
 			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 			m.alpha_scissor_threshold = .52
-		materials[key] = m
-	mesh.surface_set_material(0,materials[key])
+		materials[material_key] = m
+	mesh.surface_set_material(0,materials[material_key])
 	if key in ["trees","front","roof","beam","stone"]:
 		# Reuse the two-triangle silhouettes and their alpha masks.
 		# Hysteresis avoids toggling a batch on the edge of the range.

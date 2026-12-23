@@ -410,15 +410,22 @@ if id in range(1,10):
         join=xyz(pts,floor)
         mesh('plinth',pair(base,join),faces(len(pts)),np.c_[np.repeat(u*3,2),-pair(base,join)[:,1]/2.5],size=240)
         # Keep sill heights level. Long hotels have multiple window bays.
-        bays=max(1,round(np.mean(norm(np.diff(corners,axis=0)))/11))
-        uv=np.c_[np.repeat(u*bays+(house_id%3)/3,2),pair((eave-floor)/6,np.zeros(len(u)))]
-        uv[:,0]+=10*(house_id%4)
+        # Choose a facade family per building. Measure each elevation
+        # independently so that long hotels have regular window spacing.
+        style=(house_id+id)%3 if not chapel else 0
+        # Opposite Turini hotel footprints otherwise pick the same atlas.
+        if id==2 and house_id==30 and not chapel:style=1
+        pitch=(11.,9.,12.)[style]
+        repeat=np.r_[0,np.cumsum(np.maximum(1,np.rint(norm(np.diff(corners,axis=0))/pitch)))]
+        bays=np.interp(u,np.arange(5),repeat)
+        uv=np.c_[np.repeat(bays,2),pair((eave-floor)/(8.4 if style==0 else 6.),np.zeros(len(u)))]
+        uv[:,0]+=100*style+10*(house_id%4)
         mesh('front',pair(join,upper),faces(len(pts)),uv,size=240)
         top=xyz(corners[:4],np.full(4,eave))
         span=norm(corners[1]-corners[0])
         apex=top[[0,2]]*.5+top[[1,3]]*.5
-        apex[:,1]+=roof if chapel else np.clip(span*.24,.55,2.7)
-        apex+=.16*(apex[::-1]-apex)
+        apex[:,1]+=roof if chapel else np.clip(span*(.24,.34,.16)[style],.55,3.2)
+        apex+=(.16,.025,.22)[style]*(apex[::-1]-apex)
         rv=np.vstack([top,apex])
         mesh('roof',rv,[[0,1,4],[1,2,5],[1,5,4],[2,3,5],[3,0,4],[3,4,5]],rv[:,::2]/4,size=240)
         return True
@@ -490,10 +497,13 @@ if id in range(1,10):
     for turn in [0,np.pi/2]:
         if turn==0:
             theta0=np.arctan2(r[ix,0],-r[ix,1])+rng.uniform(-.48,.48,len(q))
-        theta=theta0+turn
+        theta=theta0+turn*(1.+tilt[:,0])
         side=np.c_[np.cos(theta),theta*0,np.sin(theta)]*np.minimum(height*.245,clearance*.84)[:,None]
         verts=np.stack((base-side,base+side,top-side+tilt*side,top+side+tilt*side),1)
         uv=np.stack([np.c_[(j+a)/5,(band+b)/4] for a,b in [(.01,.99),(.99,.99),(.01,.01),(.99,.01)]],1)
+        # Two different crown views on crossed cards, never a reflected pair.
+        if turn:
+            uv[:,:,0]+=np.where(j<2,1-2*j,0)[:,None]/5.
         mask=dist<40
         mesh('trees',verts[mask].reshape(-1,3),np.arange(mask.sum())[:,None]*4+[0,1,2,2,1,3],uv[mask].reshape(-1,2))
     trees_xy=base[:,::2]
@@ -506,16 +516,19 @@ if id in range(1,10):
         base=xyz(q,y-height*.23)
         top=xyz(q,y+height*.77)
         length=np.r_[0,np.cumsum(norm(np.diff(q,axis=0)))]
-        uv=np.c_[np.repeat(length/(height*3.6),2),np.tile([.495,.005],len(q))]
+        uv=np.c_[np.repeat(length/(height*3.2),2),np.tile([.495,.005],len(q))]
         ff=faces(len(q)).reshape(-1,6)[good]
         mesh('grove',pair(base,top),ff,uv)
     exclusion=sh.union_all(houses)
     for sign in [-1,1]:
-        for distance in (28,43,64,87,113,148):
+        for distance in (28,43,64,87,113,148,195,248):
             q=p[::10]+sign*r[::10]*distance
             dist,jj=tree.query(q)
             keep=(dist>width[jj]+16)&~sh.contains_xy(exclusion,*q.T)&(ground(q,True)>0)
-            strip(q,keep,22 if distance>40 else 15)
+            # Reject vertical spans and folded rows on switchbacks.
+            z=at(*q.T).filled(-5000)
+            keep &= abs(np.gradient(z))<10
+            strip(q,keep,20 if distance>40 else 15,limit=23)
     # The forest inventory omits narrow field boundaries. Use IGN linear hedges.
     hedge=json.loads((Path('.mc-cache')/(name+'haie.json')).read_text())
     lines=[]

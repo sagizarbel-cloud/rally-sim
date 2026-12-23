@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="512" viewBox="0 0 768 512">
+<defs>
+ <linearGradient id="wall" x2="0" y2="1"><stop stop-color="#57473c"/><stop offset=".26" stop-color="#a17b58"/><stop offset="1" stop-color="#715843"/></linearGradient>
+ </defs>
+<g transform="translate(0,0)">
+  <rect width="256" height="256" fill="url(#wall)"/>
+  <path stroke="#503a2b" stroke-width="3" opacity=".55" d="M16 0V256M32 0V256M48 0V256M64 0V256M80 0V256M96 0V256M112 0V256M128 0V256M144 0V256M160 0V256M176 0V256M192 0V256M208 0V256M224 0V256M240 0V256"/>
+  <path fill="#422f27" d="M43 33H211V228H43Z"/>
+  <rect x="51" y="39" width="146" height="181" fill="#d7c8ac"/>
+  <path fill="#283541" d="M59 46H120V212H59ZM128 46H189V212H128Z"/>
+  <path fill="#5a6971" d="M59 46H120V89L59 132ZM128 46H189V93L128 134Z"/>
+  <path stroke="#d7c8ac" stroke-width="5" d="M58 104H190M89 47V218M159 47V218"/>
+  <path stroke="#342621" stroke-width="14" d="M0 254H256M0 149H256"/>
+  <path stroke="#ab8163" stroke-width="6" d="M0 141H256M0 228H256"/>
+  <path stroke="#4e352b" stroke-width="11" d="M8 152V232M28 152V232M48 152V232M68 152V232M88 152V232M108 152V232M128 152V232M148 152V232M168 152V232M188 152V232M208 152V232M228 152V232M248 152V232"/>
+ </g>
+<g transform="translate(0,256)">
+  <rect width="256" height="256" fill="url(#wall)"/>
+  <path stroke="#503a2b" stroke-width="3" opacity=".55" d="M16 0V256M32 0V256M48 0V256M64 0V256M80 0V256M96 0V256M112 0V256M128 0V256M144 0V256M160 0V256M176 0V256M192 0V256M208 0V256M224 0V256M240 0V256"/>
+  <path fill="#422f27" d="M43 33H211V228H43Z"/>
+  <rect x="51" y="39" width="146" height="181" fill="#d7c8ac"/>
+  <path fill="#283541" d="M59 46H120V212H59ZM128 46H189V212H128Z"/>
+  <path fill="#5a6971" d="M59 46H120V89L59 132ZM128 46H189V93L128 134Z"/>
+  <path stroke="#d7c8ac" stroke-width="5" d="M58 104H190M89 47V218M159 47V218"/>
+  <path stroke="#342621" stroke-width="14" d="M0 254H256M0 149H256"/>
+  <path stroke="#ab8163" stroke-width="6" d="M0 141H256M0 228H256"/>
+  <path stroke="#4e352b" stroke-width="11" d="M8 152V232M28 152V232M48 152V232M68 152V232M88 152V232M108 152V232M128 152V232M148 152V232M168 152V232M188 152V232M208 152V232M228 152V232M248 152V232"/>
+ </g>
+<g transform="translate(256,0)">
+  <rect width="256" height="256" fill="url(#wall)"/>
+  <path stroke="#503a2b" stroke-width="3" opacity=".55" d="M16 0V256M32 0V256M48 0V256M64 0V256M80 0V256M96 0V256M112 0V256M128 0V256M144 0V256M160 0V256M176 0V256M192 0V256M208 0V256M224 0V256M240 0V256"/>
+  <path fill="#422f27" d="M43 33H211V228H43Z"/>
+  <rect x="51" y="39" width="146" height="181" fill="#d7c8ac"/>
+  <path fill="#283541" d="M59 46H120V212H59ZM128 46H189V212H128Z"/>
+  <path fill="#5a6971" d="M59 46H120V89L59 132ZM128 46H189V93L128 134Z"/>
+  <path stroke="#d7c8ac" stroke-width="5" d="M58 104H190M89 47V218M159 47V218"/>
+  <path stroke="#342621" stroke-width="14" d="M0 254H256M0 149H256"/>
+  <path stroke="#ab8163" stroke-width="6" d="M0 141H256M0 228H256"/>
+  <path stroke="#4e352b" stroke-width="11" d="M8 152V232M28 152V232M48 152V232M68 152V232M88 152V232M108 152V232M128 152V232M148 152V232M168 152V232M188 152V232M208 152V232M228 152V232M248 152V232"/>
+ </g>
+<g transform="translate(256,256)">
+  <rect width="256" height="256" fill="url(#wall)"/>
+  <path stroke="#503a2b" stroke-width="3" opacity=".55" d="M16 0V256M32 0V256M48 0V256M64 0V256M80 0V256M96 0V256M112 0V256M128 0V256M144 0V256M160 0V256M176 0V256M192 0V256M208 0V256M224 0V256M240 0V256"/>
+  <path fill="#422f27" d="M43 33H211V228H43Z"/>
+  <rect x="51" y="39" width="146" height="181" fill="#d7c8ac"/>
+  <path fill="#283541" d="M59 46H120V212H59ZM128 46H189V212H128Z"/>
+  <path fill="#5a6971" d="M59 46H120V89L59 132ZM128 46H189V93L128 134Z"/>
+  <path stroke="#d7c8ac" stroke-width="5" d="M58 104H190M89 47V218M159 47V218"/>
+  <path stroke="#342621" stroke-width="14" d="M0 254H256M0 149H256"/>
+  <path stroke="#ab8163" stroke-width="6" d="M0 141H256M0 228H256"/>
+  <path stroke="#4e352b" stroke-width="11" d="M8 152V232M28 152V232M48 152V232M68 152V232M88 152V232M108 152V232M128 152V232M148 152V232M168 152V232M188 152V232M208 152V232M228 152V232M248 152V232"/>
+ </g>
+<g transform="translate(512,0)">
+  <rect width="256" height="256" fill="url(#wall)"/>
+  <path stroke="#503a2b" stroke-width="3" opacity=".55" d="M16 0V256M32 0V256M48 0V256M64 0V256M80 0V256M96 0V256M112 0V256M128 0V256M144 0V256M160 0V256M176 0V256M192 0V256M208 0V256M224 0V256M240 0V256"/>
+  <path fill="#422f27" d="M43 33H211V228H43Z"/>
+  <rect x="51" y="39" width="146" height="181" fill="#d7c8ac"/>
+  <path fill="#283541" d="M59 46H120V212H59ZM128 46H189V212H128Z"/>
+  <path fill="#5a6971" d="M59 46H120V89L59 132ZM128 46H189V93L128 134Z"/>
+  <path stroke="#d7c8ac" stroke-width="5" d="M58 104H190M89 47V218M159 47V218"/>
+  <path stroke="#342621" stroke-width="14" d="M0 254H256M0 149H256"/>
+  <path stroke="#ab8163" stroke-width="6" d="M0 141H256M0 228H256"/>
+  <path stroke="#4e352b" stroke-width="11" d="M8 152V232M28 152V232M48 152V232M68 152V232M88 152V232M108 152V232M128 152V232M148 152V232M168 152V232M188 152V232M208 152V232M228 152V232M248 152V232"/>
+ </g>
+<g transform="translate(512,256)">
+  <rect width="256" height="256" fill="url(#wall)"/>
+  <path stroke="#503a2b" stroke-width="3" opacity=".55" d="M16 0V256M32 0V256M48 0V256M64 0V256M80 0V256M96 0V256M112 0V256M128 0V256M144 0V256M160 0V256M176 0V256M192 0V256M208 0V256M224 0V256M240 0V256"/>
+  <path fill="#422f27" d="M43 33H211V228H43Z"/>
+  <rect x="51" y="39" width="146" height="181" fill="#d7c8ac"/>
+  <path fill="#283541" d="M59 46H120V212H59ZM128 46H189V212H128Z"/>
+  <path fill="#5a6971" d="M59 46H120V89L59 132ZM128 46H189V93L128 134Z"/>
+  <path stroke="#d7c8ac" stroke-width="5" d="M58 104H190M89 47V218M159 47V218"/>
+  <path stroke="#342621" stroke-width="14" d="M0 254H256M0 149H256"/>
+  <path stroke="#ab8163" stroke-width="6" d="M0 141H256M0 228H256"/>
+  <path stroke="#4e352b" stroke-width="11" d="M8 152V232M28 152V232M48 152V232M68 152V232M88 152V232M108 152V232M128 152V232M148 152V232M168 152V232M188 152V232M208 152V232M228 152V232M248 152V232"/>
+ </g>
+</svg>
