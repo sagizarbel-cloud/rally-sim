@@ -10,8 +10,9 @@ building footings, trees clear of asphalt, spectators and the map picker also st
 ## Fix, most important first
 1. **Barriers stop too early.** Total length went from 29.0 to 16.2 km. Removing rail beside flat
    ground was right, but too much went at real drops. In the ram test 524 of 685 cars were held:
-   93 left past an end or through a gap, 68 bounced and left on the opposite side, and none went
-   through a rail. Protect the whole hazard, including the run-out before and after it, on both
+   93 left past an end or through a gap, and 68 bounced and left on the opposite side. None went
+   through a continuous rail, but escapes within about 4 m of an end count as past the end, so
+   check whether some rail ends give way. Protect the whole hazard, including the run-out before and after it, on both
    sides where a rebound can reach a drop.
    - Longest falls: MC2 5.23 R (24 m), MC8 6.14 L (22 m), MC3 2.34 L (21 m), MC2 0.10 L (18 m),
      MC1 1.57 R (15 m, held before), MC4 0.15 L (15 m), MC9 0.89 R (14 m).
