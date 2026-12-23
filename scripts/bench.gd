@@ -14,6 +14,7 @@ extends Node
 ## It changes nothing outside itself: every configuration is undone before the next one.
 ##
 ## PLUME RUN (2026-12-21):   Godot --path . -- --bench --bench-plumes
+## SMOKE RUN (2026-12-22):   Godot --path . -- --bench --bench-smoke   (asphalt smoke, ~20 km/h)
 ## The same path and method, but the rows are the DIRT/DUST PLUMES instead of the shadow/sky/fog
 ## systems: off, the game's material, GPT-6.3 Astra's shader, and both again with the big-plume test
 ## (10x end size). The frozen car's wheels touch nothing, so the bench emits the plumes itself
@@ -55,7 +56,11 @@ var _vp_rid: RID
 var _glow_saved: Array = []
 var _budget_saved := 1.0
 var _plumes := false         # --bench-plumes: the plume rows instead of the rendering-system rows
+var _smoke := false          # --bench-smoke: ASPHALT SMOKE rows (old material vs per-puff-fog shader)
+var _smoke_on := false       # this row emits asphalt smoke
 var _plume_on := false       # this row emits plumes
+var _speed := SPEED          # --bench-smoke drives at 5.5 m/s (~20 km/h): the low-speed slide where the
+                             # 2026-12-22 frame log dipped, so the puffs pile up around the car as they did
 var fx: Node                 # SurfaceEffects
 const HOLD_MAX_S := 25.0
 
@@ -68,9 +73,14 @@ func _ready() -> void:
 	_vp_rid = get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(_vp_rid, true)
 	_plumes = OS.get_cmdline_user_args().has("--bench-plumes")
+	_smoke = OS.get_cmdline_user_args().has("--bench-smoke")
 	if _plumes:
 		settle_s = maxf(settle_s, 6.0)    # > the plume's 4.6 s life: no particle from the last row survives
 		_build_plume_configs()
+	elif _smoke:
+		settle_s = maxf(settle_s, 7.0)    # > the smoke's 6 s life (3 s x smoke_life_mult 2)
+		_speed = 5.5
+		_build_smoke_configs()
 	else:
 		_build_configs()
 	# --bench-rows=a,b keeps only the rows whose names start with one of the given prefixes (plus
@@ -79,6 +89,27 @@ func _ready() -> void:
 		if a.begins_with("--bench-rows="):
 			var keep: Array = Array(a.substr(13).split(","))
 			_configs = _configs.filter(func(c): return keep.any(func(k): return str(c[0]).begins_with(str(k))))
+
+func _build_smoke_configs() -> void:
+	# 2026-12-22: the fullscreen frame log blamed the dips on ASPHALT SMOKE at ~20 km/h (chase p95
+	# 55 ms, p99 88 ms vs 18 ms with effects off). These rows run two rear tyres' fully built burn
+	# at that speed, on the old StandardMaterial3D (per-pixel fog, square quad) and on the plume
+	# shader (fog once per puff, 8-sided card), the same size and puff count on both.
+	var nop := func(): pass
+	_configs = [
+		["baseline (no smoke)", nop, nop],
+		["smoke: old material, square", func(): _smoke_row(false), _smoke_off],
+		["smoke: plume shader, 8-sided", func(): _smoke_row(true), _smoke_off],
+		["baseline (again: thermal check)", nop, nop],
+	]
+
+func _smoke_row(shader: bool) -> void:
+	fx.smoke_shader = shader
+	fx._apply_smoke_material()
+	_smoke_on = true
+
+func _smoke_off() -> void:
+	_smoke_on = false
 
 func _build_plume_configs() -> void:
 	# Run 3 (2026-12-22). Run 2 found the BIG plumes' extra cost over Astra's shader was the fog:
@@ -213,10 +244,12 @@ func _physics_process(delta: float) -> void:
 	if _phase == 4:
 		_place(_s0)                # parked while the ground re-bakes; see _next_config()
 		return
-	_s += SPEED * delta
+	_s += _speed * delta
 	_place(_s)
 	if _plumes and fx != null:
-		fx.bench_drive(delta, SPEED, _contacts(), _plume_on)
+		fx.bench_drive(delta, _speed, _contacts(), _plume_on)
+	elif _smoke and fx != null:
+		fx.bench_drive_smoke(delta, _speed, _contacts().slice(2, 4), _smoke_on)   # the two rear tyres
 
 func _process(delta: float) -> void:
 	if _phase == 4:
@@ -257,7 +290,7 @@ func _begin() -> void:
 	tt = world._time_trial
 	tt._switch_circuit(3)
 	car.freeze = true
-	if _plumes:
+	if _plumes or _smoke:
 		fx = world.get_node_or_null("SurfaceEffects")
 		if fx != null:
 			fx.external_drive = true
@@ -273,7 +306,7 @@ func _begin() -> void:
 	_s0 = float(area.gen.timed_start_s) + S_OFFSET
 	print("BENCH start: renderer=%s  window=%s  stage seed path s=%.0f..%.0f m" % [
 		ProjectSettings.get_setting("rendering/renderer/rendering_method"), str(get_tree().root.size),
-		_s0, _s0 + SPEED * (settle_s + measure_s)])
+		_s0, _s0 + _speed * (settle_s + measure_s)])
 	_next_config()
 
 func _next_config() -> void:
@@ -323,9 +356,9 @@ func _report() -> void:
 	_phase = 3
 	var base: float = _results[0]["median_ms"]
 	var lines := PackedStringArray()
-	lines.append("Rally Sim GPU benchmark%s  %s" % [" - DIRT/DUST PLUMES" if _plumes else "", Time.get_datetime_string_from_system()])
+	lines.append("Rally Sim GPU benchmark%s  %s" % [" - DIRT/DUST PLUMES" if _plumes else (" - ASPHALT SMOKE" if _smoke else ""), Time.get_datetime_string_from_system()])
 	lines.append("renderer=%s  window=%s  path: SHAKEDOWN s=%.0f.. at %.0f m/s, noon, chase cam, uncapped" % [
-		ProjectSettings.get_setting("rendering/renderer/rendering_method"), str(get_tree().root.size), _s0, SPEED])
+		ProjectSettings.get_setting("rendering/renderer/rendering_method"), str(get_tree().root.size), _s0, _speed])
 	lines.append("engine=%s  vsync_mode=%d (0 = disabled)  max_fps=%d  frame time = wall clock between frames" % [
 		Engine.get_version_info()["string"], DisplayServer.window_get_vsync_mode(), Engine.max_fps])
 	lines.append("%-32s %9s %9s %9s %8s %9s %8s %7s %s" % ["config", "median", "p5", "p95", "avg fps", "vs base", "cpu", "tris", "draws"])
@@ -342,7 +375,7 @@ func _report() -> void:
 		"  <- the machine slowed during the run; treat small deltas as noise" if absf(drift) > 0.5 else ""])
 	var txt := "\n".join(lines)
 	print(txt)
-	var path := ("user://bench-plumes-%s.txt" if _plumes else "user://bench-%s.txt") % Time.get_datetime_string_from_system().replace(":", "-")
+	var path := ("user://bench-plumes-%s.txt" if _plumes else ("user://bench-smoke-%s.txt" if _smoke else "user://bench-%s.txt")) % Time.get_datetime_string_from_system().replace(":", "-")
 	var fa := FileAccess.open(path, FileAccess.WRITE)
 	if fa != null:
 		fa.store_string(txt + "\n")
@@ -361,7 +394,7 @@ func _place(s: float) -> void:
 	var o := Vector3(pos.x, float(area.height_at(pos.x, pos.z)) + 0.9, pos.z)
 	var fwd := Vector3(h.x, 0.0, h.y).normalized()
 	car.global_transform = Transform3D(Basis(), o).looking_at(o + fwd, Vector3.UP)
-	car.linear_velocity = fwd * SPEED
+	car.linear_velocity = fwd * _speed
 	car.angular_velocity = Vector3.ZERO
 
 func _contacts() -> Array:
