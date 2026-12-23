@@ -212,3 +212,7 @@ bash tools/mc_pairs.sh
 ```
 
 The paired benchmark requires AC power. Start it on a cool machine. It waits for Godot processes to exit, runs MC2 then SHAKEDOWN three times and writes logs under `.mc-cache/pairs-*`. The MC2-only bench rows `omit road`, `omit snow`, `omit beam` and `omit front` hide the roadway, terrain, barriers and buildings respectively. They leave collision active.
+
+### Monte Carlo fix pass 2
+
+From `~/rally-monte-carlo-3`, use `"$G" --headless --path . --script res://tools/mc_verge.gd -- --mc=2` to compare the shoulder with the edge, centre and wheel tracks in six weathers. Substitute any section number.

@@ -20,6 +20,10 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-23 (Monte Carlo — faster to cut onto snow than stay on asphalt)
+
+At winter 0.75 the fixed 0.80 shoulder beat at least one road sample in 10,796 of 12,228 comparisons on MC2. Uncleaned soil now follows the local freeze curve. All nine sections passed the six-weather check.
+
 ## 2026-12-23 (Monte Carlo sections — tunnel roof hits, twisted pavement and jagged snow boundary)
 
 All eight scripted drives reached the finish. Opening medians were 10.05–12.19 ms against 15.12 ms on SHAKEDOWN at 2880 × 1800. [Section results](docs/MC_SECTIONS.md) cover the six outstanding survey failures, comparison images and test logs.

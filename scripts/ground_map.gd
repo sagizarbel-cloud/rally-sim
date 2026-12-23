@@ -64,6 +64,10 @@ func _resolved_grip() -> float:
 	var factor := lerpf(1.0, c.mc_damp, smoothstep(0, 1, _cold))
 	factor = lerpf(factor, c.mc_ice, smoothstep(1, 2, _cold))
 	factor = lerpf(factor, c.mc_snow, smoothstep(2, 3, _cold))
+	if _ra == Surface.GRASS:
+		# Apply the same freeze curve to uncleaned soil. Even with user
+		# overrides the loose shoulder stays below dirty pavement.
+		return minf(_grip_for(Surface.GRASS),_grip_for(Surface.ASPHALT)*0.9)*factor
 	if not _winter_area.gen.ribbon.is_empty():
 		var clean: float = c.mc_clean*_track
 		factor = lerpf(factor*(1.0-_loose*(1.0-clean)),1.0,clean*smoothstep(0.0,2.0,_cold)*0.45)
@@ -122,6 +126,9 @@ func _resolve_area(a, x: float, z: float) -> void:
 		return
 	if not a.on_road(x, z):
 		_pure(Surface.GRASS)
+		if a is StageArea and a.imported and a.car != null and not a.gen.ribbon.is_empty():
+			_winter_area = a
+			_cold = a.winter_at(x,z)
 		return
 	# D6: a generated stage's road is a MIX of gravel and seal, from one factor the area owns.
 	# §1.1 keeps this off the legacy map entirely - the calibration bed's edges stay hard, and its
