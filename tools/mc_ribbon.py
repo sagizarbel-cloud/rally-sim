@@ -319,13 +319,22 @@ if id in range(1,10):
             top=base+np.c_[end*0,height*np.clip(end/3,.2,1),end*0]
             # Slight inward batter gives sliding contact a downward
             # component instead of lifting the chassis on the rail.
-            lip=np.minimum(.16,reach[run]*.25)
+            # A sloping return redirects the initial contact down and
+            # keeps suspension rays clear of the upper edge. Limit its
+            # reach by the available verge at narrow apexes.
+            lip=np.minimum(.16,reach[run]*.25)*np.clip(end/3,.2,1)
             top[:,::2]-=side*r[run]*lip[:,None]
             base[:,1]-=.04
             uv=np.c_[np.repeat(s[run]/(3 if stone else 2),2),np.tile([1,0],len(run))]
             mesh('stone' if stone else 'beam',pair(base,top),faces(len(run)),uv)
             # Back web and cap stop the body riding up and over a paper-thin face.
             outboard=np.c_[r[run,0],end*0,r[run,1]]*side*(.24 if stone else .13)
+            # Upper catch fence anchored to the posts. Continue the face
+            # above the bonnet so the roof catches it before the car rolls.
+            high=top.copy()
+            high[:,1]+=np.clip(end/3,0,1)*1.05
+            high[:,::2]-=side*r[run]*np.minimum(.07,reach[run]*.1)[:,None]
+            mesh('catch',pair(top,high),faces(len(run)),uv)
             back=top+outboard
             mesh('coping',pair(top,back),faces(len(run)),uv)
             mesh('web',pair(back,base+outboard),faces(len(run)),uv)

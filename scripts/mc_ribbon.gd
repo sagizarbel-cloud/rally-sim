@@ -126,6 +126,8 @@ var colliders := {}
 
 
 static func picture(key: String) -> Texture2D:
+	if key=="catch":
+		return load("res://monte/art/catch.svg") as Texture2D
 	if key=="fans":
 		return load("res://monte/art/fans.svg") as Texture2D
 	var ext := ".png" if key in ["grove","trees","beam"] else ".jpg"
@@ -262,7 +264,7 @@ func _batch() -> void:
 		m.metallic_specular = 0.0
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-		if key in ["trees","grove","beam","fans"]:
+		if key in ["trees","grove","beam","fans","catch"]:
 			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
@@ -291,7 +293,7 @@ func _batch() -> void:
 	# suspension ray a second road on top of the vertical barrier.
 	if key in ["trees","grove","fans","coping"]:
 		return
-	var category := "ground" if key in ["road","grit","litter","snow","cut"] else key
+	var category := "beam" if key=="catch" else "ground" if key in ["road","grit","litter","snow","cut"] else key
 	if not colliders.has(category):
 		colliders[category] = PackedVector3Array()
 	colliders[category].append_array(mesh.get_faces())
