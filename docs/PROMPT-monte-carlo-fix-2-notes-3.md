@@ -22,9 +22,11 @@ building footings, trees clear of asphalt, spectators and the map picker also st
    - Keep the flat stretches free of rail (now 2.8 km, was 13.6 km).
    - Remove the stray bent piece of rail halfway through MC9. Move the right-hand barrier at
      MC4 3.20 off the asphalt edge.
-2. **Speed.** Limit 14.2 ms per section at 2880x1800. Independent: MC1 16.0 ms at km 1.45 and
-   MC2 15.8 ms at km 0.55. Your table also puts MC3, MC4, MC6 and MC8 over. Cost here is mostly
-   per pixel. No lower resolution, and no effect turned down to pass. Say what each change saves.
+2. **Speed.** Limit 14.2 ms at 2880x1800. Independent medians agree with your table within 0.3 ms.
+   MC5, MC7 and MC9 pass. Over at their slowest stretch: MC1 16.0 (km 1.45), MC2 15.8 (0.55),
+   MC3 15.7 (3.85), MC4 15.2 (2.45), MC6 15.1 (1.35, and 14.4 at its opening), MC8 14.6 (6.95).
+   Cost here is mostly per pixel. No lower resolution, and no effect turned down to pass.
+   Say what each change saves.
 3. **MC3 km 0.91.** At about 40 km/h on ice the car slid into the rock bank and got stuck, twice
    out of two; at 29 km/h it passed. Give the bank a face the car can slide along and leave.
 4. **Walls.** MC1 5.90 L (6.9 m), MC3 5.44 R (6.7 m), MC8 5.52 and 5.69 R (5.9 m, was 3.7 m).
