@@ -90,6 +90,8 @@ var colliders := {}
 
 
 static func picture(key: String) -> Texture2D:
+	if key=="fans":
+		return load("res://monte/art/fans.svg") as Texture2D
 	var ext := ".png" if key in ["grove","trees","beam"] else ".jpg"
 	var image := Image.load_from_file("res://monte/art/"+key+ext)
 	image.generate_mipmaps()
@@ -193,7 +195,7 @@ func _batch() -> void:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
 	if not materials.has(key):
 		var m := StandardMaterial3D.new()
-		m.albedo_texture = picture("stone" if key in ["vault","retaining"] else ("cut" if key=="ledge" else key))
+		m.albedo_texture = picture("stone" if key in ["vault","retaining","plinth"] else ("cut" if key=="ledge" else key))
 		if key=="retaining":
 			m.uv1_scale = Vector3(3.,3.,1.)
 			m.albedo_color = Color(.56,.61,.66)
@@ -204,7 +206,7 @@ func _batch() -> void:
 		m.metallic_specular = 0.0
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-		if key in ["trees","grove","beam"]:
+		if key in ["trees","grove","beam","fans"]:
 			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
@@ -229,7 +231,7 @@ func _batch() -> void:
 		node.name = "TreesMC"+str(get_child_count())
 	node.add_to_group("mc_"+key)
 	add_child(node)
-	if key in ["trees","grove"]:
+	if key in ["trees","grove","fans"]:
 		return
 	var category := "ground" if key in ["road","grit","litter","snow","cut"] else key
 	if not colliders.has(category):

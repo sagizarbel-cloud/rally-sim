@@ -76,7 +76,7 @@ def mesh(key,v,f,uv,extra=None,col=None,size=125):
     if key in ('grit','snow','road','ledge'):
         pending.append((key,v,f,uv,extra,col,size))
         return
-    if key in ('stone','beam','front'):
+    if key in ('stone','beam','front','plinth'):
         contacts.extend(v[::2,::2])
     emit(key,v,f,uv,extra,col,size)
 def emit(key,v,f,uv,extra,col,size):
@@ -100,6 +100,7 @@ def faces(count):
 def pair(x,y):return np.stack((x,y),axis=1).reshape((-1,)+x.shape[1:])
 edges=[]
 barriers=[]
+fans=[]
 # Short flat crown at the camber break. Weld end cross-sections into
 # the constrained triangulation, including the ditch inverts.
 endpoints=[]
@@ -261,6 +262,19 @@ if id in range(1,10):
         protect=maximum_filter1d((drop>1.45)|(structures>0),29) if id!=2 else maximum_filter1d(drop>1.45,29)
         assert not np.any((drop>2)&~protect)
         print('barriers',side,'required',sum(drop>2),'protected',sum(protect))
+        # Find flat spectator pockets on the protected side of long runs.
+        village=cKDTree([np.mean(foot,0) for height,foot in info['buildings']]).query(edge)[0]<45
+        targets=(village|(abs(k)>.07)|((id==2)&(station>5700)))
+        last_s=-300
+        for j in np.flatnonzero(targets & protect):
+            if j<12 or j>n-12 or s[j]-last_s<260 or not protect[j-10:j+11].all():continue
+            group=np.arange(j-3,j+4)
+            q=edge[group]+side*r[group]*2.15
+            z=at(*q.T).filled(-500)
+            if np.ptp(z)>.75 or np.max(abs(z-y[group]))>.64:continue
+            if poly.distance(sh.LineString(q))<.42:continue
+            fans.append((q,z))
+            last_s=s[j]
         for run in np.split(np.arange(n),np.flatnonzero(np.diff(protect))+1):
             if not protect[run[0]] or len(run)<3:continue
             stone=np.mean(abs(k[run])>.045)>.13
@@ -290,18 +304,94 @@ if id in range(1,10):
                 last=section
     houses=[]
     rng=np.random.default_rng(82)
-    for height,foot in info['buildings']:
-        box=sh.minimum_rotated_rectangle(sh.Polygon(foot))
-        if box.distance(poly)<.5 or box.distance(poly)>65:continue
+    road_poly=poly.buffer(-.45)
+    # Match IGN religious buildings by surveyed footprint centre.
+    sacred=[]
+    for rec in json.loads((Path('.mc-cache')/(name+'batiment.json')).read_text())['features']:
+        if rec['properties']['nature'] in ('Chapelle','Eglise'):
+            for piece in sh.get_parts(sh.geometry.shape(rec['geometry'])):
+                sacred.append((np.array(piece.centroid.coords[0][:2])-info['origin'])*[1,-1])
+    omissions=[]
+    churches=0
+    # Insert the exact ground crossings in every wall, so the base
+    # follows each terrain plane even on a steep or terraced site.
+    links=ti.edges
+    spans=sh.linestrings(points[links])
+    lookup_edges=sh.STRtree(spans)
+    def supported(corners):
+        path=sh.LineString(corners)
+        cross=sh.intersection(spans[lookup_edges.query(path)],path)
+        hits=sh.get_coordinates(cross)
+        distances=sh.line_locate_point(path,sh.points(hits))
+        breaks=np.r_[0,np.cumsum(norm(np.diff(corners,axis=0)))]
+        steps=np.unique(np.r_[breaks,distances.round(6)])
+        steps=steps[np.r_[True,np.diff(steps)>.0001]]
+        return sh.get_coordinates(sh.line_interpolate_point(path,steps)),np.interp(steps,breaks,np.arange(5))
+    def building(corners,roof,high,chapel=False):
+        pts,u=supported(corners)
+        base_y=at(*pts.T).filled(np.nan)
+        if not np.isfinite(base_y).all():return False
+        eave=max(np.median(base_y)+max(high,2.3),base_y.max()+.65)
+        # Stepped stone plinth meets the facade on each terrace.
+        floor=np.maximum(base_y-.06,eave-min(max(high,2.5),9))
+        floor=np.minimum(eave-.38,np.ceil(floor*2)/2)
+        base=xyz(pts,base_y-.11)
+        upper=xyz(pts,np.full(len(pts),eave))
+        join=xyz(pts,floor)
+        mesh('plinth',pair(base,join),faces(len(pts)),np.c_[np.repeat(u*3,2),-pair(base,join)[:,1]/2.5],size=240)
+        uv=np.c_[np.repeat(u,2),np.tile([1,0],len(u))]
+        mesh('front',pair(join,upper),faces(len(pts)),uv,size=240)
+        top=xyz(corners[:4],np.full(4,eave))
+        span=norm(corners[1]-corners[0])
+        apex=top[[0,2]]*.5+top[[1,3]]*.5
+        apex[:,1]+=roof if chapel else np.clip(span*.24,.55,2.7)
+        apex+=.16*(apex[::-1]-apex)
+        rv=np.vstack([top,apex])
+        mesh('roof',rv,[[0,1,4],[1,2,5],[1,5,4],[2,3,5],[3,0,4],[3,4,5]],rv[:,::2]/4,size=240)
+        return True
+    for house_id,(height,foot) in enumerate(info['buildings']):
+        shape=sh.Polygon(foot)
+        box=sh.minimum_rotated_rectangle(shape)
+        if box.geom_type!='Polygon':
+            omissions.append([house_id,'degenerate outline'])
+            continue
+        # Pull an overhanging bounding rectangle back inside the parcel.
+        from shapely.affinity import scale
+        for attempt in range(8):
+            if box.distance(road_poly)>.65:break
+            box=scale(box,.92,.92)
+        if box.distance(road_poly)<.65:
+            omissions.append([house_id,'intersects road clearance after fitting'])
+            continue
         corners=np.array(box.exterior.coords)
-        y=at(*corners.T).filled(np.nan)
-        if np.ptp(y)>3 or not np.isfinite(y).all() or height<1:continue
-        houses.append(box.buffer(4))
-        base=xyz(corners,y-.1)
-        top=xyz(corners,np.full(len(y),y.mean()+height))
-        uv=np.c_[np.repeat(np.arange(5),2),np.tile([1,0],5)]
-        mesh('front',pair(base,top),faces(5),uv)
-        mesh('roof',top[:4],[[0,1,2],[2,3,0]],corners[:4]/5)
+        if norm(corners[1]-corners[0])>norm(corners[2]-corners[1]):
+            corners=np.roll(corners[:4],1,0)
+            corners=np.vstack([corners,corners[0]])
+        if not building(corners,0,height):
+            omissions.append([house_id,'foundation outside terrain'])
+            continue
+        houses.append(box.buffer(3.9))
+        if any(shape.distance(sh.Point(pt))<.25 for pt in sacred):
+            centre=corners[:4].mean(0)
+            tower=centre+(corners-centre)*np.minimum(.46,3.6/max(norm(np.diff(corners,axis=0))))
+            building(tower,3.4,height+4,True)
+            churches+=1
+    print('OMITTED',json.dumps(omissions),'chapels',churches)
+    avoid=sh.union_all(houses)
+    groups=0
+    for q,z in fans:
+        if avoid.intersects(sh.LineString(q)):continue
+        for j in [0,2,4]:
+            xy0=q[j:j+2]
+            feet=xyz(xy0,z[j:j+2]-.06)
+            delta=xy0[1]-xy0[0]
+            if norm(delta)<.25:continue
+            feet[:,::2]=xy0.mean(0)+np.outer([-.31,.31],delta/norm(delta))
+            band=(groups+j)%5
+            front=pair(feet,feet+[0,1.77,0])
+            mesh('fans',front,faces(2),np.c_[np.repeat([band/5,(band+1)/5],2),[1,0,1,0]])
+        groups+=1
+    print('spectator groups',groups)
     q=grid(7,3,40)+rng.uniform(-2,2,size=grid(7,3,40).shape)
     dist,ix=tree.query(q)
     species=ground(q,True)

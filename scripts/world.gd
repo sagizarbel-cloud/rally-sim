@@ -715,7 +715,7 @@ func _apply_tod(i: int) -> void:
 	var sun_share: float = clampf((float(p["energy"]) - 0.3) / 0.75, 0.0, 1.0)
 	if _stage_area != null and _stage_area.imported and not _stage_area.gen.ribbon.is_empty():
 		var shade := clampf(float(p["energy"])/1.1,.18,1.0)
-		for key in ["trees","grove","beam"]:
+		for key in ["trees","grove","beam","fans"]:
 			var mat = _stage_area.chunks.materials.get(key)
 			if mat != null:
 				mat.albedo_color = Color(shade,shade,shade)
