@@ -4,6 +4,7 @@ extends CanvasLayer
 ## restores the values the car launched with.
 
 var vehicle
+var hud                    # hud.gd: owns the 3D resolution
 var _panel: PanelContainer
 var _defaults := {}
 var _ctls: Array = []      # cached slider/checkbox controls (built once in _ready)
@@ -77,6 +78,8 @@ const HELP := {
 	"stage_chunk_budget_ms": "STAGE - how much of each physics tick (8.33 ms at 120 Hz) SHAKEDOWN's ground may spend building itself. The stage is streamed in chunks now, and a chunk's cost is almost entirely working out where the road is at each vertex - so a chunk is built a slice at a time rather than all at once, and THIS is the size of the slice. Everything else derives from it: raise it and the ground is solid further ahead of you but the worst frame grows; lower it and frames are calmer while the ground is built closer. If you ever feel ground appear late at high speed, raise this.",
 	"stage_band_chunks": "STAGE, PERFORMANCE - how many 45 m chunks of ground SHAKEDOWN keeps either side of the road beyond the full-detail disc around the car. The roadside spruce forest hides everything behind it, so 2 (90 m of forest) is enough; 1 is cheaper but you may glimpse the edge from crests, 3-4 cost more chunks per metre of road. The chunk budget above now buys LENGTH of road ahead, not width.",
 	"stage_forest": "STAGE - the roadside spruces on SHAKEDOWN. Takes effect when the stage is next rebuilt (change the seed, or restart). With it OFF the narrow road window can show its edge, so raise the road window if you turn it off.",
+	"gfx_ground_tex": "GRAPHICS, PERFORMANCE - SHAKEDOWN ground only. OFF: the light and dark patches in the grass, forest floor and road are computed for every pixel (the original). ON: they are read from one small repeating texture. Patch sizes, contrast and colours are the same, but the patches sit in different places and the finest layer repeats every 95 m.",
+	"gfx_res": "GRAPHICS, PERFORMANCE - how sharp the 3D view is drawn, as a share of the window per axis. Fullscreen on the MacBook is 2880x1800 on a 2560x1600 panel: 89% is the panel's real 1600 lines, 80% is 1440, 70% is 1260. The HUD and this panel always stay at full sharpness. Same setting as 3D resolution in the [H] menu, and remembered between launches.",
 	"gfx_shadow_m": "GRAPHICS, PERFORMANCE - how far from the camera the sun casts shadows. 100 m is what the game used before Arc E. Further shows tree shadows across the road further ahead but spreads the shadow map thinner and costs GPU time in fullscreen. A/B it with fps on.",
 	"gfx_shadow_mode": "GRAPHICS, PERFORMANCE - sun shadows. LIVE: Godot's shadow map, everything casts and receives, re-drawn every frame (2.8 ms on the M1, fullscreen). HYBRID: live shadows only within the hybrid range (the car, the nearest trees), and the forest's shadows BAKED into the ground and trees beyond it. BAKED: no shadow map at all; the forest's shadows and the forest-floor AO are baked into the ground when each chunk is built, and the car gets a soft contact shadow. Switching re-bakes the stage ground (a second or two of streaming).",
 	"gfx_shadow_live_m": "GRAPHICS - HYBRID shadow mode only: how far from the camera the live shadows reach before the baked ones take over.",
@@ -225,6 +228,7 @@ var _specs := [
 	["Stage road window",     "stage_band_chunks",      1.0,     4.0,  1.0, func(v): return "%d chunks a side" % int(v)],
 	["Stage forest",          "stage_forest",           0.0,     1.0,  1.0, func(v): return "ON" if v else "OFF"],
 	["Graphics SSAO + glow",  "gfx_high",               0.0,     1.0,  1.0, func(v): return "HIGH" if v else "LOW"],
+	["Graphics ground noise texture", "gfx_ground_tex", 0.0,     1.0,  1.0, func(v): return "ON" if v else "OFF"],
 	["Graphics shadow range", "gfx_shadow_m",          40.0,   200.0, 10.0, func(v): return "%d m" % int(v)],
 	["Graphics shadow mode",  "gfx_shadow_mode",        0.0,     2.0,  1.0, func(v): return ["LIVE", "HYBRID", "BAKED"][clampi(int(v), 0, 2)]],
 	["Hybrid live range",     "gfx_shadow_live_m",     10.0,   100.0,  5.0, func(v): return "%d m" % int(v)],
@@ -328,7 +332,25 @@ func _ready() -> void:
 		row.add_child(lbl); row.add_child(pick)
 		_wire_help(lbl, "car_model"); _wire_help(pick, "car_model")
 		vbox.add_child(row)
-		vbox.add_child(HSeparator.new())
+	# 3D resolution: owned by the HUD (its [H] menu has the same choice and saves it), so this is a
+	# second handle on one setting, not a second setting.
+	if hud != null:
+		var rrow := HBoxContainer.new()
+		var rlbl := Label.new()
+		rlbl.text = "3D resolution"
+		rlbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var rpick := OptionButton.new()
+		rpick.focus_mode = Control.FOCUS_NONE
+		for i in range(hud.RES_TAB_COUNT):
+			rpick.add_item(String(hud.RES_NAMES[i]), i)
+		var show_res := func(): rpick.select(hud.res_choice if hud.res_choice < hud.RES_TAB_COUNT else -1)
+		show_res.call()
+		hud.res_changed.connect(show_res)
+		rpick.item_selected.connect(func(i: int): hud.set_res(i))
+		rrow.add_child(rlbl); rrow.add_child(rpick)
+		_wire_help(rlbl, "gfx_res"); _wire_help(rpick, "gfx_res")
+		vbox.add_child(rrow)
+	vbox.add_child(HSeparator.new())
 
 	# A-Z, because there are ~76 controls in one flat list and hunting for one by memory of the
 	# code order is hopeless. The system tag that opens every HELP line carries the grouping that

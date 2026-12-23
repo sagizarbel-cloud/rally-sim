@@ -161,6 +161,7 @@ const CAR_MODELS := ["Box car (legacy)", "Astra stylised", "Astra WRC97 (real si
 @export var gfx_high := false            # GRAPHICS: SSAO + glow ON (high) / OFF (low)
 # Sun shadow reach. Main used Godot's default 100 m; this branch tried 160 m (trees shading the road
 # further ahead) and went GPU-bound in fullscreen. A slider so the cost can be A/B'd on the drive.
+@export var gfx_ground_tex := false      # GRAPHICS: SHAKEDOWN ground noise from a small texture (ON) / hashed per pixel (OFF)
 @export var gfx_shadow_m := 100.0        # GRAPHICS: sun shadow distance (m)
 @export var gfx_shadow_mode := 0         # GRAPHICS: sun shadows 0 LIVE / 1 HYBRID (live near, baked far) / 2 BAKED
 @export var gfx_shadow_live_m := 40.0    # GRAPHICS: HYBRID - how far the live shadows reach before the baked ones take over

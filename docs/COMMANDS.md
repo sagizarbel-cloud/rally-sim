@@ -1,7 +1,7 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-22, PR 11
-(the game now starts in the Astra WRC97 car; its dash camera is lower, closer and wider).
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-23
+(new benchmark sets, and two new Tab panel settings: ground noise texture and 3D resolution).
 
 All commands run in Terminal on the Mac. `G` below is shorthand for Godot:
 
@@ -44,9 +44,20 @@ Run them plugged in, on a cool Mac. Each goes fullscreen and quits by itself, an
 |---|---|---|
 | Rendering systems (shadows, trees, sky, fog, SSAO, glow, resolution) | `"$G" --path ~/rally-sim -- --bench` | ~7 min |
 | Dust plumes (old material, Astra, game shader, square vs 8-sided, big vs normal) | `"$G" --path ~/rally-sim -- --bench --bench-plumes` | ~3 min |
+| Depth pre-pass rows (compare two launches, see below) | `"$G" --path ~/rally-sim -- --bench --bench-set=prepass` | ~1.5 min |
+| SHAKEDOWN ground noise, original against texture | `"$G" --path ~/rally-sim -- --bench --bench-set=ground` | ~2 min |
+| 3D resolution 100 / 89 / 80 / 70% | `"$G" --path ~/rally-sim -- --bench --bench-set=res` | ~3 min |
 | Only some rows (names starting with these, comma-separated) | add `--bench-rows=baseline,BIG` | |
 | Shorter version of either | add `--bench-quick` | about half |
 | Don't quit at the end | add `--bench-stay` | |
+
+The depth pre-pass can only be switched at launch. To launch with it off, put these two lines in a
+file called `override.cfg` in the project folder, and delete that file afterwards:
+
+```
+[rendering]
+driver/depth_prepass/enable=false
+```
 
 ## Frame log (records your drive)
 
@@ -73,7 +84,7 @@ python3 tools/framelog_report.py "$HOME/Library/Application Support/Godot/app_us
 | C | camera: chase, cockpit, dash, hood |
 | V | look back |
 | L | time of day: noon, morning, evening, night |
-| Tab | tuning panel (first row: car model - Box car, Astra stylised, Astra WRC97; the game starts in WRC97) |
+| Tab | tuning panel (first row: car model - Box car, Astra stylised, Astra WRC97; the game starts in WRC97; then 3D resolution 100 / 89 / 80 / 70%; "Graphics ground noise texture" switches SHAKEDOWN's ground between original and texture) |
 | H | HUD menu (keys can be rebound inside it) |
 | + / - | HUD bigger / smaller |
 | P | debug: puncture a tyre |

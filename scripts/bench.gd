@@ -19,6 +19,12 @@ extends Node
 ## (10x end size). The frozen car's wheels touch nothing, so the bench emits the plumes itself
 ## through effects.gd's bench_drive() - the same _emit(), sizes and growth curves a drive uses.
 
+## TEST SETS (2026-12-23): Godot --path . -- --bench --bench-set=prepass | ground | res
+##   prepass  a few rows to compare BETWEEN two launches, one with the depth pre-pass switched off in
+##            override.cfg (it is read once, at start-up). "+ SSAO" costing nothing is the sign it is off.
+##   ground   SHAKEDOWN's ground noise, hashed vs texture, alternating so drift cannot pass for a gain
+##   res      the 3D view at 100 / 89 / 80 / 70 %, down and back up again for the same reason
+
 const SPEED := 25.0          # m/s along the centreline, ~90 km/h: streaming at a realistic rate
 const S_OFFSET := 220.0      # metres past the timed start - inside the forest, where fps fell
 var settle_s := 4.0          # after each teleport: priming, streaming, shader compile settle
@@ -60,6 +66,7 @@ var fx: Node                 # SurfaceEffects
 const HOLD_MAX_S := 25.0
 
 func _ready() -> void:
+	hud = world.get_node("HUD")
 	process_priority = 1000
 	if OS.get_cmdline_user_args().has("--bench-quick"):
 		settle_s = 3.0
@@ -73,6 +80,9 @@ func _ready() -> void:
 		_build_plume_configs()
 	else:
 		_build_configs()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--bench-set="):
+			_build_set(a.substr(12))
 	# --bench-rows=a,b keeps only the rows whose names start with one of the given prefixes (plus
 	# their order): short A/B runs of a few rows, e.g. engine settings that need a restart
 	for a in OS.get_cmdline_user_args():
@@ -95,6 +105,34 @@ func _build_plume_configs() -> void:
 		["normal: game shader, 8-sided", func(): _plume(0, false, true), _plume_off],
 		["baseline (again: thermal check)", nop, nop],
 	]
+
+func _build_set(which: String) -> void:
+	var nop := func(): pass
+	var hashed := func(): car.set("gfx_ground_tex", false)
+	var tex := func(): car.set("gfx_ground_tex", true)
+	match which:
+		"prepass":
+			_configs = _configs.filter(func(c): return str(c[0]) in ["baseline", "no trees at all",
+				"+ SSAO", "baseline (again: thermal check)"])
+		"ground":
+			_configs = [
+				["baseline", nop, nop],
+				["ground noise: texture", tex, hashed],
+				["ground noise: hashed (2)", nop, nop],
+				["ground noise: texture (2)", tex, hashed],
+				["baseline (again: thermal check)", nop, nop]]
+		"res":
+			_configs = []
+			for i in [0, 1, 2, 3, 3, 2, 1, 0]:
+				var second: bool = _configs.size() >= 4
+				var nm: String = "3D at " + str(hud.RES_NAMES[i])
+				if i == 0:
+					nm = "baseline (again: thermal check)" if second else "baseline"
+				elif second:
+					nm += " (2)"
+				_configs.append([nm, func(): hud.set_res(i, false), func(): hud.set_res(0, false)])
+		_:
+			push_error("bench: unknown --bench-set=" + which)
 
 func _plume(mat: int, big: bool, octa := false, fog_off := false, fade_off := false) -> void:
 	fx.plume_mat = mat
@@ -257,6 +295,7 @@ func _begin() -> void:
 	tt = world._time_trial
 	tt._switch_circuit(3)
 	car.freeze = true
+	hud.set_res(0, false)      # a resolution saved in the [H] menu must not leak into the baseline
 	if _plumes:
 		fx = world.get_node_or_null("SurfaceEffects")
 		if fx != null:
@@ -328,6 +367,8 @@ func _report() -> void:
 		ProjectSettings.get_setting("rendering/renderer/rendering_method"), str(get_tree().root.size), _s0, SPEED])
 	lines.append("engine=%s  vsync_mode=%d (0 = disabled)  max_fps=%d  frame time = wall clock between frames" % [
 		Engine.get_version_info()["string"], DisplayServer.window_get_vsync_mode(), Engine.max_fps])
+	lines.append("depth_prepass=%s  car model=%s  shadow mode=%s" % [
+		ProjectSettings.get_setting("rendering/driver/depth_prepass/enable"), car.get("car_model"), car.get("gfx_shadow_mode")])
 	lines.append("%-32s %9s %9s %9s %8s %9s %8s %7s %s" % ["config", "median", "p5", "p95", "avg fps", "vs base", "cpu", "tris", "draws"])
 	for r in _results:
 		lines.append("%-32s %7.2fms %7.2fms %7.2fms %8.1f %+8.2fms %6.2fms %6.0fk %5.0f  %s" % [

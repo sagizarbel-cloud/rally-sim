@@ -20,6 +20,23 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-23 (three performance tests on SHAKEDOWN: switches built, nothing accepted yet)
+
+Grep words: *ground noise texture*, *vnoise*, *3D resolution*, *render scale*, *depth pre-pass*,
+*blurry in fullscreen*, *ground pattern repeats*.
+
+sagi asked for three measurements, defaults unchanged, and drives before anything is accepted:
+- **Depth pre-pass** on/off: `--bench-set=prepass`, launched with and without an `override.cfg` that
+  turns it off (docs/COMMANDS.md). Turning it off also turns SSAO off.
+- **Ground noise from a 256 x 256 repeating texture** instead of three hashed noise calls per pixel:
+  Tab, "Graphics ground noise texture", default OFF. Same patch sizes and contrast (cloud stills: mean
+  ground colour within 1.7 of 255), patches in different places, finest layer repeats every 95 m.
+- **3D resolution 100 / 89 / 80 / 70%** in the Tab panel, sharing one saved setting with the [H]
+  menu, which now lists shares of the window instead of line counts (60% = the old 1080 lines; a
+  saved old choice carries over). HUD stays at full sharpness. Default 100%.
+
+M1 numbers: to be added when the runs are done.
+
 ## 2026-12-22, afternoon (WRC97 is now the default car)
 
 Grep words: *old dash*, *new dash*, *default car*, *game starts in the wrong car*.

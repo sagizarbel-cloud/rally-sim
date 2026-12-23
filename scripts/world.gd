@@ -300,6 +300,7 @@ func _build_tuning(car: Node) -> void:
 	panel.layer = 6                              # above the HUD layers, so the sliders are never
 	                                             # hidden behind the bottom-right instrument
 	panel.vehicle = car
+	panel.hud = get_node("HUD")
 	add_child(panel)
 
 func _build_course() -> void:
@@ -765,6 +766,9 @@ func _process(delta: float) -> void:
 		var hi := bool(_car.get("gfx_high"))
 		if hi != _env.ssao_enabled:
 			_apply_gfx(hi)
+		var gt := bool(_car.get("gfx_ground_tex"))
+		if _stage_area != null and _stage_area.chunks != null and gt != _stage_area.chunks.noise_tex_on:
+			_stage_area.chunks.set_noise_tex(gt)
 		var mode := int(_car.get("gfx_shadow_mode")) if _car.get("gfx_shadow_mode") != null else 0
 		if mode != _shadow_mode:
 			_shadow_mode = mode

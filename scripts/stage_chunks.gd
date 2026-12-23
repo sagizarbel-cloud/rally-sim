@@ -435,22 +435,77 @@ func _build_backdrop() -> void:
 
 var _backdrop_info := {}
 
-func _ready() -> void:
-	var sh := Shader.new()
+## GROUND NOISE FROM A TEXTURE (2026-12-23, test: sagi judges the look before it is accepted). The
+## ground shader's vnoise() hashes four lattice corners per call and is called three times a pixel.
+## A lattice of random values is exactly what a texture is, so this one stores 256 x 256 of them in
+## R8 and lets the sampler do the blend: the SAME smoothstep'd coordinate goes in, so a patch keeps
+## its size, contrast and soft edges, and only WHERE the light and dark patches fall differs. It
+## repeats after 256 cells: 95 m for the finest layer, 1.2 km and 7.3 km for the other two.
+## No mipmaps, on purpose: the hashed noise has none either, and fading the far ground to flat
+## would be a different look, not the same look cheaper.
+const NOISE_CELLS := 256
+const NOISE_TEX_GLSL := """uniform sampler2D noise_tex : filter_linear, repeat_enable;
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = p - i;
+	f = f * f * (3.0 - 2.0 * f);
+	return textureLod(noise_tex, (i + f + 0.5) / 256.0, 0.0).r;
+}
+"""
+var _sh_live := {}                        ## noise-from-texture? -> the LIVE ground shader
+var _sh_baked := {}                       ## the same for HYBRID / BAKED
+var noise_tex_on := false
+
+func _edge_code(tex: bool) -> String:
+	if not tex:
+		return EDGE_SHADER
+	var a := EDGE_SHADER.find("float hash2(")
+	var b := EDGE_SHADER.find("void vertex()")
+	return EDGE_SHADER.substr(0, a) + NOISE_TEX_GLSL + EDGE_SHADER.substr(b)
+
+func _make_noise_tex() -> ImageTexture:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261223
+	var d := PackedByteArray()
+	d.resize(NOISE_CELLS * NOISE_CELLS)
+	for i in range(d.size()):
+		d[i] = rng.randi_range(0, 255)
+	return ImageTexture.create_from_image(
+			Image.create_from_data(NOISE_CELLS, NOISE_CELLS, false, Image.FORMAT_R8, d))
+
+## Swap both ground materials between the hashed noise and the texture. The materials stay the same
+## objects, so every chunk already built follows at once.
+func set_noise_tex(on: bool) -> void:
+	noise_tex_on = on
+	_mat.shader = _ground_shader(on, false)
+	_mat_baked.shader = _ground_shader(on, true)
+
+func _ground_shader(tex: bool, baked: bool) -> Shader:
+	var cache: Dictionary = _sh_baked if baked else _sh_live
+	if not cache.has(tex):
+		var sh := Shader.new()
+		sh.code = _baked_code(tex) if baked else _live_code(tex)
+		cache[tex] = sh
+	return cache[tex]
+
+func _live_code(tex: bool) -> String:
 	# LIVE's ground gets the car's sky occlusion too (sagi, 2026-11-23: "add it for the live shadows
 	# too"); its sun shadow comes from the shadow map, so only car_ao is used here.
-	sh.code = EDGE_SHADER.replace("void fragment() {", CAR_GLSL + "void fragment() {") \
+	return _edge_code(tex).replace("void fragment() {", CAR_GLSL + "void fragment() {") \
 			.replace("\tSPECULAR = 0.35;\n}", "\tSPECULAR = 0.35;\n\tAO = car_ao(wpos);\n\tAO_LIGHT_AFFECT = 0.0;\n}")
-	_mat = ShaderMaterial.new()
-	_mat.shader = sh
-	var shb := Shader.new()
-	shb.code = EDGE_SHADER.replace("varying vec3 wpos;", "varying vec3 wpos;\nvarying float sunvis;\nvarying float bao;") \
+
+func _baked_code(tex: bool) -> String:
+	return _edge_code(tex).replace("varying vec3 wpos;", "varying vec3 wpos;\nvarying float sunvis;\nvarying float bao;") \
 			.replace("\tmix_t = UV.y;", "\tmix_t = UV.y;\n\tsunvis = COLOR.a;\n\tbao = COLOR.r;") \
 			.replace("\tSPECULAR = 0.35;\n}", "\tSPECULAR = 0.35;\n\tAO = bao * car_ao(wpos);\n\tAO_LIGHT_AFFECT = 0.0;\n}") \
 			.replace("void fragment() {", CAR_GLSL + "void fragment() {") \
 			+ SunCache.GROUND_GLSL + BAKED_LIGHT
+
+func _ready() -> void:
+	_mat = ShaderMaterial.new()
 	_mat_baked = ShaderMaterial.new()
-	_mat_baked.shader = shb
+	set_noise_tex(false)
+	_set_u("noise_tex", _make_noise_tex())
 	sun_cache = SunCache.new()
 	sun_cache.name = "SunCache"
 	sun_cache.chunks = self

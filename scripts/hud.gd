@@ -60,11 +60,22 @@ var _vp_rid: RID
 # RESOLUTION the 3D world renders at (2026-11-18, sagi: "for 2 - lets also have 1920x1080").
 # Fullscreen on the MacBook Air rendered at 2880x1800 - the macOS "scaled" backing size - while the
 # panel itself is 2560x1600, so 27% of the pixels were drawn only to be thrown away by the window
-# server's downscale. A choice is a number of LINES; the width follows the window's own aspect, so
-# nothing is stretched. The HUD stays at the window's full resolution either way.
-const RES_NAMES := ["Window (native)", "1600 lines (Air panel, 2560x1600)", "1080 lines (1920x1080)"]
-const RES_LINES := [0, 1600, 1080]
+# server's downscale. The HUD stays at the window's full resolution either way.
+# 2026-12-23: a choice is now a SHARE of the window per axis, not a number of lines, so it means the
+# same thing in a window as in fullscreen. In fullscreen on the Air: 1800, 1600, 1440, 1260, 1080.
+# The first RES_TAB_COUNT are also in the Tab panel. The default stays 100%.
+const RES_NAMES := ["100% (native)", "89% (1600 lines)", "80% (1440 lines)", "70% (1260 lines)", "60% (1080 lines)"]
+const RES_SCALE := [1.0, 1600.0 / 1800.0, 0.8, 0.7, 0.6]
+const RES_TAB_COUNT := 4
+signal res_changed
 var res_choice := 0
+
+func set_res(i: int, save := true) -> void:
+	res_choice = clampi(i, 0, RES_SCALE.size() - 1)
+	_apply_res()
+	if save:
+		_save_cfg()
+	res_changed.emit()
 
 func _ready() -> void:
 	# one Theme on the box instead of four overrides on each Label: the font size is then changed
@@ -113,18 +124,12 @@ func _ready() -> void:
 	_build_menu()
 	_apply_mode()
 	_apply_notes.call_deferred()
-	get_tree().root.size_changed.connect(_apply_res)
 	_apply_res.call_deferred()
 
 func _apply_res() -> void:
 	var vp := get_tree().root
-	var h: int = vp.size.y
-	var lines: int = RES_LINES[res_choice]
-	var sc := 1.0
-	if lines > 0 and h > 0:
-		sc = clampf(float(lines) / float(h), 0.25, 1.0)
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-	vp.scaling_3d_scale = sc
+	vp.scaling_3d_scale = RES_SCALE[res_choice]
 
 func _render_size() -> Vector2i:
 	var vp := get_tree().root
@@ -240,10 +245,8 @@ func _build_menu() -> void:
 	for nm in RES_NAMES:
 		ro.add_item(nm)
 	ro.select(res_choice)
-	ro.item_selected.connect(func(i: int):
-		res_choice = i
-		_apply_res()
-		_save_cfg())
+	ro.item_selected.connect(func(i: int): set_res(i))
+	res_changed.connect(func(): ro.select(res_choice))
 	v.add_child(ro)
 	var unc := CheckBox.new()
 	unc.text = "Uncapped fps (vsync off) - to measure headroom"
@@ -306,7 +309,7 @@ func _save_cfg() -> void:
 	c.set_value("hud", "show_fps", show_fps)
 	c.set_value("hud", "show_trial", show_trial)
 	c.set_value("hud", "note_height", note_height)
-	c.set_value("hud", "res_choice", res_choice)
+	c.set_value("hud", "res_step", res_choice)
 	var evs := InputMap.action_get_events("hud_menu") if InputMap.has_action("hud_menu") else []
 	if not evs.is_empty():
 		var e: InputEvent = evs[0]
@@ -324,7 +327,9 @@ func _load_cfg() -> void:
 	show_fps = bool(c.get_value("hud", "show_fps", show_fps))
 	show_trial = bool(c.get_value("hud", "show_trial", show_trial))
 	note_height = clampf(float(c.get_value("hud", "note_height", note_height)), 0.05, 0.95)
-	res_choice = clampi(int(c.get_value("hud", "res_choice", res_choice)), 0, RES_NAMES.size() - 1)
+	# "res_choice" was the old three-entry list (native, 1600, 1080 lines): carry a saved one over
+	var old_res: int = [0, 1, 4][clampi(int(c.get_value("hud", "res_choice", 0)), 0, 2)]
+	res_choice = clampi(int(c.get_value("hud", "res_step", old_res)), 0, RES_NAMES.size() - 1)
 	if c.has_section_key("hud", "menu_key"):
 		var k := InputEventKey.new()
 		k.physical_keycode = int(c.get_value("hud", "menu_key")) as Key
