@@ -177,8 +177,8 @@ def slopes(v,f):
     return normal/np.maximum(norm(normal)[:,None],1e-10)
 normal=slopes(v,f)
 # Retain steep terrace transitions between decks. Each exposed panel has
-# a recessed toe and a projecting coping, welded to its perimeter.
-# The rock and masonry are separate from the graded earth.
+# a recessed toe and a projecting coping, welded to its perimeter. Split
+# tall panels at metre intervals to avoid stretched ground facets.
 near=cKDTree(border).query(points)[0][f].min(1)<9
 retain=near & (normal[:,1]<1/np.hypot(1,.28))
 cut=(~near)&(normal[:,1]<2**-.5)&(tree.query(points[f].mean(1))[0]<42)
@@ -223,10 +223,16 @@ if id!=2:
     cover=np.clip(.5+(v[:,1]-1200)/520+(1-shade)*.46,0,1)
     shade*=np.where(mask<25,.82+.18*np.clip((mask-4)/10,0,1),1)
 mesh('snow',v,f[kind==0],points/23,col=np.c_[shade,shade,shade,cover],size=300)
+outcrop=np.ones(len(v))
+outcrop[f[kind!=2].ravel()]=0
+pitch=np.zeros(len(v))
+for col in f.T: np.add.at(pitch,col,normal[:,1])
+pitch/=np.maximum(count,1)
+facet=np.c_[shade,outcrop,np.clip(pitch-.22,0,1),cover]
 for mat,key in [(1,'retaining'),(2,'ledge')]:
     for axis in [0,2]:
         mask=(kind==mat)&((abs(normal[:,0])>abs(normal[:,2]))==(axis==2))
-        mesh(key,v,f[mask],v[:,[axis,1]]*[.22,-.22])
+        mesh(key,v,f[mask],v[:,[axis,1]]*[.13,-.16],col=facet if mat==2 else None,size=240)
 if id in range(1,10):
     import matplotlib.tri as mt
     ti=mt.Triangulation(*points.T,f)

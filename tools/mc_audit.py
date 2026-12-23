@@ -27,7 +27,7 @@ while cursor<len(data):
         continue
     uv=read(nv,2)
     attr=read(nv,2) if key=='road' else None
-    color=read(nv,4) if key in ('road','snow') else None
+    color=read(nv,4) if key in ('road','snow','ledge') else None
     faces=read(ni//3,3,'<i4')
     batches[key].append((v,uv,attr,color,faces))
 def triangles(keys):
