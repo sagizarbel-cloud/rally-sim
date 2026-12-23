@@ -3,6 +3,7 @@ extends SceneTree
 var world
 var car
 var road
+var impacts := 0
 var elapsed := 0.0
 var high := 0.0
 var last := 0.0
@@ -15,6 +16,12 @@ func _initialize() -> void:
 	await process_frame
 	car = world._car
 	road = world._stage_area.gen
+	car.max_contacts_reported = 12
+	car.contact_monitor = true
+	car.body_entered.connect(func(body):
+		if body is StaticBody3D and not (body.collision_layer & 4):
+			impacts += 1
+			print("SCENERY HIT ",body.get_path()," ",car.global_position))
 
 func _physics_process(dt: float) -> bool:
 	elapsed += dt
@@ -49,6 +56,7 @@ func _physics_process(dt: float) -> bool:
 		printerr("MC DRIVE failed ",s," ",np)
 		quit(1)
 	if s >= road.timed_end_s + 5.0:
-		print("MC DRIVE finish ",world._time_trial.active_info())
-		quit()
+		var resets: int = world.get_node("RoadReset").resets
+		print("MC DRIVE finish ",world._time_trial.active_info()," contacts=",impacts," resets=",resets)
+		quit(int(impacts+resets>0))
 	return false

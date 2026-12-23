@@ -92,7 +92,24 @@ for v,uv,a,c,f in batches['trees']:
 centres=np.array(centres)
 assert not sh.contains_xy(houses,*xz(centres).T).any()
 assert not sh.contains_xy(road,*xz(centres).T).any()
-print('house roofs',len(boxes)//2,'trunks',len(trunks),'cards',len(centres))
+assert not sh.intersects(road,sh.linestrings(xz(trees[:,:2]))).any()
+assert not sh.contains_xy(road,*xz(trees).reshape(-1,2).T).any()
+for key in ('fans','grove'):
+    if batches[key]:
+        assert not sh.intersects(road,sh.linestrings(xz(triangles([key])))).any(),key
+feet=[]
+for v,uv,a,c,f in batches['plinth']:
+    # Bottom ring of the stepped wall is always the first vertex in each pair.
+    feet.extend(v[f[:,1]].reshape(-1,3))
+if feet:
+    feet=np.array(feet)
+    off=feet[:,1]-height(*xz(feet).T)
+    print('foundation range',off.min(),off.max())
+    assert off.max()<.01 and off.min()>-.2
+rate=np.max(abs(np.diff(rows[:,7]))/np.linalg.norm(np.diff(p,axis=0),axis=1))
+print('peak line change per metre',rate)
+assert rate<.23
+print('house roofs',len(boxes)//6,'trunks',len(trunks),'cards',len(centres))
 # Intersect the paint's outer boundary with each triangle, measure against actual edge.
 ranges=[]
 for v,uv,a,c,f in batches['road']:

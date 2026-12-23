@@ -14,7 +14,9 @@ void fragment(){
 	float d=UV2.x-abs(UV.y);
 	float cold=clamp(COLOR.r*24.-12.+winter*12.-6.,0.,3.);
 	float wheel=exp(-pow(abs(abs(UV.y-UV2.y)-.75)/.42,2.));
-	vec3 base=texture(asphalt,UV/6.).rgb;
+	vec2 lane=vec2(UV.x*.102,UV.y*.155);
+	vec3 coarse=texture(asphalt,lane.yx*vec2(-1.,.63)).rgb;
+	vec3 base=mix(texture(asphalt,lane+coarse.rg*.083).rgb,coarse,smoothstep(.06,.3,coarse.g)*.76);
 	base*=mix(.79,1.,smoothstep(0.,.8,d));
 	float aa=max(.008,fwidth(d)*.5);
 	float paint=1.-smoothstep(.075-aa,.075+aa,abs(d-.225));
@@ -195,10 +197,12 @@ func _batch() -> void:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
 	if not materials.has(key):
 		var m := StandardMaterial3D.new()
-		m.albedo_texture = picture("stone" if key in ["vault","retaining","plinth"] else ("cut" if key=="ledge" else key))
+		m.albedo_texture = picture("stone" if key in ["vault","retaining","plinth","coping","web"] else ("cut" if key=="ledge" else key))
 		if key=="retaining":
 			m.uv1_scale = Vector3(3.,3.,1.)
 			m.albedo_color = Color(.56,.61,.66)
+		if key in ["coping","web"]:
+			m.albedo_color = Color(.49,.51,.55)
 		if key=="vault":
 			m.albedo_color = Color(.29,.31,.34)
 		m.vertex_color_use_as_albedo = key=="snow"

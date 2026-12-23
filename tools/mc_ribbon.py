@@ -45,6 +45,18 @@ k=np.gradient(angle)/norm(d)
 bank=np.clip(smooth(k,7)*1.7,-.08,.08)
 line=np.tanh(40*(smooth(k,4)-smooth(k,24)))*(width-1.25)
 s=np.r_[0,np.cumsum(norm(np.diff(p,axis=0)))]
+# Filter in metres, not station indices. Cap lateral speed to a
+# 13-degree approach even at the wide junction on the col.
+metres=np.arange(0,s[-1]+1.)
+line=np.interp(s,metres,smooth(np.interp(metres,s,line),3.2))
+line=np.clip(line,1.25-width,width-1.25)
+for seq in (range(1,n),range(n-2,-1,-1)):
+    for j in seq:
+        prev=j-seq.step
+        reach=.22*abs(s[j]-s[prev])
+        line[j]=min(max(line[j],line[prev]-reach),line[prev]+reach)
+assert (abs(line)+.76<width).all()
+print('line max rate',max(abs(np.diff(line)/np.diff(s))))
 station=s-s[150]
 marked=((station<510)|((station>=2760)&(station<3180))|(station>=5470))&(id==2)
 
@@ -280,10 +292,15 @@ if id in range(1,10):
             stone=np.mean(abs(k[run])>.045)>.13
             base=xyz(mid,y-.15*reach)[run]
             end=np.minimum(np.arange(len(run)),np.arange(len(run))[::-1])
-            top=base+np.c_[end*0,.74*np.clip(end/3,.2,1),end*0]
+            top=base+np.c_[end*0,(.93 if stone else .89)*np.clip(end/3,.2,1),end*0]
             base[:,1]-=.04
             uv=np.c_[np.repeat(s[run]/(3 if stone else 2),2),np.tile([1,0],len(run))]
             mesh('stone' if stone else 'beam',pair(base,top),faces(len(run)),uv)
+            # Back web and cap stop the body riding up and over a paper-thin face.
+            outboard=np.c_[r[run,0],end*0,r[run,1]]*side*(.24 if stone else .13)
+            back=top+outboard
+            mesh('coping',pair(top,back),faces(len(run)),uv)
+            mesh('web',pair(back,base+outboard),faces(len(run)),uv)
     # Use surveyed span endpoints. The tunnel bore, bridge fascia and
     # parapet cross-sections are inferred, never used to change the deck.
     if id!=2:
@@ -411,12 +428,15 @@ if id in range(1,10):
     trunks=base[dist<width[ix]+12]
     data.extend(struct.pack('<12sII',b'trunk',len(trunks),0))
     data.extend(trunks.astype('<f4').tobytes())
+    clearance=sh.distance(sh.points(q),poly)
     for turn in [0,np.pi/2]:
-        theta=np.arctan2(r[ix,0],-r[ix,1])+turn+rng.uniform(-.78,.78,len(q))
-        side=np.c_[np.cos(theta),theta*0,np.sin(theta)]*height[:,None]*.25
+        if turn==0:
+            theta0=np.arctan2(r[ix,0],-r[ix,1])+rng.uniform(-.48,.48,len(q))
+        theta=theta0+turn
+        side=np.c_[np.cos(theta),theta*0,np.sin(theta)]*np.minimum(height*.25,clearance+.02)[:,None]
         verts=np.stack((base-side,base+side,top-side,top+side),1)
         uv=np.stack([np.c_[(j+a)/5,(band+b)/4] for a,b in [(.01,.99),(.99,.99),(.01,.01),(.99,.01)]],1)
-        mask=dist<(40 if turn==0 else 12)
+        mask=dist<40
         mesh('trees',verts[mask].reshape(-1,3),np.arange(mask.sum())[:,None]*4+[0,1,2,2,1,3],uv[mask].reshape(-1,2))
     trees_xy=base[:,::2]
     trees_y=top[:,1]
