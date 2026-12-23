@@ -51,6 +51,50 @@ func collect_courses(ch: Node) -> void:
 	body.add_child(cs)
 	ch.add_child(body)
 
+# Independent transverse profiles, offset from the bake stations.
+# Accumulate a monotone face across every mesh and triangle boundary.
+func continuous_faces(gen,space,begin:int,end:int)->int:
+	var ray:=PhysicsRayQueryParameters3D.new()
+	ray.collision_mask=4
+	var bad:=0
+	var highest:=0.0
+	var station:=0.0
+	var side:=0
+	var missing:=0
+	for i in range(begin,end):
+		var m:=i+.37
+		var p:Dictionary=gen.section_at(gen.timed_start_s+m)
+		var lateral:=Vector3(-p.heading.y,0,p.heading.x)
+		for sg in [-1,1]:
+			var prev:float=p.pos.y
+			var run:=0.0
+			var peak:=0.0
+			for j in range(floori(p.width*2),floori(p.width*2)+37):
+				var v:Vector3=p.pos+lateral*(j*.25*sg)
+				ray.from=v+Vector3.UP*32
+				ray.to=v-Vector3.UP*32
+				var hit:Dictionary=space.intersect_ray(ray)
+				if hit.is_empty():
+					missing+=1
+					break
+				var delta:float=hit.position.y-prev
+				prev=hit.position.y
+				if j*.25<=p.width*.5 or absf(delta)<=.25*sqrt(3.0):
+					run=0.
+					continue
+				run=delta+(run if run*delta>0 else 0.)
+				peak=maxf(peak,absf(run))
+			if peak>highest:
+				highest=peak
+				station=m
+				side=sg
+			if peak>2.5:
+				bad+=1
+				if bad<=3 or i==3102:
+					print("FACE ",m," side=",sg," rise=",peak)
+	print("FACES max=",highest," station=",station," side=",side," over_2.5=",bad," missing=",missing)
+	return bad+missing
+
 func run() -> void:
 	var area := StageArea.new()
 	area.def = StageDef.new()
@@ -103,6 +147,10 @@ func run() -> void:
 	var pilot := OS.get_cmdline_user_args().has("--pilot")
 	var start := 5750 if pilot else 0
 	var end := 6050 if pilot else floori(area.gen.timed_end_s-area.gen.timed_start_s)
+	var faces:=continuous_faces(area.gen,space,start,end) if strip else 0
+	if OS.get_cmdline_user_args().has("--faces-only"):
+		quit(int(faces>0))
+		return
 	for n in range(start*4,end*4):
 		var m := n*0.25
 		var s := area.gen.timed_start_s+m
@@ -173,4 +221,4 @@ func run() -> void:
 		if m in [738.0,875.0,930.0,971.0,1302.0,1320.0,1342.0,1437.0,1451.0,1528.0,1550.0,1678.0,1934.0,2078.0,2141.0,4344.0,5844.0,5914.0]:
 			print("AT ",m," road=",peak," verge=",rise)
 	print("SURFACE samples=",samples," gaps=",gaps," bumps=",bumps," max=",worst," steep=",steep," max_verge=",verge," grip=",tracks," asphalt_verge=",asphalt)
-	quit(int(gaps+bumps+steep+asphalt+tracks.max()>0))
+	quit(int(faces+gaps+bumps+steep+asphalt+tracks.max()>0))

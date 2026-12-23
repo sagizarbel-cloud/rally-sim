@@ -251,3 +251,5 @@ bash tools/mc_items.sh
 The section benchmark scans every 100 m and replays the slowest candidates. The item comparison needs local Git history and imported assets. Its snapshots and both sets of logs stay under `.mc-cache`.
 
 Use `--spots` after `--mc=N` in the impact command to replay the reported sites on MC1–5 and MC7–9. Each ESCAPE includes the length of continuous coverage on the exit side, sampled every half metre to 20 m. A missing rail is reported separately. The default test retains the stricter original lateral excursion rule.
+
+The surface check also measures contiguous faces steeper than 60 degrees at quarter-metre intervals across the bank. Use `--faces-only` after the section flag to isolate that test. A rise above 2.5 m fails even if it crosses mesh boundaries.
