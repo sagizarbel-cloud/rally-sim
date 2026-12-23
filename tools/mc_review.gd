@@ -27,10 +27,12 @@ func run() -> void:
 		for w in [default_weather,.75]:
 			world._car.mc_winter=w
 			for km in stations:
-				await shot("w%.2f_km%.2f"%[w,km],spot(km,0,1.55),spot(km+.018,0,.35))
+				var forward: float=.004 if section==4 and km==1.72 else .018
+				await shot("w%.2f_km%.2f"%[w,km],spot(km,0,1.55),spot(km+forward,0,1.55-forward*66.67))
 		world._car.mc_winter=default_weather
 		world._apply_tod(2)
-		await shot("evening",spot(stations[1],0,1.55),spot(stations[1]+.018,0,.35))
+		var sunset: float=stations[2] if section in [1,4] else stations[1]
+		await shot("evening",spot(sunset,0,1.55),spot(sunset+.018,0,.35))
 		quit()
 		return
 	if section==2:

@@ -3,6 +3,7 @@ extends SceneTree
 var world
 var car
 var road
+var cautious := OS.get_cmdline_user_args().has("--cautious")
 var impacts := 0
 var elapsed := 0.0
 var high := 0.0
@@ -34,12 +35,16 @@ func _physics_process(dt: float) -> bool:
 	var aim: Vector3 = road.centreline.point_at(s + clampf(3.0+speed*0.42,4,8)).pos
 	var target: Vector3 = car.to_local(aim)
 	var steer := -atan(2.0*car.wheelbase*target.x/maxf(target.x*target.x+target.z*target.z,0.1))/deg_to_rad(car.max_steer_deg)
-	var vmax := 11.0
+	# On icy descents the preview has to reserve longitudinal grip
+	# for the grade as well as for slowing before the next bend.
+	var vmax := 8.0 if cautious else 11.0
 	for i in range(0,38,3):
 		var a: Vector2 = road.centreline.point_at(s+i).heading
 		var b: Vector2 = road.centreline.point_at(s+i+6).heading
 		var radius := 6.0 / maxf(0.01,absf(a.angle_to(b)))
-		vmax = minf(vmax,sqrt(2.1*radius + 3.0*i))
+		var lateral := 1.3 if cautious else 2.1
+		var decel := .88 if cautious else 1.5
+		vmax = minf(vmax,sqrt(lateral*radius + 2.0*decel*i))
 	var gas := clampf((vmax-speed)*0.22+0.15,-0.6,0.65)
 	for action in ["throttle","brake","steer_left","steer_right"]:
 		Input.action_release(action)

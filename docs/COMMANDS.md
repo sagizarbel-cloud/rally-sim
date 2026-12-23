@@ -1,6 +1,6 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-23, Monte Carlo fix pass 2 with Xbox support, F fog and the live picker (`--mc=1` to `--mc=9`).
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-23, Monte Carlo fix pass 2 verification with Xbox support, F fog and the live picker (`--mc=1` to `--mc=9`).
 
 All commands run in Terminal on the Mac. `G` below is shorthand for Godot:
 
@@ -216,3 +216,36 @@ The paired benchmark requires AC power. Start it on a cool machine. It waits for
 ### Monte Carlo fix pass 2
 
 From `~/rally-monte-carlo-3`, use `"$G" --headless --path . --script res://tools/mc_verge.gd -- --mc=2` to compare the shoulder with the edge, centre and wheel tracks in six weathers. Substitute any section number.
+
+[Results, limitations and picture index](MC_FIX2.md). Use the local branch `astra/monte-carlo-3`. In the Python environment described above, run these from the worktree root.
+
+```bash
+cd ~/rally-monte-carlo-3
+G=/Applications/Godot.app/Contents/MacOS/Godot
+"$G" --path . -- --mc=2
+# After closing the game
+mkdir -p .mc-cache/tests
+"$G" --headless --path . --script res://tools/mc_picker.gd -- --mc=2
+"$G" --path . --script res://tools/mc_shadow.gd -- --mc=2
+for i in 2 3 1 4 8 7 5 6 9; do
+  python tools/mc_audit.py "$i"
+  for test in surface verge; do
+    "$G" --headless --path . --script "res://tools/mc_$test.gd" -- --mc="$i"
+  done
+  "$G" --headless --fixed-fps 15 --quit-after 5000 --path . --script res://tools/mc_ram.gd -- --mc="$i"
+  "$G" --headless --fixed-fps 15 --quit-after 26000 --path . --script res://tools/mc_drive.gd -- --mc="$i"
+  "$G" --path . --windowed --resolution 1440x900 --script res://tools/mc_review.gd -- --mc="$i"
+done
+python tools/mc_fix_gallery.py
+open .mc-cache/fix2.html
+bash tools/mc_repeat.sh ../rally-sim/monte_carlo_brief
+```
+
+Add `--cautious` after `--mc=3` for the slower automated driver. Place the earlier MC2 JPEGs in `.mc-cache/before` for paired views. The full bake also uses cached IGN hedge and building layers. With AC connected, no other game running and the machine cool, run each benchmark separately.
+
+```bash
+bash tools/mc_cost.sh 2 3 1 4 8 7 5 6 9
+bash tools/mc_items.sh
+```
+
+The section benchmark scans every 100 m and replays the slowest candidates. The item comparison needs local Git history and imported assets. Its snapshots and both sets of logs stay under `.mc-cache`.
