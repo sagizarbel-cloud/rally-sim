@@ -125,7 +125,8 @@ for side in [-1,1]:
     mid=edge+(outer-edge)*.67
     for a,b1,c,d1 in [(edge,y,mid,y-.15*reach),(mid,y-.15*reach,outer,bottom)]:
         v=pair(xyz(a,b1),xyz(c,d1))
-        mesh('grit',v,f,v[:,[0,2]]/3)
+        distance=norm(v[:,[0,2]]+[0,5000]-np.repeat(edge,2,0))
+        mesh('grit',v,f,np.c_[distance,np.repeat(cold,2)])
     endpoints.append([(mid,y-.15*reach)]+sections[::-1])
     barriers.append((side,edge,y,mid,reach))
 cross=endpoints[0]+endpoints[1][::-1]
@@ -218,10 +219,10 @@ mask=tree.query(points)[0]
 shade*=np.where((mask>25)&(mask<130)&(ground(points,True)>0),.48,1)
 shade*=np.where(mask>110,.75+.14*np.sin(v[:,1]*.13),1)
 # Snow retention follows elevation, January aspect, and forest shade.
-cover=np.ones(len(v))
-if id!=2:
-    cover=np.clip(.5+(v[:,1]-1200)/520+(1-shade)*.46,0,1)
-    shade*=np.where(mask<25,.82+.18*np.clip((mask-4)/10,0,1),1)
+# Encode the same local winter potential as the road, with snow
+# collecting on shaded ground away from the plough.
+exposure=rows[tree.query(points)[1],4]*np.clip(1-mask/40,0,1)
+cover=np.clip(.5+((v[:,1]-1200)*.0065-1.6*exposure+(1-shade)*.9)/24,0,1)
 mesh('snow',v,f[kind==0],points/23,col=np.c_[shade,shade,shade,cover],size=300)
 outcrop=np.ones(len(v))
 outcrop[f[kind!=2].ravel()]=0

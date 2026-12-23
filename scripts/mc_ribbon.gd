@@ -37,6 +37,7 @@ render_mode cull_disabled;
 uniform sampler2D ground_image : source_color, filter_linear_mipmap;
 uniform sampler2D snow_image : source_color, filter_linear_mipmap;
 uniform float weather;
+uniform bool shoulder;
 uniform bool rock_face;
 uniform vec3 rock_tint;
 uniform sampler2D rock_image : source_color, filter_linear_mipmap;
@@ -46,8 +47,13 @@ void fragment(){
 	vec3 drift=texture(snow_image,plane).rgb;
 	vec3 soil=texture(ground_image,plane*3.).rgb;
 	float grain=clamp(dot(soil,vec3(1.5)),0.,1.);
-	float snow=smoothstep(.35,.75,COLOR.a+weather-.48+(grain-.35)*.28);
-	vec3 land=mix(soil,drift,snow)*COLOR.r;
+	float cold=(COLOR.a-.5)*24.+weather*12.-6.;
+	if(shoulder){
+		float berm=smoothstep(.05,.62,UV.x+.25*(grain-.5));
+		cold=UV.y+weather*12.-6.+berm*1.2;
+	}
+	float snow=smoothstep(.26,2.32,cold+(grain-.32)*1.35);
+	vec3 land=mix(soil,drift,snow)*(shoulder ? .86 : COLOR.r);
 	if(rock_face){
 		// The same fractured limestone photo at two unrelated scales.
 		vec3 plates=texture(rock_image,UV*vec2(.43,.75)).rgb;
@@ -89,6 +95,10 @@ func _ready() -> void:
 	hillside.set_shader_parameter("ground_image",picture("litter"))
 	hillside.set_shader_parameter("snow_image",_mat.get_shader_parameter("snow"))
 	materials.snow = hillside
+	var verge := hillside.duplicate() as ShaderMaterial
+	verge.set_shader_parameter("ground_image",picture("grit"))
+	verge.set_shader_parameter("shoulder",true)
+	materials.grit = verge
 	var cut := hillside.duplicate() as ShaderMaterial
 	cut.set_shader_parameter("rock_face",true)
 	cut.set_shader_parameter("rock_image",picture("cut"))
@@ -217,6 +227,7 @@ func prime(_p: Vector3) -> void:
 func update(_p: Vector3) -> void:
 	_mat.set_shader_parameter("clean",car.mc_clean)
 	if materials.get("snow") is ShaderMaterial:
+		materials.grit.set_shader_parameter("weather",car.mc_winter)
 		materials.snow.set_shader_parameter("weather",car.mc_winter)
 		materials.ledge.set_shader_parameter("weather",car.mc_winter)
 
