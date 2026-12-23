@@ -255,7 +255,7 @@ func _build_section_scenery(area: StageArea) -> void:
 	panorama.shader=Shader.new()
 	panorama.shader.code="""
 shader_type sky;
-uniform sampler2D horizon : source_color,filter_linear_mipmap;
+uniform sampler2D horizon : source_color,filter_linear;
 uniform vec3 tint=vec3(1.);
 void sky(){COLOR=texture(horizon,SKY_COORDS).rgb*tint;}
 """
