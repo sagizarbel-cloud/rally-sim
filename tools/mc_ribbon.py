@@ -144,7 +144,11 @@ for side in [-1,1]:
     reach=np.clip(.8*(1/np.maximum(k*side,1e-5)-width),.12,1.7)
     dist,ix=tree.query(edge,k=32)
     room=np.where(abs(ix-np.arange(n)[:,None])>16,dist-width[ix],99).min(1)
-    reach=np.minimum(reach,np.maximum(.08,room*.38))
+    # Recover width for treads where two surveyed decks share a cut.
+    # Reserve a gutter and only use a normal shoulder if the benches fit.
+    dz=np.where(abs(ix-np.arange(n)[:,None])>16,abs(h[ix]-h[:,None]),0.)
+    reserve=np.maximum(0,dz*.245-(dist-width[ix]-width[:,None])*.12).max(1)
+    reach=np.minimum(reach,np.maximum(.14,room*.38-reserve))
     reach=-maximum_filter1d(-reach,9)*.8
     outer=edge+r*(side*reach[:,None])
     bottom=y-.11*reach
@@ -196,6 +200,11 @@ ey=(weight*by[ii]).sum(1)/weight.sum(1)
 d0=dd[:,0]
 rise=y-ey
 graded=ey+.145*d0*np.tanh(rise/4)
+if id==3:
+    # Flatten the left swale where the toe starts on the descent.
+    pocket=np.clip((20-abs(station[ix]-3163))/10,0,1)
+    left=np.sum((q-p[ix])*r[ix],1)<0
+    graded+=(ey-graded)*pocket*left*.25
 if id==5:
     # Ease the right drainage bank approaching the switchback at 4.854.
     # Blend the fill over 48 m, retaining the surveyed shoulder level.

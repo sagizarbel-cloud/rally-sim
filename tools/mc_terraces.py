@@ -16,7 +16,7 @@ def benches(v,f,locked,distance):
     blend[np.r_[i[steep],j[steep]]]=1
     for _ in range(4):blend=np.maximum(blend,np.minimum(1,graph@blend/mass*2.2))
     blend[:locked]=0
-    for _ in range(6):
+    for _ in range(24):
         v[:,1]+=.68*blend*(graph@v[:,1]/mass-v[:,1])
     # Avoid little spurious retaining faces on grade changes. Relax
     # each moderate facet along its steepest horizontal gradient.
@@ -34,11 +34,11 @@ def benches(v,f,locked,distance):
         corr=jac*((.24-mag[use])/np.maximum(.05,(jac*jac).sum(1)))[:,None]
         v[:,1]+=np.bincount(fi.ravel(),corr.ravel(),minlength=len(v))/np.maximum(1,np.bincount(fi.ravel(),minlength=len(v)))
     # Cut matching courses on both sides of every shared steep edge.
-    # Each 1.65 m course reserves the wider part for a level tread.
+    # Each 1.94 m course reserves the wider part for a level tread.
     elevation=list(v[:,1])
     new=[]
     ranges={}
-    step=1.65
+    step=1.94
     for l,h in zip(i,j):
         if v[l,1]>v[h,1]:l,h=h,l
         if (l,h) in ranges:continue
@@ -46,7 +46,7 @@ def benches(v,f,locked,distance):
         if hi-lo<.65 or hi-lo<.75*np.linalg.norm(v[h,::2]-v[l,::2]):continue
         if max(l,h)<locked and min(abs(l-h),locked-abs(l-h))<=1:continue
         mid=np.arange(np.floor(lo/step),np.ceil(hi/step)+1)*step
-        levels=np.array([mid-.125,mid+.125]).T.ravel()
+        levels=np.array([mid-.03,mid+.03]).T.ravel()
         z=np.array([mid-step/2,mid+step/2]).T.ravel()
         use=(levels>lo+.06)&(levels<hi-.06)
         if not use.any():continue
@@ -108,7 +108,7 @@ def benches(v,f,locked,distance):
     area=(b-a)[:,0]*(c-a)[:,1]-(b-a)[:,1]*(c-a)[:,0]
     gradients=np.stack([b-c,c-a,a-b],1)/np.maximum(abs(area),.0000001)[:,None,None]
     grade=np.linalg.norm((gradients*v[active,1,None]).sum(1),axis=1)
-    focus=active[(grade>.25)&(grade<1.1)].ravel()
+    focus=active[((grade>.25)&(grade<1.1))|(np.ptp(v[active,1],1)>2.20)].ravel()
     for _ in range(2):
         sel=np.isin(active,focus[focus>=locked]).any(1)
         focus=active[sel].ravel()
@@ -171,4 +171,28 @@ def benches(v,f,locked,distance):
             k=(j+1)%3
             tail.extend([np.c_[sides[:,j],sides[:,k],ids[:,j]],np.c_[sides[:,k],ids[:,k],ids[:,j]]])
         f=np.vstack(tail)
+    # When the toe and top both lie near contour boundaries a whole
+    # riser and a partial riser can join. Give the residual lift a
+    # horizontal shelf. Split both incident faces on the same edge.
+    while True:
+        near=np.min(cKDTree(v[:locked,::2]).query(v[:,::2])[0][f],1)<9
+        bad=f[near & (np.ptp(v[f,1],1)>2.42)]
+        if not len(bad):break
+        t=bad[0]
+        a,b=t[v[t,1].argmin()],t[v[t,1].argmax()]
+        use=np.where((f==a).any(1)&(f==b).any(1))[0]
+        m=len(v)
+        q=v[a]+np.array([.26,.74])[:,None]*(v[b]-v[a])
+        q[:,1]=(v[a,1]+v[b,1])/2
+        v=np.vstack([v,q])
+        extra=[]
+        for j in use:
+            tri=np.roll(f[j],-int(np.argmax(f[j]==a)))
+            if tri[1]==b:
+                f[j]=[a,m,tri[2]]
+                extra.extend([[m,m+1,tri[2]],[m+1,b,tri[2]]])
+            else:
+                f[j]=[a,tri[1],m]
+                extra.extend([[m,tri[1],m+1],[m+1,tri[1],b]])
+        f=np.vstack([f,extra])
     return v,f
