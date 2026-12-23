@@ -54,18 +54,25 @@ Six AC-powered fullscreen runs at 2880 × 1800 measured MC2 at 12.56 / 12.45 / 1
 and SHAKEDOWN at 15.04 / 15.09 / 14.90 ms. The paired median was −2.60 ms. Terrain was the
 largest measured MC2 cost at 4.78 ms. Still awaiting the user's new drive verdict.
 
-## 2026-12-22 (Monte Carlo map merged with main, local branch claude/monte-carlo-combined)
+## 2026-12-22 - Map row lists the Monte Carlo sections, and loads them while the game runs
 
-Grep words: *old dash on the Monte Carlo map*, *winter trees missing until close*, *smoke on snow*.
+- Started with `--mc=N`, the Map row shows the three circuits and MC1-MC9 by name instead of SHAKEDOWN. Picking a section swaps it in through the same rebuild a new stage seed uses (`stage_area.gd` `load_section()`); the ground is made solid at the new start line first. [B] cycles the circuits and the loaded section.
+- Headless: all 12 rows put the car on the named road (off centre 0.11 m at most, settled, one start gate, notes for the right section). The game holds for about 2.6-3.9 s per section on the M1.
+- Started without `--mc`, the row is unchanged (SHAKEDOWN). Crossing between SHAKEDOWN and Monte Carlo still needs a restart.
 
-Astra's map (`ff8fef1`, built on `221d158`) merged into main `d78e835`, so the nine sections run with
-the car model switch, the new dust plumes, the new asphalt smoke and the frame logger. No car physics
-changed. Two places needed both sides' intent, not just one:
-- **ASPHALT SMOKE:** main's column (`smoke_emit_at`) is kept, scaled by Astra's `dry`, so a column
-  built on dry road stops showing on damp, icy or snowy road.
-- **Bare winter trees** now use main's `settle()` fix. They were born with the 10 m swap margin that
-  hid trees 70-90 m from the camera after a re-bake (see 2026-11-26).
-Not driven, and no frame time measured on the combined build.
+## 2026-12-22 - Wired Xbox pad on the Monte Carlo test copy; Y keeps the hairpin leg
+
+- Merged the pad helper and sagi's layout. Y (tap) now asks RoadReset.back_to_road() first, so on stacked hairpins it does not pick the nearest leg on the map.
+- Headless, Turini, legs 12.1 m apart: car left at km 1.300 and stood 1.5 m from the leg at km 1.459 (the nearest on the map); Y put it back at km 1.301. Y held restarts Turini, not SHAKEDOWN.
+- The physical pad was not tested on this copy; button events were simulated.
+
+## 2026-12-22 - Close fog on the Monte Carlo map: mountains hidden, walls split into tiles
+
+- Every mountain "Backdrop" tile (64 on Turini) is in the group `fog_hides`. `layers` is not inherited, so tagging only the parent would have left 63 of them drawn.
+- The walls and buildings were ONE drawn mesh over the whole stage, always in view. They are now 91 tiles of about 90 m with the same 31,951 triangles; the single collider is unchanged.
+- Close fog on then off, three times: fog, camera far (25000 m) and layers came back exactly.
+- Triangles in the chase view, worked out headless from the camera's frustum, WITHOUT trees, shadows or the car, fog off / on: km 0.5 275k / 24k, km 3.0 275k / 28k, the col (km 5.93) 190k / 23k.
+- NOT measured: frame time. NOT looked at: the picture on the Mac. The streamer still builds the road past the fog.
 
 ## 2026-12-22 (Pace notes graded by the driven line; put back on the road after an off)
 
@@ -86,6 +93,13 @@ real hairpins on it. RALLY LOOP and ASPHALT RING notes are bit-identical (hash c
 **SHAKEDOWN changes too**: from mostly 2-3 to mostly 4-6, because its bends turn through few degrees.
 Its old notes had been accepted on a drive, so this needs a drive verdict. Lever: `line_use`.
 
+**Close fog (`close_fog.gd`, [F], OFF by default, M1 cost NOT yet measured).** sagi: fog everything more
+than 20 m below the car, or above it on climbs, and past 100 m, and draw only what is left. Depth fog plus
+Godot's height fog (negative density = fog ABOVE a height), camera far plane at the fog's end, backdrop
+and sky shader off. Drawn on SHAKEDOWN (cloud, chase view): km 0.4 593k -> 309k triangles, 398 -> 272
+draw calls; km 1.74 456k -> 253k, 492 -> 253. Grep words: *trees glow against the fog*, *edge at the end
+of the fog*: Godot 4.4 decodes a background colour twice, so it is encoded twice to match the fog.
+
 **Bumps along the outside of bends, on SHAKEDOWN too.** Grep words: *stair like drops*, *jagged road*,
 *bump on the right edge*, *wall tops jump*. `Centreline.nearest_point()` gave an unsigned `lateral` when
 the nearest road point was a sample itself (outside of a bend: both projections clamp to it and tie).
@@ -101,6 +115,45 @@ still restarts from the start line on fresh tyres. The clock keeps running.
 Not driven yet.
 
 ---
+
+## 2026-12-22, afternoon (pad layout is sagi's own; Y respawns, the menus work from the pad)
+
+Grep words: *pad buttons*, *gear up on A*, *Y respawn*, *hold Y restart*, *d-pad menu*, *A changes gear
+while in the menu*, *handbrake stuck after menu*.
+
+sagi's layout: A gear up, X gear down, B handbrake, Y tap = nearest road, Y hold = restart, right stick
+click = camera, left stick click = look back, View = drive mode, Menu = menu, d-pad moves in it. Clutch
+and ignition had to give up their buttons and moved to LB and RB. Full list in `docs/COMMANDS.md`.
+
+- **Y** (`pad_respawn.gd`): tap uses `place_at()`, so wear, damage and the clock carry on. Hold (0.6 s)
+  sends the ordinary `reset` action, so car, lap timer and dirt patch all restart as with [R].
+- **Menus** (`pad_menu.gd`): works on the HUD menu and the tuning panel, which is now an item in that
+  menu. Godot's focus navigation is not used because it also listens to the arrow keys and left stick,
+  which are steering. The game runs on behind a menu, so d-pad, A and B are taken off the driving
+  actions while one is open. Taking them also releases them, or a held handbrake would stick.
+- **Map picker** (`map_picker.gd`): first row of both menus, in the car picker's style, on sagi's ask.
+  Does what [B] does. Holding left / right does not repeat on it, so it cannot race through maps.
+- Checked headless with simulated presses, 42 checks: every button above, menu navigation, and Y tap
+  and hold on all four tracks (put back 0.03 m from the centreline or closer, facing along the road).
+
+## 2026-12-22, afternoon (wired Xbox pad: listed but dead, now read directly)
+
+Grep words: *controller doesn't work*, *Xbox pad*, *gamepad detected but does nothing*, *is_joy_known*,
+*no gamepad input*.
+
+sagi: "the controller doesnt work yet". Wired Xbox Series X|S pad (045e:0b12), Godot 4.4, macOS 15.0.
+The HUD named the pad, the car ignored it.
+
+- **Not a button mapping.** `is_joy_known()` is false, but Godot 4.4 on macOS passes unmapped pads
+  straight through, already in its own button names. Adding an SDL mapping would scramble them.
+- **macOS drops the input.** In a press test 436 raw reports reached the HID layer and Apple's
+  GameController framework delivered **0** events. macOS's own Xbox driver log still called the pad
+  idle since it was plugged in, 48 minutes earlier, straight after the presses.
+- **Fix:** `tools/xbox_pad/xbox_pad` (small C helper, source beside it) reads the raw reports and
+  sends them to `scripts/xbox_pad.gd`, which feeds them in as normal pad events. It stands down if
+  macOS starts delivering the input itself, and exits with the game.
+- Checked by replaying recorded reports through the real game, headless: throttle 1.0, brake 1.0,
+  steering, handbrake and shift all arrived, car reached 79 km/h. Drive verdict: *"the pad drives now"*.
 
 ## 2026-12-22, afternoon (WRC97 is now the default car)
 
@@ -128,6 +181,31 @@ start and on every `model_changed`. WRC97 dash: (-0.35, 0.71, -0.14), pitch -14,
 out of view, big gauges, bonnet visible. The shifter
 sits by the driver's hip, below and right of the eye - a wider FOV does not reach it; the right-stick
 look-around does.
+
+---
+
+## 2026-12-22 (PR 13 merged into the Monte Carlo map, local test clone)
+
+Grep words: *Turini bumps on the right edge*, *Turini pace notes*, *false reset*, *put back near the stacked legs*.
+
+MC sections now use the by-line pace notes; RoadReset already gets the active section's area. Headless on
+MC2: notes hairpin..6 = 6/8/15/20/6/8/7. Worst right-edge kink 0.548 -> 0.266 m (col, km 5.905), stations
+over 0.2 m 194 -> 1. Scripted drive of the whole stage in three overlapping stretches: 0 resets. Edge case:
+about 3 m past the edge between the stacked legs (km 1.30-1.54) the other leg is nearest, so it resets.
+Not driven.
+
+## 2026-12-22 (Monte Carlo map merged with main, local branch claude/monte-carlo-combined)
+
+Grep words: *old dash on the Monte Carlo map*, *winter trees missing until close*, *smoke on snow*.
+
+Astra's map (`ff8fef1`, built on `221d158`) merged into main `d78e835`, so the nine sections run with
+the car model switch, the new dust plumes, the new asphalt smoke and the frame logger. No car physics
+changed. Two places needed both sides' intent, not just one:
+- **ASPHALT SMOKE:** main's column (`smoke_emit_at`) is kept, scaled by Astra's `dry`, so a column
+  built on dry road stops showing on damp, icy or snowy road.
+- **Bare winter trees** now use main's `settle()` fix. They were born with the 10 m swap margin that
+  hid trees 70-90 m from the camera after a re-bake (see 2026-11-26).
+Not driven, and no frame time measured on the combined build.
 
 ## 2026-12-22 (Astra WRC97 true-size car + interior; car model switch at the top of Tab)
 

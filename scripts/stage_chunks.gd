@@ -481,9 +481,11 @@ func _build_backdrop() -> void:
 				part = MeshInstance3D.new()
 				_backdrop.add_child(part)
 			part.mesh = mesh
+			part.add_to_group("fog_hides")       # every tile: CloseFog hides by `layers`, which children do not inherit
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_backdrop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_backdrop.visible = false            # _scan() shows it once the car is on the stage
+	_backdrop.add_to_group("fog_hides")  # close_fog.gd: only ever seen past the fog
 	add_child(_backdrop)
 	_backdrop_info = {"drop": drop, "ms": float(Time.get_ticks_usec() - t0) / 1000.0}
 

@@ -1,6 +1,6 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-23, all nine Monte Carlo sections (`--mc=1` to `--mc=9`).
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-23, Monte Carlo fix pass 2 with Xbox support, F fog and the live picker (`--mc=1` to `--mc=9`).
 
 All commands run in Terminal on the Mac. `G` below is shorthand for Godot:
 
@@ -24,7 +24,7 @@ Paste that line once per Terminal window, or type the full path each time.
 | Undo the whitespace change `--import` leaves in vehicle_m2.gd | `git checkout scripts/vehicle_m2.gd` |
 
 PRs 5, 8 and 9 are merged, so play `main`. To test the Monte Carlo map with main's car and effects, use the
-local branch **`astra/monte-carlo-sections`** in `~/rally-monte-sections` (see Monte Carlo preview below).
+local branch **`astra/monte-carlo-3`** in `~/rally-monte-carlo-3` (see Monte Carlo preview below).
 
 ## Run the game
 
@@ -42,6 +42,7 @@ Run them plugged in, on a cool Mac. Each goes fullscreen and quits by itself, an
 | What | Command | Time |
 |---|---|---|
 | Rendering systems (shadows, trees, sky, fog, SSAO, glow, resolution) | `"$G" --path ~/rally-sim -- --bench` | ~7 min |
+| Close fog only, off against on | `"$G" --path ~/rally-sim -- --bench "--bench-rows=baseline,CLOSE"` | ~2 min |
 | Dust plumes (old material, Astra, game shader, square vs 8-sided, big vs normal) | `"$G" --path ~/rally-sim -- --bench --bench-plumes` | ~3 min |
 | Only some rows (names starting with these, comma-separated) | add `--bench-rows=baseline,BIG` | |
 | Shorter version of either | add `--bench-quick` | about half |
@@ -71,9 +72,10 @@ python3 tools/framelog_report.py "$HOME/Library/Application Support/Godot/app_us
 | B | next circuit / stage: dirt circle, rally loop, asphalt ring, SHAKEDOWN |
 | C | camera: chase, cockpit, dash, hood |
 | V | look back |
+| F | close fog on / off: past 100 m, or 20 m below you (above you on a climb), nothing is seen or drawn. Distance and height are in the Tab panel |
 | L | time of day: noon, morning, evening, night |
-| Tab | tuning panel (first row: car model - Box car, Astra stylised, Astra WRC97; the game starts in WRC97) |
-| H | HUD menu (keys can be rebound inside it) |
+| Tab | tuning panel (first rows: map, then car model - Box car, Astra stylised, Astra WRC97; the game starts in WRC97) |
+| H | menu: map, HUD, resolution, and the tuning panel (its key can be rebound inside it) |
 | + / - | HUD bigger / smaller |
 | P | debug: puncture a tyre |
 | G | all surface effects off / on |
@@ -81,21 +83,47 @@ python3 tools/framelog_report.py "$HOME/Library/Application Support/Godot/app_us
 | K | dust plume material: game shader, old material, Astra |
 | N | big dust plumes on / off |
 
-The PS4 pad works too. Its layout is in `scripts/world.gd` `_setup_input()`.
+## Gamepad
+
+A PS4 pad or a wired Xbox One / Series pad. Plug it in before or after starting the game.
+
+| Xbox | PS4 | Does |
+|---|---|---|
+| RT / LT | R2 / L2 | throttle / brake |
+| left stick | left stick | steer |
+| left stick click | L3 | look back on / off |
+| right stick | right stick | look around |
+| right stick click | R3 | change camera |
+| A | Cross | gear up |
+| X | Square | gear down |
+| B | Circle | handbrake |
+| Y, tap | Triangle | back onto the nearest road (tyre wear and damage kept, clock keeps running) |
+| Y, hold 0.6 s | Triangle | restart the track, same as R |
+| View (left of the Xbox button) | Share | drive mode |
+| Menu (right of the Xbox button) | Options | open / close the menu |
+| LB | L1 | clutch (manual-clutch mode) |
+| RB | R1 | ignition (restart a stalled engine) |
+| D-pad left / right | same | next circuit / time of day |
+| D-pad up / down | same | HUD bigger / smaller |
+| (none) | touchpad click | next diff preset |
+
+**While a menu is open:** d-pad up / down moves, left / right changes the value, A selects, B goes
+back. Hold the d-pad to run through a long list. The first row picks the map. The tuning panel is inside the menu, under "Car
+model and tuning". The game keeps running behind it, but these buttons no longer reach the car.
 
 ## Monte Carlo preview
 
-Worktree `/Users/sgyzrbl/rally-monte-sections` on the local branch `astra/monte-carlo-sections`: the eight-section follow-up to the approved MC2 build. Keep the original checkout separate.
+Worktree `/Users/sgyzrbl/rally-monte-carlo-3` on the local branch `astra/monte-carlo-3`: the eight-section follow-up to the approved MC2 build. Keep the original checkout separate.
 
 ```sh
-cd /Users/sgyzrbl/rally-monte-sections
+cd /Users/sgyzrbl/rally-monte-carlo-3
 git status -sb
 G=/Applications/Godot.app/Contents/MacOS/Godot
 "$G" --headless --path . --import
 "$G" --path . -- --mc=2
 ```
 
-The launch argument selects a single imported stage in the fourth slot. MC2 starts 45 m before the timed gate. B cycles through DIRT CIRCLE, RALLY LOOP, ASPHALT RING and the selected stage. R resets the car. Tab opens tuning, including MC line cleaning and MC fresh ice grip. The SHAKEDOWN generator sliders and portal are inactive in imported sessions. Numbers 1–9 select a single section. MC1–MC4 start with MC winter at 0.48. MC5–MC9 start at 0.66, an inferred colder morning on the Sisteron route. Use Tab to change it. Launch without an MC argument for SHAKEDOWN. The original MC2 worktree is still at `~/rally-monte-carlo-2`.
+The Map row in H or Tab switches sections and resets the weather to the selected section’s default. The launch argument selects a single imported stage in the fourth slot. MC2 starts 45 m before the timed gate. B cycles through DIRT CIRCLE, RALLY LOOP, ASPHALT RING and the selected stage. R resets the car. Tab opens tuning, including MC line cleaning and MC fresh ice grip. The SHAKEDOWN generator sliders and portal are inactive in imported sessions. Numbers 1–9 select a single section. MC1–MC4 start with MC winter at 0.48. MC5–MC9 start at 0.66, an inferred colder morning on the Sisteron route. Use Tab to change it. Launch without an MC argument for SHAKEDOWN. The original MC2 worktree is still at `~/rally-monte-carlo-2`.
 
 | Argument | Stage |
 |---|---|

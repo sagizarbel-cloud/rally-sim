@@ -108,6 +108,20 @@ func _regenerate(p: Array) -> void:
 	def.design_speed_kmh = float(p[3])
 	gen = StageGen.new(def)
 	gen.generate()
+	_rebuild()
+
+## Swap the imported section while the game runs: the same rebuild a new stage seed gets. The car is
+## about to be put on the new start line, so that is where the ground must be solid first.
+func load_section(index: int) -> void:
+	gen = load("res://scripts/monte_road.gd").new(def)
+	gen.read_section(index)
+	_prime_at_start = true
+	_rebuild()
+	_prime_at_start = false
+
+var _prime_at_start := false
+
+func _rebuild() -> void:
 	_np_x = INF                          # the memo answers for the OLD road until this is cleared
 	_np_z = INF
 	_corridor.clear()
@@ -425,6 +439,8 @@ func _prime_point() -> Vector3:
 	## the stage, which would leave the car over ground that had not been built yet.
 	## (When the car is on SHAKEDOWN, world.gd also respawns it, because the road it was driving no
 	## longer exists - a new seed is a new road, not a repaint of the old one.)
+	if _prime_at_start:
+		return spawn_transform().origin
 	if car != null and in_area(car.global_position.x, car.global_position.z):
 		return car.global_position
 	if gen != null and gen.centreline != null:

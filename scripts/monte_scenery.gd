@@ -77,6 +77,42 @@ void fragment() {
 	mi.create_trimesh_collision()
 	var shape: ConcavePolygonShape3D = mi.get_child(0).get_child(0).shape
 	shape.backface_collision = true
+	_split(mi, mat)
+
+# One mesh for the whole stage is always "in view", so every wall was drawn, and twice more for the
+# shadow map, wherever the car was. Same triangles in 90 m pieces: the renderer skips the unseen ones.
+func _split(whole: MeshInstance3D, mat: Material) -> void:
+	var src := whole.mesh.surface_get_arrays(0)
+	var v: PackedVector3Array = src[Mesh.ARRAY_VERTEX]
+	var n: PackedVector3Array = src[Mesh.ARRAY_NORMAL]
+	var c: PackedColorArray = src[Mesh.ARRAY_COLOR]
+	var cells := {}
+	for i in range(0, v.size(), 3):
+		var key := Vector2i(floori(v[i].x / 90.0), floori(v[i].z / 90.0))
+		if not cells.has(key):
+			cells[key] = PackedInt32Array()
+		cells[key].append(i)
+	for key in cells:
+		var pv := PackedVector3Array()
+		var pn := PackedVector3Array()
+		var pc := PackedColorArray()
+		for i in cells[key]:
+			pv.append_array(v.slice(i, i + 3))
+			pn.append_array(n.slice(i, i + 3))
+			pc.append_array(c.slice(i, i + 3))
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = pv
+		arr[Mesh.ARRAY_NORMAL] = pn
+		arr[Mesh.ARRAY_COLOR] = pc
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var part := MeshInstance3D.new()
+		part.name = "Scenery_%d_%d" % [key.x, key.y]
+		part.mesh = mesh
+		part.material_override = mat
+		area.add_child(part)
+	whole.mesh = null            # its collision body stays
 
 func _building(house: Array) -> void:
 	var ring := PackedVector2Array()
