@@ -20,6 +20,14 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-23 (Monte Carlo — false resets 3 m from the edge and humps on the descent)
+
+The independent MC3 profile showed a 24% drop near km 1.02. The terrain returns fell 35.8% over 10 m against a 9.8% road survey. Corrected grade is 9.3%. Shoulder tracking retained an anchor more than 1.5 km behind on MC4. Both 3 m sweeps now finish without a reset on MC2, MC3 and MC4, while wrong-deck landings still reset. The whole-face probe found a 12.829 m wall on MC4 at km 3.102. Its section maximum is now 4.42 m, still above the 2.5 m check. The sky seam used mipmapped panorama sampling. Evening red hotels and black night windows came from applying tint twice.
+
+## 2026-12-23 (Monte Carlo — crowds missing, tall cliffs and jumping wheel tracks)
+
+The spectator bake lost the 5,000 m world translation when aligning the feet. Each person now has a foot-height, asphalt clearance and intervening barrier check. On MC2 the bank test rejected 532,620 samples on 945f43d after replacing the rock material exemption with a geometric test. The col line moved up to 1.37 m per metre. The new maximum is 0.221 m/m rounded up. The km 3.17 left barrier leaked two hits. MC2 held all 80 in the first revision. On the latest shorter rails, four of the five targeted km 3.17 launches stayed within bounds. The fastest passed the end, where the exit-side trace measured zero continuous coverage. See [all nine results](docs/MC_FIX2.md) for the remaining impact failures, visuals and timing conditions.
+
 ## 2026-12-23 (Monte Carlo — faster to cut onto snow than stay on asphalt)
 
 At winter 0.75 the fixed 0.80 shoulder beat at least one road sample in 10,796 of 12,228 comparisons on MC2. Uncleaned soil now follows the local freeze curve. All nine sections passed the six-weather check.

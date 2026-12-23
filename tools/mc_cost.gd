@@ -41,14 +41,37 @@ func run() -> void:
 	road=world._stage_area.gen
 	car.freeze=true
 	world.get_node("RoadReset").set_physics_process(false)
-	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED
+	root.content_scale_size=Vector2i.ZERO
+	root.borderless=true
+	root.position=DisplayServer.screen_get_position()
+	root.size=DisplayServer.screen_get_size()
+	root.grab_focus()
+	await process_frame
+	root.mode=Window.MODE_FULLSCREEN
+	await create_timer(1.0).timeout
+	# macOS may report a smaller presentation area even in fullscreen.
+	# Render the full native scene, then fit the resulting texture.
+	root.content_scale_aspect=Window.CONTENT_SCALE_ASPECT_KEEP
+	root.content_scale_mode=Window.CONTENT_SCALE_MODE_VIEWPORT
+	root.content_scale_size=Vector2i(2880,1800)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps=0
-	for j in 80:
+	var deadline:=Time.get_ticks_msec()+5500
+	var stable:=0
+	while Time.get_ticks_msec()<deadline and stable<90:
 		await process_frame
+		var actual:=root.get_texture().get_size()
+		if actual==Vector2(2880,1800) and DisplayServer.screen_get_size()==Vector2i(2880,1800):
+			stable+=1
+		else:
+			stable=0
+		if Engine.get_process_frames()%120==0:
+			print("SETTLE ",actual," ",DisplayServer.screen_get_size()," ",DisplayServer.window_get_size())
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	print("SCREEN ",root.size," scale=",root.scaling_3d_scale)
-	if root.size!=Vector2i(2880,1800) or not is_equal_approx(root.scaling_3d_scale,1.):
+	var rendered := Vector2(root.get_texture().get_image().get_size())
+	print("SCREEN ",rendered," window=",DisplayServer.window_get_size()," mode=",DisplayServer.window_get_mode()," scale=",root.scaling_3d_scale)
+	if stable<90 or rendered!=Vector2(2880,1800) or DisplayServer.window_get_mode() not in [DisplayServer.WINDOW_MODE_FULLSCREEN,DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN] or not is_equal_approx(root.scaling_3d_scale,1.):
 		quit(1)
 		return
 	var stages: Array=[]

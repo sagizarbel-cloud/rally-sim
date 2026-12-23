@@ -1,6 +1,8 @@
 # Rally Sim — Roadmap & Working Notes
 
-_Last updated: 2026-07-28. Living document — future sessions should read this first, then verify against current code._
+_Last updated: 2026-12-23. Living document — future sessions should read this first, then verify against current code._
+
+**2026-12-23 • Monte Carlo fix pass 2.** Use local branch `astra/monte-carlo-3` in `~/rally-monte-carlo-3`. See [the verification record](MC_FIX2.md) and [local commands](COMMANDS.md#monte-carlo-fix-pass-2). Driving feel still needs a human verdict.
 
 **2026-12-23 • Prompt 2 on astra/monte-carlo-sections.** The user approved the MC2 approach and authorised the other eight sections. Follow [the launch commands](COMMANDS.md#monte-carlo-preview) in `~/rally-monte-sections`. See the [drive results, frame measurements and outstanding survey failures](MC_SECTIONS.md). The earlier MC2 review remains available separately.
 
