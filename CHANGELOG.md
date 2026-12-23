@@ -35,7 +35,21 @@ sagi asked for three measurements, defaults unchanged, and drives before anythin
   menu, which now lists shares of the window instead of line counts (60% = the old 1080 lines; a
   saved old choice carries over). HUD stays at full sharpness. Default 100%.
 
-M1 numbers: to be added when the runs are done.
+M1 numbers (2026-12-23, 23:04-23:41, SHAKEDOWN forest path, noon, 2880x1800, uncapped, 4 min cooling
+before each run, drift under 0.2 ms in all seven; median ms per frame):
+
+| | ms | against today |
+|---|---|---|
+| Today (pre-pass on, hashed noise, 100%) | 15.0-15.3 | |
+| Depth pre-pass off (two launches each way) | 14.5-14.7 | about -0.5 |
+| ... with no trees drawn, on -> off | 12.5 -> 12.2 | about -0.3 |
+| Ground noise from the texture (4 rows) | 14.7 | about -0.3 |
+| 3D at 89% / 80% / 70% | 12.7 / 11.2 / 9.5 | -2.2 / -3.8 / -5.5 |
+
+Pre-pass off did NOT make the trees dearer on this path. With it off the "+ SSAO" row costs about
+0.1 ms instead of 3.0-3.3, which is the sign SSAO is not running. At 100% the slowest 5% of frames
+take over 17 ms (a missed 60 fps refresh); at 89% they are under 15 ms. Monte Carlo not run yet.
+Waiting for sagi's drive on the ground texture and the resolution.
 
 ## 2026-12-22, afternoon (WRC97 is now the default car)
 
