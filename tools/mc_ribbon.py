@@ -400,10 +400,10 @@ if id in range(1,10):
         if avoid.intersects(sh.LineString(q)):continue
         for j in [0,2,4]:
             xy0=q[j:j+2]
-            feet=xyz(xy0,z[j:j+2]-.06)
             delta=xy0[1]-xy0[0]
             if norm(delta)<.25:continue
-            feet[:,::2]=xy0.mean(0)+np.outer([-.31,.31],delta/norm(delta))
+            foot=xy0.mean(0)+np.outer([-.31,.31],delta/norm(delta))
+            feet=xyz(foot,at(*foot.T).filled(-500)-.04)
             band=(groups+j)%5
             front=pair(feet,feet+[0,1.77,0])
             mesh('fans',front,faces(2),np.c_[np.repeat([band/5,(band+1)/5],2),[1,0,1,0]])

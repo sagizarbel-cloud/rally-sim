@@ -97,6 +97,21 @@ assert not sh.contains_xy(road,*xz(trees).reshape(-1,2).T).any()
 for key in ('fans','grove'):
     if batches[key]:
         assert not sh.intersects(road,sh.linestrings(xz(triangles([key])))).any(),key
+# For every individual boot, the nearest road edge must lie beyond
+# a real barrier segment. All three use world XZ, including the -5 km offset.
+if batches['fans']:
+    boots=np.vstack([v[uv[:,1]>.5] for v,uv,a,c,f in batches['fans']])
+    from shapely.ops import nearest_points
+    rails=sh.MultiLineString(list(segments))
+    sh.prepare(rails)
+    ranges=[]
+    for boot in boots:
+        foot,edge=nearest_points(sh.Point(xz(boot)),road)
+        path=sh.LineString([foot,edge])
+        assert 1.0<path.length<3.1 and rails.intersects(path),(boot,path.length)
+        ranges.append(path.length)
+    assert abs(boots[:,1]-height(*xz(boots).T)).max()<.09
+    print("Fans behind barriers",len(boots)//2,"range",min(ranges),max(ranges))
 feet=[]
 for v,uv,a,c,f in batches['plinth']:
     # Bottom ring of the stepped wall is always the first vertex in each pair.
