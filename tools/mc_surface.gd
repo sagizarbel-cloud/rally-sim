@@ -13,6 +13,44 @@ class Settings:
 func _initialize() -> void:
 	call_deferred("run")
 
+# Build an independent probe from the welded collider. Neither material names
+# nor runtime collision masks confer an exemption. A retaining course has
+# a steep face, a bounded rise, and a nonzero run with an upward-facing normal.
+func collect_courses(ch: Node) -> void:
+	var tris := PackedVector3Array()
+	for obj in ch.get_children():
+		if not obj is StaticBody3D or (obj.collision_layer & 4)==0:
+			continue
+		var cs0 := obj.get_child(0) as CollisionShape3D
+		if cs0==null or not cs0.shape is ConcavePolygonShape3D:
+			continue
+		var points: PackedVector3Array = cs0.shape.get_faces()
+		for i in range(0,points.size(),3):
+			var a := points[i]
+			var b := points[i+1]
+			var c := points[i+2]
+			var rise := maxf(a.y,maxf(b.y,c.y))-minf(a.y,minf(b.y,c.y))
+			if rise<.16 or rise>2.45:
+				continue
+			var normal := (b-a).cross(c-a).normalized()
+			if absf(normal.y)>.707107 or absf(normal.y)<.00001:
+				continue
+			tris.append(a)
+			tris.append(b)
+			tris.append(c)
+	if tris.is_empty():
+		return
+	var body := StaticBody3D.new()
+	body.collision_layer=16
+	body.collision_mask=0
+	var cs := CollisionShape3D.new()
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(tris)
+	shape.backface_collision=true
+	cs.shape=shape
+	body.add_child(cs)
+	ch.add_child(body)
+
 func run() -> void:
 	var area := StageArea.new()
 	area.def = StageDef.new()
@@ -44,6 +82,7 @@ func run() -> void:
 		area.collision_layer = 5
 	else:
 		ch.call("load_test_corridor")
+	collect_courses(ch)
 	var car := Settings.new()
 	area.car = car
 	var gm := GroundMap.new(car)
@@ -77,7 +116,6 @@ func run() -> void:
 		var rise := 0.0
 		for signum in [-1,1]:
 			var history := PackedFloat32Array([0,0,0,0])
-			var panels := 0
 			for j in range(-ceili(w*4),33):
 				var d := maxf(w+j*0.25,0.0)
 				var q := pos+side*d*float(signum)
@@ -97,14 +135,29 @@ func run() -> void:
 					bumps += int(error>0.03)
 					peak = maxf(peak,error)
 				if j >= 0:
-					ray.collision_mask = 8
-					var face := space.intersect_ray(ray) if strip else {}
-					ray.collision_mask = 4
-					panels = ((panels<<1) | int(not face.is_empty() and absf(face.position.y-y)<.025)) & 31
-					if j >= 4 and panels==0:
+					if j>=4:
 						var change := absf(y-history[j%4])
-						rise = maxf(rise,change)
-						steep += int(change>0.3)
+						var covered := false
+						if change>.30:
+							# Crossing the face sideways catches real narrow risers
+							# even if all vertical sample rays landed on treads.
+							ray.collision_mask=16
+							# At either extreme a probe can graze only the
+							# toe or coping. Include both ends of the interval.
+							for fraction in [.5,.15,.85,.01,.99,.33,.67]:
+								ray.from=q
+								ray.from.y=lerpf(y,history[j%4],float(fraction))
+								ray.to=ray.from-side*float(signum)
+								if not space.intersect_ray(ray).is_empty():
+									covered=true
+									break
+							ray.collision_mask=4
+						if not covered:
+							rise=maxf(rise,change)
+							if change>.30:
+								steep+=1
+								if steep<=8:
+									print("BARE ",m," side=",signum," outside=",j*.25," change=",change)
 					history[j%4] = y
 			if n%4==0:
 				var outer: Vector3 = pos+side*(w+0.35)*float(signum)

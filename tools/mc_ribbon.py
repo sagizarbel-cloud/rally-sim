@@ -195,44 +195,29 @@ ey=(weight*by[ii]).sum(1)/weight.sum(1)
 d0=dd[:,0]
 rise=y-ey
 graded=ey+.145*d0*np.tanh(rise/4)
-t=np.clip((d0-10)/(10+np.minimum(abs(rise)*.45,12)),0,1)
+if id==5:
+    # Ease the right drainage bank approaching the switchback at 4.854.
+    # Blend the fill over 48 m, retaining the surveyed shoulder level.
+    pocket=np.clip((24-abs(station[ix]-4854))/14,0,1)
+    right=np.sum((q-p[ix])*r[ix],1)>0
+    graded+=(ey-graded)*pocket*right
+t=np.clip((d0-11)/(10+np.minimum(abs(rise)*.45,12)),0,1)
 y=graded+(y-graded)*t*t*(3-2*t)
 v=xyz(points,np.r_[by,y])
 def slopes(v,f):
     a,b,c=v[f].transpose(1,0,2)
     normal=np.cross(c-a,b-a)
     return normal/np.maximum(norm(normal)[:,None],1e-10)
-normal=slopes(v,f)
-# Retain steep terrace transitions between decks. Each exposed panel has
-# a recessed toe and a projecting coping, welded to its perimeter. Split
-# tall panels at metre intervals to avoid stretched ground facets.
-near=cKDTree(border).query(points)[0][f].min(1)<9
-retain=near & (normal[:,1]<1/np.hypot(1,.28))
-cut=(~near)&(normal[:,1]<2**-.5)&(tree.query(points[f].mean(1))[0]<42)
-def panels(v,f,sel):
-    faces=f[sel]
-    # Inset course around the panel. Offset only the interior, never a
-    # shared boundary with earth or another course.
-    a=v[faces]
-    centre=a.mean(1,keepdims=True)
-    ring=.72*a+.28*centre
-    rise=a[:,:,1]-centre[:,:,1]
-    ring[:,:,1]+=.21*rise
-    vi=np.arange(ring.size//3).reshape(-1,3)+len(v)
-    tail=[vi]
-    for j in range(3):
-        h=(j+1)%3
-        tail.extend([np.c_[faces[:,j],faces[:,h],vi[:,j]],np.c_[faces[:,h],vi[:,h],vi[:,j]]])
-    return np.vstack((v,ring.reshape(-1,3))),np.vstack(tail)
-v,ret=panels(v,f,retain)
-v,led=panels(v,f,cut)
-f=np.vstack([f[~(retain|cut)],ret,led])
+from mc_terraces import benches
+v,f=benches(v,f,len(border),cKDTree(border).query(points)[0])
 points=v[:,[0,2]]+[0,5000]
 normal=slopes(v,f)
+near=cKDTree(border).query(points)[0][f].min(1)<9
+steep=(normal[:,1]<2**-.5)
 kind=np.zeros(len(f),int)
-kind[-len(ret)-len(led):]=1
-if len(led):kind[-len(led):]=2
-print("retaining panels",retain.sum(),"rock panels",cut.sum())
+kind[steep & near]=1
+kind[steep & ~near & (tree.query(points[f].mean(1))[0]<42)]=2
+print('retaining',sum(kind==1),'max face',np.ptp(v[f[kind==1],1],1).max(initial=0))
 # Bake hillside aspect and forest cover on the common terrain vertices.
 shade=np.zeros(len(v))
 count=np.zeros(len(v))
@@ -245,7 +230,16 @@ mask=tree.query(points)[0]
 woodland=ground(points,True)>0
 forest_colour=np.where(mask<130,woodland,np.clip((1940-v[:,1])/460,0,1)*np.clip(shade,0,1))
 forest_colour*=np.clip((mask-18)/24,0,1)
-shade*=np.where(mask>110,.75+.14*np.sin(v[:,1]*.13),1)
+# Diffuse the slope colour over the coarse shell to hide facet boundaries.
+from scipy.sparse import csr_matrix
+i,j=np.vstack([f[:,[0,1]],f[:,[1,2]],f[:,[2,0]]]).T
+nbr=csr_matrix((np.ones(len(i)),(i,j)),shape=(len(v),len(v)))
+nbr=nbr+nbr.T
+denom=np.maximum(1,np.asarray(nbr.sum(1)).ravel())
+fade=np.clip((mask-72)/110,0,1)
+for _ in range(5):
+    shade+=fade*(nbr@shade/denom-shade)*.68
+shade*=1.-.29*fade
 # Snow retention follows elevation, January aspect, and forest shade.
 # Encode the same local winter potential as the road, with snow
 # collecting on shaded ground away from the plough.
@@ -267,32 +261,59 @@ if id in range(1,10):
     ti=mt.Triangulation(*points.T,f)
     at=mt.LinearTriInterpolator(ti,v[:,1])
     for side,edge,y,mid,reach in barriers:
-        drop=np.max([y-ground(edge+r*side*t) for t in range(1,6)],0)
-        for t in np.arange(.25,5.01,.25):
+        # Judge the actual graded surface, including between the
+        # one-metre stations. Do not resurrect the pre-earthwork cliff.
+        def fall(t):
             q=edge+r*side*t
-            drop=np.maximum(drop,y-at(*q.T).filled(y))
-        protect=maximum_filter1d((drop>1.45)|(structures>0),29) if id!=2 else maximum_filter1d(drop>1.45,29)
+            return y-at(*q.T).filled(y)
+        drop=np.maximum.reduce([fall(t) for t in np.arange(.125,5.13,.125)])
+        approach=np.maximum.reduce([fall(t) for t in (6,7,8)])
+        beyond=np.maximum.reduce([fall(t) for t in (10,12,14,15)])
+        protect=(drop>1.60)|((approach>1.06)&(beyond>2.9))|(structures>0)
+        for fraction in [.25,.5,.75]:
+            offset=edge[:-1]*(1-fraction)+edge[1:]*fraction
+            offset_y=y[:-1]*(1-fraction)+y[1:]*fraction
+            step=(r[:-1]*(1-fraction)+r[1:]*fraction)*side
+            for t in np.arange(.25,5.01,.25):
+                high=offset_y-at(*(offset+step*t).T).filled(offset_y)>1.85
+                protect[:-1]|=high
+                protect[1:]|=high
+        # Extend the downstream end by one second of travel at 90 km/h.
+        protect=maximum_filter1d(protect,37,origin=8)
         assert not np.any((drop>2)&~protect)
         print('barriers',side,'required',sum(drop>2),'protected',sum(protect))
         # Find flat spectator pockets on the protected side of long runs.
         village=cKDTree([np.mean(foot,0) for height,foot in info['buildings']]).query(edge)[0]<45
         targets=(village|(abs(k)>.07)|((id==2)&(station>5700)))
         last_s=-300
-        for j in np.flatnonzero(targets & protect):
-            if j<12 or j>n-12 or s[j]-last_s<260 or not protect[j-10:j+11].all():continue
+        for j in np.flatnonzero(targets):
+            if j<12 or j>n-12 or s[j]-last_s<260:continue
             group=np.arange(j-3,j+4)
             q=edge[group]+side*r[group]*2.15
             z=at(*q.T).filled(-500)
             if np.ptp(z)>.75 or np.max(abs(z-y[group]))>.64:continue
             if poly.distance(sh.LineString(q))<.42:continue
+            # A spectator pocket needs a short crowd rail even on level ground.
+            if any(sh.Polygon(foot).distance(sh.LineString(q))<4 for ht,foot in info["buildings"]):continue
+            # Cover the exit of a turn too. A deflected car can leave
+            # the opposite side of the road on a reverse curve.
+            exit_length=36 if np.max(abs(k[j-12:j+12]))>.025 else 16
+            protect[j-12:j+exit_length]=True
             fans.append((q,z))
             last_s=s[j]
+        # Close short interruptions without manufacturing long runs.
+        from scipy.ndimage import binary_closing
+        protect|=binary_closing(protect,np.ones(15,bool))
         for run in np.split(np.arange(n),np.flatnonzero(np.diff(protect))+1):
             if not protect[run[0]] or len(run)<3:continue
             stone=np.mean(abs(k[run])>.045)>.13
             base=xyz(mid,y-.15*reach)[run]
             end=np.minimum(np.arange(len(run)),np.arange(len(run))[::-1])
-            top=base+np.c_[end*0,(.93 if stone else .89)*np.clip(end/3,.2,1),end*0]
+            top=base+np.c_[end*0,(1.08 if stone else 1.03)*np.clip(end/3,.2,1),end*0]
+            # Slight inward batter gives sliding contact a downward
+            # component instead of lifting the chassis on the rail.
+            lip=np.minimum(.16,reach[run]*.25)
+            top[:,::2]-=side*r[run]*lip[:,None]
             base[:,1]-=.04
             uv=np.c_[np.repeat(s[run]/(3 if stone else 2),2),np.tile([1,0],len(run))]
             mesh('stone' if stone else 'beam',pair(base,top),faces(len(run)),uv)
@@ -351,12 +372,15 @@ if id in range(1,10):
         eave=max(np.median(base_y)+max(high,2.3),base_y.max()+.65)
         # Stepped stone plinth meets the facade on each terrace.
         floor=np.maximum(base_y-.06,eave-min(max(high,2.5),9))
-        floor=np.minimum(eave-.38,np.ceil(floor*2)/2)
+        floor=np.minimum(np.minimum(eave-.38,base_y+1.15),np.ceil(floor*2)/2)
         base=xyz(pts,base_y-.11)
         upper=xyz(pts,np.full(len(pts),eave))
         join=xyz(pts,floor)
         mesh('plinth',pair(base,join),faces(len(pts)),np.c_[np.repeat(u*3,2),-pair(base,join)[:,1]/2.5],size=240)
-        uv=np.c_[np.repeat(u,2),np.tile([1,0],len(u))]
+        # Keep sill heights level. Long hotels have multiple window bays.
+        bays=max(1,round(np.mean(norm(np.diff(corners,axis=0)))/11))
+        uv=np.c_[np.repeat(u*bays+(house_id%3)/3,2),pair((eave-floor)/6,np.zeros(len(u)))]
+        uv[:,0]+=10*(house_id%4)
         mesh('front',pair(join,upper),faces(len(pts)),uv,size=240)
         top=xyz(corners[:4],np.full(4,eave))
         span=norm(corners[1]-corners[0])
@@ -421,7 +445,9 @@ if id in range(1,10):
     top=base.copy()
     top[:,1]+=height
     frost=np.clip((base[:,1]-990)/650-rows[ix,4]*.13,0,.9)
-    band=2*(h[ix]>base[:,1]+4).astype(int)+(rng.random(len(q))<(.37 if id==2 else frost))
+    band=2*(h[ix]>base[:,1]+4).astype(int)
+    # Stable asymmetric canopy widths. Stop either edge short of the road.
+    tilt=rng.uniform(-.16,.16,len(q))[:,None]
     assert np.all(np.isfinite(base))
     assert not np.any(sh.contains_xy(sh.union_all(houses),*q.T))
     # Solid boles only within recovery distance. No mesh is drawn for them.
@@ -433,8 +459,8 @@ if id in range(1,10):
         if turn==0:
             theta0=np.arctan2(r[ix,0],-r[ix,1])+rng.uniform(-.48,.48,len(q))
         theta=theta0+turn
-        side=np.c_[np.cos(theta),theta*0,np.sin(theta)]*np.minimum(height*.25,clearance+.02)[:,None]
-        verts=np.stack((base-side,base+side,top-side,top+side),1)
+        side=np.c_[np.cos(theta),theta*0,np.sin(theta)]*np.minimum(height*.245,clearance*.84)[:,None]
+        verts=np.stack((base-side,base+side,top-side+tilt*side,top+side+tilt*side),1)
         uv=np.stack([np.c_[(j+a)/5,(band+b)/4] for a,b in [(.01,.99),(.99,.99),(.01,.01),(.99,.01)]],1)
         mask=dist<40
         mesh('trees',verts[mask].reshape(-1,3),np.arange(mask.sum())[:,None]*4+[0,1,2,2,1,3],uv[mask].reshape(-1,2))
@@ -453,11 +479,11 @@ if id in range(1,10):
         mesh('grove',pair(base,top),ff,uv)
     exclusion=sh.union_all(houses)
     for sign in [-1,1]:
-        for distance in (29,46,72,98):
+        for distance in (28,43,64,87,113,148):
             q=p[::10]+sign*r[::10]*distance
             dist,jj=tree.query(q)
             keep=(dist>width[jj]+16)&~sh.contains_xy(exclusion,*q.T)&(ground(q,True)>0)
-            strip(q,keep,19 if distance>40 else 15)
+            strip(q,keep,22 if distance>40 else 15)
     # The forest inventory omits narrow field boundaries. Use IGN linear hedges.
     hedge=json.loads((Path('.mc-cache')/(name+'haie.json')).read_text())
     lines=[]
