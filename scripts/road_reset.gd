@@ -30,6 +30,8 @@ var last_reason := ""
 var _tick := 0
 var _have := false
 var _road_s := 0.0                        ## arc length where the car was last on the road
+var _leg_s := 0.0
+var _leg_travel := 0.0
 var _off_dist := 0.0                      ## metres driven since then
 var _last_p := Vector3.ZERO
 var _over_t := 0.0
@@ -61,20 +63,57 @@ func _physics_process(delta: float) -> void:
 			return                            # not seen on this road yet: nowhere to put it back
 		_have = true
 		_road_s = s
+		_leg_s = s
+		_leg_travel = 0.
 		_off_dist = 0.0
 		_over_t = 0.0
 		return
 	_off_dist += moved
+	_leg_travel += moved
+	# On the inside of a bend the car travels a shorter arc than the
+	# centreline. Account for the missing arc (offset times turn angle).
+	if area.imported:
+		var turning: float=absf(float(np.curvature)*float(np.lateral))
+		_leg_travel+=moved*minf(turning,1.)
+	# Follow the same leg along its shoulder without moving the manual
+	# recovery point. A switchback shortcut can shorten the travelled arc.
+	if area.imported and absf(np.lateral)<=maxf(6.1,np.width*.5+3.1) and (absf(s-_leg_s)<=_leg_travel+leg_skip_m or (_leg_travel>leg_skip_m and absf(s-_leg_s)<1.5*_leg_travel)):
+		var local: Dictionary=cl.point_at(s)
+		if absf(p.y-local.pos.y)<1.6:
+			_leg_s=s
+			_leg_travel=0.
 	_over_t = _over_t + delta * float(EVERY) if car.global_transform.basis.y.y < 0.35 else 0.0
 	if _over_t >= overturned_s:
 		_put_back(cl, "overturned")
 	elif outside > off_road_m:
 		_put_back(cl, "%.0f m off the road" % outside)
-	elif outside <= 0.0 and absf(s - _road_s) > _off_dist + leg_skip_m:   # ON the other leg, not just nearer it
+	elif outside <= 0.0 and absf(s - _leg_s) > _leg_travel + leg_skip_m:   # ON the other leg, not just nearer it
+		# In plan view a car on the upper shoulder can already be
+		# "on" the lower deck. Require arrival at its elevation too.
+		if area.imported:
+			var deck: Dictionary = cl.point_at(s)
+			if absf(p.y - deck.pos.y) > 1.6 or _near_own_verge(cl,p):
+				return
 		_put_back(cl, "fell to another leg of the road")
 	elif outside <= 0.0:
 		_road_s = s
+		_leg_s = s
+		_leg_travel = 0.
 		_off_dist = 0.0
+
+# Only run on a proposed jump. Test reachable pavement in three
+# dimensions, allowing the body height and crossfall above its deck.
+func _near_own_verge(cl: Centreline,p: Vector3) -> bool:
+	var reach := _leg_travel + leg_skip_m
+	var last := minf(cl.length(),_leg_s+reach)
+	var test := maxf(0.,_leg_s-reach)
+	while test <= last:
+		var q: Dictionary=cl.point_at(test)
+		var offset: Vector3=p-q.pos
+		if absf(offset.y)<1.6 and Vector2(offset.x,offset.z).length()<=maxf(6.1,q.width*.5+3.1):
+			return true
+		test+=.75
+	return false
 
 ## The driver asks for it (Y on the pad): the nearest point of the road the car was ON. Nearest road by
 ## map position alone can be the other leg of a stacked hairpin. False = no stage road seen yet.
@@ -108,6 +147,8 @@ func _place(cl: Centreline, s: float, why: String) -> void:
 	var o := Vector3(pos.x, float(area.height_at(pos.x, pos.z)) + 1.0, pos.z)
 	car.place_at(Transform3D(Basis(), o).looking_at(o + Vector3(h.x, 0.0, h.y), Vector3.UP))
 	_last_p = o
+	_leg_s=s
+	_leg_travel=0.
 	_off_dist = 0.0
 	_over_t = 0.0
 	resets += 1
