@@ -1,4 +1,4 @@
-> Historical first pass. See [MC2 review](MC2_REVIEW.md) for the current road, visual assets and results.
+> Historical first pass. See [MC2 review](MC2_REVIEW.md) for the shared road and visual assets and [section results](MC_SECTIONS.md) for the eight subsequent builds.
 
 # Monte Carlo survey preview
 

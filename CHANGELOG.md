@@ -22,6 +22,8 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ## 2026-12-23 (Monte Carlo sections — tunnel roof hits, twisted pavement and jagged snow boundary)
 
+All eight scripted drives reached the finish. Opening medians were 10.05–12.19 ms against 15.12 ms on SHAKEDOWN at 2880 × 1800. [Section results](docs/MC_SECTIONS.md) cover the six outstanding survey failures, comparison images and test logs.
+
 The user said the MC2 strategy worked and authorised Prompt 2. The eight new sections use
 the same road and tyre path. The survey gives 4 m for MC5 and MC6, and 3–4 m on MC7–MC9.
 A 0.48 winter setting left Fontbelle almost dry. The route-wide Sisteron launch setting is

@@ -2,7 +2,7 @@
 
 _Last updated: 2026-07-28. Living document — future sessions should read this first, then verify against current code._
 
-**2026-12-23 • Prompt 2 on astra/monte-carlo-sections.** The user approved the MC2 approach and authorised the other eight sections. Follow [the launch commands](COMMANDS.md#monte-carlo-preview) in `~/rally-monte-sections`. The earlier MC2 review remains available separately.
+**2026-12-23 • Prompt 2 on astra/monte-carlo-sections.** The user approved the MC2 approach and authorised the other eight sections. Follow [the launch commands](COMMANDS.md#monte-carlo-preview) in `~/rally-monte-sections`. See the [drive results, frame measurements and outstanding survey failures](MC_SECTIONS.md). The earlier MC2 review remains available separately.
 
 **2026-12-22 • MC2 drive review on astra/monte-carlo-2.** [Results and outstanding checks](MC2_REVIEW.md).
 All nine imported roads use baked strips. Only MC2 has the scenery pass.
