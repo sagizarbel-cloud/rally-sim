@@ -293,8 +293,14 @@ if id in range(1,10):
                 high=offset_y-at(*(offset+step*t).T).filled(offset_y)>1.85
                 protect[:-1]|=high
                 protect[1:]|=high
-        # Extend the downstream end by one second of travel at 90 km/h.
-        protect=maximum_filter1d(protect,37,origin=8)
+        # Only the short terminal tapers may extend beyond a hazard.
+        # Surveyed bridge decks keep their parapets throughout the span.
+        protect=maximum_filter1d(protect,9)
+        ground_drop=np.maximum(drop,approach)
+        rear=edge+side*r*9
+        behind=cKDTree([np.mean(foot,0) for ht,foot in info['buildings']]).query(rear)[0]<10
+        wall=np.minimum.reduce([fall(t) for t in (3,5,7,8)])<-1.8
+        hazard=(ground_drop>=1.)|behind|wall|(structures>0)
         assert not np.any((drop>2)&~protect)
         print('barriers',side,'required',sum(drop>2),'protected',sum(protect))
         # Find flat spectator pockets on the protected side of long runs.
@@ -310,15 +316,16 @@ if id in range(1,10):
             if poly.distance(sh.LineString(q))<.42:continue
             # A spectator pocket needs a short crowd rail even on level ground.
             if any(sh.Polygon(foot).distance(sh.LineString(q))<4 for ht,foot in info["buildings"]):continue
-            # Cover the exit of a turn too. A deflected car can leave
-            # the opposite side of the road on a reverse curve.
-            exit_length=36 if np.max(abs(k[j-12:j+12]))>.025 else 16
-            protect[j-12:j+exit_length]=True
+            # Move crowds to protected pockets rather than fencing
+            # a level field solely to make room for spectators.
+            if not hazard[group].all():continue
+            protect[j-7:j+8]=True
             fans.append((q,z))
             last_s=s[j]
         # Close short interruptions without manufacturing long runs.
         from scipy.ndimage import binary_closing
-        protect|=binary_closing(protect,np.ones(15,bool))
+        protect|=binary_closing(protect,np.ones(11,bool)) & hazard
+        print('runs',side,'total',sum(protect),'flat without hazard',sum(protect&~hazard))
         for run in np.split(np.arange(n),np.flatnonzero(np.diff(protect))+1):
             if not protect[run[0]] or len(run)<3:continue
             stone=np.mean(abs(k[run])>.045)>.13
