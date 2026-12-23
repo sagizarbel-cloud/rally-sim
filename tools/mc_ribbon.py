@@ -80,6 +80,10 @@ def mesh(key,v,f,uv,extra=None,col=None,size=125):
         contacts.extend(v[::2,::2])
     emit(key,v,f,uv,extra,col,size)
 def emit(key,v,f,uv,extra,col,size):
+    # Match Godot's RGBA8 conversion and pack image coordinates to
+    # subtexel precision. Never round the welded vertices or line data.
+    if col is not None:col=np.round(col*255)/255
+    if key not in ('road','grit','trees'):uv=np.round(uv*1024)/1024
     centers=v[f].mean(1)
     bins=np.floor(centers[:,[0,2]]/size).astype(int)
     idx=bins[:,0]*10000+bins[:,1]
@@ -225,14 +229,16 @@ for col in f.T:
     np.add.at(count,col,1)
 shade=.66+.32*shade/np.maximum(count,1)
 mask=tree.query(points)[0]
-shade*=np.where((mask>25)&(mask<130)&(ground(points,True)>0),.48,1)
+woodland=ground(points,True)>0
+forest_colour=np.where(mask<130,woodland,np.clip((1940-v[:,1])/460,0,1)*np.clip(shade,0,1))
+forest_colour*=np.clip((mask-18)/24,0,1)
 shade*=np.where(mask>110,.75+.14*np.sin(v[:,1]*.13),1)
 # Snow retention follows elevation, January aspect, and forest shade.
 # Encode the same local winter potential as the road, with snow
 # collecting on shaded ground away from the plough.
 exposure=rows[tree.query(points)[1],4]*np.clip(1-mask/40,0,1)
 cover=np.clip(.5+((v[:,1]-1200)*.0065-1.6*exposure+(1-shade)*.9)/24,0,1)
-mesh('snow',v,f[kind==0],points/23,col=np.c_[shade,shade,shade,cover],size=300)
+mesh('snow',v,f[kind==0],points/23,col=np.c_[shade,shade,forest_colour,cover],size=300)
 outcrop=np.ones(len(v))
 outcrop[f[kind!=2].ravel()]=0
 pitch=np.zeros(len(v))
@@ -324,17 +330,43 @@ if id in range(1,10):
         mesh('trees',verts[mask].reshape(-1,3),np.arange(mask.sum())[:,None]*4+[0,1,2,2,1,3],uv[mask].reshape(-1,2))
     trees_xy=base[:,::2]
     trees_y=top[:,1]
+    def strip(q,keep,height,limit=18):
+        if len(q)<2:return
+        good=keep[:-1]&keep[1:]&(norm(np.diff(q,axis=0))<limit)
+        if not good.any():return
+        y=at(*q.T).filled(-5000)
+        base=xyz(q,y-height*.23)
+        top=xyz(q,y+height*.77)
+        length=np.r_[0,np.cumsum(norm(np.diff(q,axis=0)))]
+        uv=np.c_[np.repeat(length/(height*3.6),2),np.tile([.495,.005],len(q))]
+        ff=faces(len(q)).reshape(-1,6)[good]
+        mesh('grove',pair(base,top),ff,uv)
+    exclusion=sh.union_all(houses)
     for sign in [-1,1]:
-        q=p[::10]+sign*r[::10]*51
-        keep=(tree.query(q)[0]>40)&~sh.contains_xy(sh.union_all(houses),*q.T)
-        if id!=2:keep&=ground(q,True)>0
-        q=q[keep]
-        if len(q)<2:continue
-        y=at(*q.T).filled(-5000)-6
-        base=xyz(q,y)
-        top=xyz(q,y+20)
-        ff=faces(len(q)).reshape(-1,6)[norm(np.diff(q,axis=0))<25]
-        mesh('grove',pair(base,top),ff,np.c_[np.repeat(np.arange(len(q))/6,2),np.tile([.495,.005],len(q))])
+        for distance in (29,46,72,98):
+            q=p[::10]+sign*r[::10]*distance
+            dist,jj=tree.query(q)
+            keep=(dist>width[jj]+16)&~sh.contains_xy(exclusion,*q.T)&(ground(q,True)>0)
+            strip(q,keep,19 if distance>40 else 15)
+    # The forest inventory omits narrow field boundaries. Use IGN linear hedges.
+    hedge=json.loads((Path('.mc-cache')/(name+'haie.json')).read_text())
+    lines=[]
+    for feature in hedge['features']:
+        for item in sh.get_parts(sh.geometry.shape(feature['geometry'])):
+            path=sh.LineString((np.array(item.coords)[:,:2]-info['origin'])*[1,-1])
+            if path.distance(poly)>145:continue
+            q=sh.get_coordinates(sh.segmentize(path,8))
+            d,jj=tree.query(q)
+            good=(d>width[jj]+3)&(d<145)&~sh.contains_xy(exclusion,*q.T)
+            for ix0 in np.split(np.flatnonzero(good),np.where(np.diff(np.flatnonzero(good))!=1)[0]+1):
+                if len(ix0)>1:lines.append(q[ix0])
+    if lines:
+        # Break between adjacent belts instead of drawing across fields.
+        q=np.vstack([np.vstack([line,line[-1]]) for line in lines])
+        good=np.ones(len(q),bool)
+        good[np.cumsum([len(line)+1 for line in lines])-1]=False
+        strip(q,good,6)
+    print('hedge strips',len(lines))
     print('houses',len(houses),'trees',len(ix))
     # Bake directional occlusion in coordinates along and across the
     # January sun. An elevated point shades everything below its ray.
@@ -393,8 +425,14 @@ if id in range(1,10):
         slope=(z-prev)/distance*210
         across=np.gradient(z)*326/distance
         sun=np.clip(.91-.48*slope*np.cos(az-.65)-.48*across*np.sin(az-.65),.56,1.14)
-        snow=np.clip((z-1330)/450,0,1)
-        rgb=(np.array([55,68,65])+snow[:,None]*[155,148,152])*sun[:,None]
+        # Snowline, exposed crags and shaded conifer valleys from DEM gradient.
+        grade=np.hypot(across,slope)
+        snow=np.clip((z-1420+120*np.cos(az)-120*grade)/390,0,1)
+        stone=np.clip((grade-.56)*2.6,0,1)
+        needles=(np.sin(az*733+distance*.83)+np.cos(az*311+distance*.72))*5
+        forest=np.array([43,62,55])+needles[:,None]
+        rgb=forest+(np.array([124,122,119])-forest)*stone[:,None]
+        rgb=(rgb+([228,231,238]-rgb)*snow[:,None])*sun[:,None]
         haze=1-np.exp(-distance/8100)
         rgb=rgb*(1-haze)+[181*haze,198*haze,215*haze]
         if np.isscalar(prev):
@@ -407,5 +445,5 @@ if id in range(1,10):
                 pano[lower[ok]+shift,ok]=rgb[ok]
         old=row
         prev=z
-    Image.fromarray(np.vstack([pano,pano[-512:]])[::2,::-1]).save(out/'art'/('ridge.jpg' if id==2 else name+'.jpg'),quality=94)
+    Image.fromarray(np.vstack([pano,pano[-512:]])[::2,::-1]).save(out/'art'/('ridge.jpg' if id==2 else name+'.jpg'),quality=91)
 (out/(name+'.ribbon')).write_bytes(struct.pack('<I',len(data))+zstandard.ZstdCompressor(level=12).compress(data))

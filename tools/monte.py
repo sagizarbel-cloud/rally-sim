@@ -54,7 +54,7 @@ if __name__=='__main__' and 'download' in sys.argv:
         for group in ['MC2','MC7']:
             centre=np.round(np.mean(np.array(routes[group].bounds).reshape(2,2),axis=0)).astype(int)
             tile((*list(centre-24000),32))
-        for layer in ['BDTOPO_V3:batiment','LANDCOVER.FORESTINVENTORY.V2:formation_vegetale']:
+        for layer in ['BDTOPO_V3:haie','BDTOPO_V3:batiment','LANDCOVER.FORESTINVENTORY.V2:formation_vegetale']:
             for section in routes: vector(section,layer)
         keys=sorted(set(t for l in routes.values() for t in tiles(l)))
         print(len(keys), "native lidar tiles",flush=True)

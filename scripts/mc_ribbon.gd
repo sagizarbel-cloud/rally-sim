@@ -73,7 +73,11 @@ void fragment(){
 		land=mix(land,rock*COLOR.r,smoothstep(.05,.67,COLOR.g+.33*(plates.g-.25)));
 	}
 	if(shoulder) land*=mix(1.,edge_light,direct);
-	else if(!rock_face) land*=1.-.36*direct*COLOR.g;
+	else if(!rock_face){
+		vec3 canopy=(vec3(.028,.051,.038)+soil*.22)*(1.+snow*.85);
+		land=mix(land,canopy,COLOR.b*.85);
+		land*=1.-.36*direct*COLOR.g;
+	}
 	ALBEDO=land;
 	ROUGHNESS=1.;
 	SPECULAR=0.;
