@@ -67,10 +67,19 @@ if pilot:
     p,h,width,r,k,s,bank,line,rows,marked=[v[start:] for v in (p,h,width,r,k,s,bank,line,rows,marked)]
     n=len(p)
 tree=cKDTree(p)
+pending=[]
+contacts=[]
 def mesh(key,v,f,uv,extra=None,col=None,size=125):
     v=np.asarray(v)
     f=np.asarray(f,int).reshape(-1,3)
     if not len(f):return
+    if key in ('grit','snow','road','ledge'):
+        pending.append((key,v,f,uv,extra,col,size))
+        return
+    if key in ('stone','beam','front'):
+        contacts.extend(v[::2,::2])
+    emit(key,v,f,uv,extra,col,size)
+def emit(key,v,f,uv,extra,col,size):
     centers=v[f].mean(1)
     bins=np.floor(centers[:,[0,2]]/size).astype(int)
     idx=bins[:,0]*10000+bins[:,1]
@@ -313,6 +322,8 @@ if id in range(1,10):
         uv=np.stack([np.c_[(j+a)/5,(band+b)/4] for a,b in [(.01,.99),(.99,.99),(.01,.01),(.99,.01)]],1)
         mask=dist<(40 if turn==0 else 12)
         mesh('trees',verts[mask].reshape(-1,3),np.arange(mask.sum())[:,None]*4+[0,1,2,2,1,3],uv[mask].reshape(-1,2))
+    trees_xy=base[:,::2]
+    trees_y=top[:,1]
     for sign in [-1,1]:
         q=p[::10]+sign*r[::10]*51
         keep=(tree.query(q)[0]>40)&~sh.contains_xy(sh.union_all(houses),*q.T)
@@ -325,6 +336,49 @@ if id in range(1,10):
         ff=faces(len(q)).reshape(-1,6)[norm(np.diff(q,axis=0))<25]
         mesh('grove',pair(base,top),ff,np.c_[np.repeat(np.arange(len(q))/6,2),np.tile([.495,.005],len(q))])
     print('houses',len(houses),'trees',len(ix))
+    # Bake directional occlusion in coordinates along and across the
+    # January sun. An elevated point shades everything below its ray.
+    sun=np.array([np.sin(np.deg2rad(37)),np.cos(np.deg2rad(37))])
+    basis=np.column_stack((sun,sun[::-1]*[1,-1]))
+    slope=np.tan(np.deg2rad(19))
+    def cast(pos):
+        a=np.asarray(pos)[:,::2]@basis
+        return np.c_[a,pos[:,1]-a[:,0]*slope]
+    # Coarse downhill projection of crowns. Soft penumbrae come from
+    # neighbouring sun rays rather than a per-pixel lighting function.
+    forest=cast(np.c_[trees_xy[:,0],trees_y,trees_xy[:,1]])
+    terrain=cast(v)
+    minimum=np.floor(terrain[:,:2].min(0))-5
+    extent=(np.ceil(terrain[:,:2].max(0))-minimum+6).astype(int)
+    horizon=np.full(extent,-5000.,np.float32)
+    def plot(z):
+        ii=np.rint(z[:,:2]-minimum).astype(int)
+        np.maximum.at(horizon,tuple(ii.T),z[:,2])
+    for off in [-1,0,1]:
+        plot(forest+[0,off,0])
+    plot(terrain)
+    np.maximum.accumulate(horizon[::-1],axis=0,out=horizon[::-1])
+    ao=cKDTree(np.vstack([contacts,trees_xy]))
+    def lighting(pos):
+        projected=cast(pos)
+        i,j=np.rint(projected[:,:2]-minimum).astype(int).T
+        occluded=np.mean([np.clip((horizon[i+2,j+off]-projected[:,2]-.35)*.6,0,1) for off in [-1,0,1]],0)
+        contact=np.exp(-ao.query(pos[:,::2])[0]**2/2.1)
+        return np.round(occluded*24)/24,np.round(contact*12)/12
+    terrain_light=lighting(v)
+    for key,verts,faceset,uv,extra,col,size in pending:
+        direct,contact=terrain_light if verts is v else lighting(verts)
+        if key=='road':
+            col=col.copy()
+            col[:,3]=1-.36*direct-.22*contact
+        elif key=='grit':
+            uv=uv.copy()
+            uv[:,0]+=4*np.round(24*(1-.36*direct-.22*contact))
+        else:
+            col=col.copy()
+            col[:,0]*=1-.26*contact
+            if key=='snow':col[:,1]=direct
+        emit(key,verts,faceset,uv,extra,col,size)
     # Profile in each azimuth, painted from the far ridge to the near one.
     # Anchor the panorama at a high, exposed station in this section.
     anchor=-350 if id==2 else int(np.argmax(smooth(h,55)+12*rows[:,4]))

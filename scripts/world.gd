@@ -92,6 +92,12 @@ func _ready() -> void:
 	_build_rearview(car)
 	_build_reactive_patch(car, stage)
 	if _stage_area.imported:
+		# Enclosed cockpit controls cannot cast an exterior shadow.
+		# Keep the actual body and all four wheels live.
+		var cabin := car.get_node_or_null("WRC97Cockpit") as Node3D
+		if cabin != null:
+			for part in cabin.find_children("*","GeometryInstance3D",true,false):
+				part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_env.fog_density = 0.000085
 		_sun.rotation_degrees = Vector3(-19, 37, 0)
 		_sun.light_color = Color("ffebd1")

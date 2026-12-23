@@ -5,6 +5,7 @@ shader_type spatial;
 uniform sampler2D asphalt : source_color,filter_linear_mipmap_anisotropic;
 uniform sampler2D snow : source_color,filter_linear_mipmap_anisotropic;
 uniform float winter;
+uniform float direct;
 uniform float clean;
 varying vec3 road_pos;
 void vertex(){road_pos=VERTEX;}
@@ -25,7 +26,7 @@ void fragment(){
 	float ice=smoothstep(.8,2.,cold)*(1.-clean*wheel);
 	base=mix(base,vec3(.34,.42,.49),ice*.67);
 	base=mix(base,texture(snow,UV/5.).rgb,smoothstep(2.,3.,cold)*(1.-clean*wheel));
-	ALBEDO=base*(1.-.12*wheel*clean);
+	ALBEDO=base*mix(1.,COLOR.a,direct)*(1.-.12*wheel*clean);
 	ALBEDO*=car_sun(road_pos);
 	AO=car_ao(road_pos);
 	ROUGHNESS=1.-.75*ice;
@@ -41,8 +42,14 @@ uniform bool shoulder;
 uniform bool rock_face;
 uniform vec3 rock_tint;
 uniform sampler2D rock_image : source_color, filter_linear_mipmap;
+uniform float direct;
 varying vec2 plane;
-void vertex(){plane=VERTEX.xz/23.;}
+varying float edge_light;
+void vertex(){
+	plane=VERTEX.xz/23.;
+	edge_light=floor(UV.x*.25)/24.;
+	if(shoulder) UV.x=mod(UV.x,4.);
+}
 void fragment(){
 	vec3 drift=texture(snow_image,plane).rgb;
 	vec3 soil=texture(ground_image,plane*3.).rgb;
@@ -65,6 +72,8 @@ void fragment(){
 		rock=mix(rock,drift,snow*ledge);
 		land=mix(land,rock*COLOR.r,smoothstep(.05,.67,COLOR.g+.33*(plates.g-.25)));
 	}
+	if(shoulder) land*=mix(1.,edge_light,direct);
+	else if(!rock_face) land*=1.-.36*direct*COLOR.g;
 	ALBEDO=land;
 	ROUGHNESS=1.;
 	SPECULAR=0.;
@@ -181,6 +190,9 @@ func _batch() -> void:
 	if not materials.has(key):
 		var m := StandardMaterial3D.new()
 		m.albedo_texture = picture("stone" if key in ["vault","retaining"] else ("cut" if key=="ledge" else key))
+		if key=="retaining":
+			m.uv1_scale = Vector3(3.,3.,1.)
+			m.albedo_color = Color(.56,.61,.66)
 		if key=="vault":
 			m.albedo_color = Color(.29,.31,.34)
 		m.vertex_color_use_as_albedo = key=="snow"
@@ -195,6 +207,15 @@ func _batch() -> void:
 			m.alpha_scissor_threshold = .52
 		materials[key] = m
 	mesh.surface_set_material(0,materials[key])
+	if key in ["trees","front","roof","beam","stone"]:
+		# Reuse the two-triangle silhouettes and their alpha masks.
+		# Hysteresis avoids toggling a batch on the edge of the range.
+		var proxy := MeshInstance3D.new()
+		proxy.mesh = mesh
+		proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		proxy.visibility_range_end = 52.
+		proxy.visibility_range_end_margin = 5.
+		add_child(proxy)
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	if key!="snow":
@@ -213,6 +234,9 @@ func _batch() -> void:
 
 func set_shadow_bake(mode: int, dir: Vector3) -> void:
 	shadow_mode = mode
+	var alignment := dir.normalized().dot(Vector3(.569,.326,.755))
+	for key in ["road","snow","grit","ledge"]:
+		materials[key].set_shader_parameter("direct",smoothstep(.91,.998,alignment))
 	_mat.set_shader_parameter("sun_toward",dir.normalized())
 
 func configure() -> void:
