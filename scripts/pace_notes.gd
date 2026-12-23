@@ -29,6 +29,12 @@ var _rloop := true
 @export var on_route_dist := 45.0     # only call notes within this distance of a circuit centreline
 @export var crest_prom := 0.7         # elevation bump (m) that counts as a crest
 @export var speech_rate := 1.18       # co-drivers talk briskly
+@export var curve_window_m := 12.0    # stages: curvature is heading change over this much road (~3 car lengths)
+@export var hairpin_sweep := 2.09     # stages: only a corner turning at least this far (120 deg) is a hairpin
+@export var hairpin_line_r := 18.0    # stages: ...and only when the line through it is tighter than this
+@export var line_use := 0.5           # stages: share of the spare road width a grade assumes you use. Notes are
+                                      # written to be safe, so not 1.0: that graded SHAKEDOWN two steps faster
+const CAR_HALF_W := 0.9
 @export var debug_print := false      # print detected notes per circuit on startup (headless validation)
 
 const _NUMW := ["", "one", "two", "three", "four", "five", "six"]
@@ -69,7 +75,7 @@ func rebuild_routes() -> void:
 		var s_fin := -1.0
 		if stage_area != null and stage_area.gen != null:
 			s_fin = float(stage_area.gen.timed_end_s)
-		_routes.append(_build_route(centrelines[3], "SHAKEDOWN", curv_min_dirt, 1.0, s_fin))
+		_routes.append(_build_route(centrelines[3], "SHAKEDOWN", curv_min_dirt, 1.0, s_fin, true))
 	_active = -1
 	_build_nearest_grid()
 	if debug_print:
@@ -219,7 +225,8 @@ func _nearest_route_point(cp: Vector3) -> void:
 
 # ---------------------------------------------------------------- build a circuit's route + notes
 
-func _build_route(cl: Centreline, rname: String, cmin: float, sev_scale: float, finish_s := -1.0) -> Dictionary:
+func _build_route(cl: Centreline, rname: String, cmin: float, sev_scale: float, finish_s := -1.0,
+		by_line := false) -> Dictionary:
 	# Take every stride-th centreline sample, which lands on exactly the positions this file used
 	# to compute itself - so the corner list is unchanged - while the road's SHAPE is now somebody
 	# else's problem. That is the whole re-parameterisation: _detect/_severity/_crest below are
@@ -243,7 +250,12 @@ func _build_route(cl: Centreline, rname: String, cmin: float, sev_scale: float, 
 		var a := pts[i]
 		var b := pts[_idx(i + 1)]
 		s += Vector2(b.x - a.x, b.z - a.z).length()
-	var corners := _detect(pts, arc, elev, s, cmin, sev_scale)
+	var hw := PackedFloat32Array()
+	if by_line:
+		hw.resize(count)
+		for i in range(count):
+			hw[i] = cl.halfwidth_index(mini(i * stride, cl.sample_count() - 1))
+	var corners := _detect(pts, arc, elev, s, cmin, sev_scale, hw)
 	if not _rloop:
 		# A road book ends by calling the FINISH. On a closed circuit there is nothing to call - you
 		# just come round again - but on a point-to-point stage the co-driver telling you the finish
@@ -304,7 +316,8 @@ func _seg_len_at(pts: PackedVector3Array, i: int) -> float:
 	var b := pts[_idx(i + 1)]
 	return Vector2(b.x - a.x, b.z - a.z).length()
 
-func _detect(pts: PackedVector3Array, arc: PackedFloat32Array, elev: PackedFloat32Array, total: float, cmin: float, sev_scale: float) -> Array:
+func _detect(pts: PackedVector3Array, arc: PackedFloat32Array, elev: PackedFloat32Array, total: float, cmin: float, sev_scale: float,
+		hw := PackedFloat32Array()) -> Array:
 	var kappa := PackedFloat32Array(); kappa.resize(_rn)   # signed curvature rad/m
 	var turn := PackedFloat32Array(); turn.resize(_rn)     # signed heading change rad (+ = left)
 	for i in range(_rn):
@@ -315,6 +328,9 @@ func _detect(pts: PackedVector3Array, arc: PackedFloat32Array, elev: PackedFloat
 		var dphi := atan2(cross, dot)
 		turn[i] = dphi
 		kappa[i] = dphi / maxf(_seg_len_at(pts, i), 0.01)
+	var by_line := not hw.is_empty()
+	if by_line:
+		kappa = _curvature_over(turn, arc, curve_window_m)
 
 	var raw: Array = []
 	var i := 0
@@ -341,7 +357,8 @@ func _detect(pts: PackedVector3Array, arc: PackedFloat32Array, elev: PackedFloat
 		merged.append(seg.duplicate())
 
 	var corners: Array = []
-	for seg in merged:
+	for mi in range(merged.size()):
+		var seg: Dictionary = merged[mi]
 		var a: int = seg["a"]
 		var b: int = seg["b"]
 		var total_turn := 0.0
@@ -353,8 +370,17 @@ func _detect(pts: PackedVector3Array, arc: PackedFloat32Array, elev: PackedFloat
 			continue
 		var dir := 1 if total_turn > 0.0 else -1
 		var rmin := 1.0 / maxf(peak, 1e-4)
-		var sev := _severity(rmin * sev_scale)
 		var length: float = arc[b] - arc[a]
+		var sev := _severity(rmin * sev_scale)
+		if by_line:
+			# room to straighten the corner: half the straight on its shorter side
+			var before: float = arc[a] - (arc[merged[mi - 1]["b"]] if mi > 0 else 0.0)
+			var after: float = (arc[merged[mi + 1]["a"]] if mi + 1 < merged.size() else arc[_rn - 1]) - arc[b]
+			var u: float = maxf(hw[(a + b) / 2] - CAR_HALF_W, 0.0) * line_use
+			var lr: float = line_radius(rmin, absf(total_turn), u, 0.5 * minf(before, after))
+			sev = maxi(_severity(lr), 1)
+			if absf(total_turn) >= hairpin_sweep and lr < hairpin_line_r:
+				sev = 0                       # turns back on itself, tightly: a hairpin
 		var mods: Array = []
 		if length > 60.0:
 			mods.append("long")
@@ -380,6 +406,37 @@ func _detect(pts: PackedVector3Array, arc: PackedFloat32Array, elev: PackedFloat
 		cur["display"] = _display_text(cur)
 		cur["speech_base"] = _speech_base(cur)
 	return corners
+
+func _curvature_over(turn: PackedFloat32Array, arc: PackedFloat32Array, window: float) -> PackedFloat32Array:
+	## Curvature as heading change over `window` metres of road, not between two neighbouring samples.
+	## A surveyed road has kinks a car never feels; at ~1.5 m spacing a 6 degree kink reads as a 15 m
+	## radius. Over about three car lengths it reads as what it is.
+	var out := PackedFloat32Array(); out.resize(_rn)
+	var lo := 0
+	var hi := 0
+	var acc := 0.0                         # sum of turn[lo..hi-1]
+	for i in range(_rn):
+		while hi < _rn and arc[hi] <= arc[i] + window * 0.5:
+			acc += turn[hi]
+			hi += 1
+		while lo < hi and arc[lo] < arc[i] - window * 0.5:
+			acc -= turn[lo]
+			lo += 1
+		out[i] = acc / maxf(window, 0.01)
+	return out
+
+static func line_radius(r: float, sweep: float, u: float, room: float) -> float:
+	## The radius the CAR drives, which is what a co-driver grades, against the radius the ROAD has.
+	## Entering wide, clipping the inside and running wide again, with `u` metres of usable road each
+	## side of the centre, the largest arc tangent to both sides of a corner of radius r and sweep q is
+	##     R = r + u * cot^2(q / 4)
+	## (from r(sec(q/2) - 1) + u(1 + sec(q/2)) = R(sec(q/2) - 1)). A 180 degree hairpin gains only u;
+	## a 30 degree kink nearly straightens out. That is why a real 15 m kink is a "4" and a 15 m
+	## hairpin is not. The bigger arc starts earlier, by (R - r - u) tan(q/2), and that has to fit in
+	## the `room` there is before the neighbouring corner.
+	var q: float = clampf(sweep, 0.05, PI - 0.01)
+	var gain: float = u / pow(tan(q * 0.25), 2.0)
+	return r + minf(gain, u + maxf(room, 0.0) / tan(q * 0.5))
 
 func _severity(radius: float) -> int:
 	if radius < 12.0: return 0          # 0 = hairpin
