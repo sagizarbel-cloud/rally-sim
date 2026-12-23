@@ -260,6 +260,11 @@ if id in range(1,10):
     import matplotlib.tri as mt
     ti=mt.Triangulation(*points.T,f)
     at=mt.LinearTriInterpolator(ti,v[:,1])
+    # On a sustained descent a sliding car can lose contact as the road
+    # falls away. Use a taller containment profile sized to the loss of
+    # elevation over a car and a half, limited to one extra beam course.
+    descent=max(0,(h[150]-h[-151])/(s[-151]-s[150]))
+    containment=min(.36,7*descent)
     for side,edge,y,mid,reach in barriers:
         # Judge the actual graded surface, including between the
         # one-metre stations. Do not resurrect the pre-earthwork cliff.
@@ -309,7 +314,8 @@ if id in range(1,10):
             stone=np.mean(abs(k[run])>.045)>.13
             base=xyz(mid,y-.15*reach)[run]
             end=np.minimum(np.arange(len(run)),np.arange(len(run))[::-1])
-            top=base+np.c_[end*0,(1.08 if stone else 1.03)*np.clip(end/3,.2,1),end*0]
+            height=(1.08 if stone else 1.03)+containment
+            top=base+np.c_[end*0,height*np.clip(end/3,.2,1),end*0]
             # Slight inward batter gives sliding contact a downward
             # component instead of lifting the chassis on the rail.
             lip=np.minimum(.16,reach[run]*.25)
