@@ -3,3 +3,5 @@
 .last_check
 
 .mc-cache/
+
+__pycache__/

@@ -17,7 +17,11 @@ func run() -> void:
 	var area := StageArea.new()
 	area.def = StageDef.new()
 	area.gen = preload("res://scripts/monte_road.gd").new(area.def)
-	area.gen.read_section(2)
+	var number := 2
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--mc="):
+			number = arg.substr(5).to_int()
+	area.gen.read_section(number)
 	area.imported = true
 	root.add_child(area)
 	area.set_process(false)

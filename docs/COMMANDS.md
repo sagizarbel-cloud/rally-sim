@@ -1,7 +1,6 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-22, the
-MC2 road, winter line and col pass (`--mc=1` to `--mc=9`).
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-23, all nine Monte Carlo sections (`--mc=1` to `--mc=9`).
 
 All commands run in Terminal on the Mac. `G` below is shorthand for Godot:
 
@@ -25,7 +24,7 @@ Paste that line once per Terminal window, or type the full path each time.
 | Undo the whitespace change `--import` leaves in vehicle_m2.gd | `git checkout scripts/vehicle_m2.gd` |
 
 PRs 5, 8 and 9 are merged, so play `main`. To test the Monte Carlo map with main's car and effects, use the
-local branch **`astra/monte-carlo-2`** in `~/rally-monte-carlo-2` (see Monte Carlo preview below).
+local branch **`astra/monte-carlo-sections`** in `~/rally-monte-sections` (see Monte Carlo preview below).
 
 ## Run the game
 
@@ -86,17 +85,29 @@ The PS4 pad works too. Its layout is in `scripts/world.gd` `_setup_input()`.
 
 ## Monte Carlo preview
 
-Worktree `/Users/sgyzrbl/rally-monte-carlo-2` on the local branch `astra/monte-carlo-2`: the combined map plus the project-thread merge and the MC2 pass. Keep the original checkout separate.
+Worktree `/Users/sgyzrbl/rally-monte-sections` on the local branch `astra/monte-carlo-sections`: the eight-section follow-up to the approved MC2 build. Keep the original checkout separate.
 
 ```sh
-cd /Users/sgyzrbl/rally-monte-carlo-2
+cd /Users/sgyzrbl/rally-monte-sections
 git status -sb
 G=/Applications/Godot.app/Contents/MacOS/Godot
 "$G" --headless --path . --import
 "$G" --path . -- --mc=2
 ```
 
-The launch argument selects a single imported stage in the fourth slot. MC2 starts 45 m before the timed gate. B cycles through DIRT CIRCLE, RALLY LOOP, ASPHALT RING and the selected stage. R resets the car. Tab opens tuning, including MC line cleaning and MC fresh ice grip. The SHAKEDOWN generator sliders and portal are inactive in imported sessions. Launch without `--mc=2` for the usual SHAKEDOWN session. Numbers 1–9 select section data for inspection. Only MC2 has scenery work.
+The launch argument selects a single imported stage in the fourth slot. MC2 starts 45 m before the timed gate. B cycles through DIRT CIRCLE, RALLY LOOP, ASPHALT RING and the selected stage. R resets the car. Tab opens tuning, including MC line cleaning and MC fresh ice grip. The SHAKEDOWN generator sliders and portal are inactive in imported sessions. Numbers 1–9 select a single section. MC1–MC4 start with MC winter at 0.48. MC5–MC9 start at 0.66, an inferred colder morning on the Sisteron route. Use Tab to change it. Launch without an MC argument for SHAKEDOWN. The original MC2 worktree is still at `~/rally-monte-carlo-2`.
+
+| Argument | Stage |
+|---|---|
+| `--mc=1` | LA BOLLENE |
+| `--mc=2` | COL DE TURINI |
+| `--mc=3` | TURINI DESCENT |
+| `--mc=4` | MOULINET |
+| `--mc=5` | SISTERON |
+| `--mc=6` | SAINT-GENIEZ |
+| `--mc=7` | AUTHON |
+| `--mc=8` | FONTBELLE |
+| `--mc=9` | THOARD |
 
 ### Monte Carlo checks and benchmarks
 
@@ -113,6 +124,26 @@ Run these from the worktree with G set as above. The original check.sh targets t
 
 Compare the two baseline rows at the same resolution. The benchmark prints its log path. Camera captures go to `.mc-cache/views/`. The physics test must print `MC DRIVE finish` with a positive last time. The camera survey freezes the car and does not test driving.
 
+### Eight-section review
+
+Each numbered test selects the same section as the game. Use the installed environment from the offline setup below. A 15 Hz headless frame contains eight 120 Hz physics ticks. The test driver still updates inputs every physics tick.
+
+```sh
+export PATH="/tmp/mcenv/bin:$PATH"
+mkdir -p .mc-cache/tests
+for i in 3 1 4 8 7 5 6 9; do
+  python tools/mc_audit.py "$i"
+  "$G" --headless --path . --script res://tools/mc_surface.gd -- --mc="$i"
+  "$G" --headless --path . --fixed-fps 15 --quit-after 20000 --script res://tools/mc_drive.gd -- --mc="$i"
+  "$G" --path . --resolution 1280x720 --script res://tools/mc_views.gd -- --mc="$i" > ".mc-cache/tests/views$i.log"
+done
+python tools/mc_sections.py
+open .mc-cache/sections.html
+bash tools/mc_bench_sections.sh 0 3 1 4 8 7 5 6 9
+```
+
+The benchmark's 0 selects SHAKEDOWN. Use AC power with no other Godot process open. The script runs one fullscreen game at a time with the existing quick baseline rows. Results go to `.mc-cache/tests/benchN.log`.
+
 ### Offline survey pipeline
 
 The game runs from committed data. Rebuilding uses Python 3.13 and the two supplied GeoJSON files. The download command contacts IGN. Keep the cache to reproduce the same survey vintage.
@@ -127,6 +158,7 @@ BRIEF=/Users/sgyzrbl/rally-sim/monte_carlo_brief
 "$P" tools/monte.py "$BRIEF" repeat
 "$P" tools/mc_art.py download pictures
 for section in {1..9}; do "$P" tools/mc_ribbon.py "$section"; done
+PATH="/tmp/mcenv/bin:$PATH" bash tools/mc_repeat.sh "$BRIEF"
 "$P" tools/mc_audit.py
 "$G" --headless --path . --script res://tools/mc_export.gd
 "$P" tools/mc_check.py "$BRIEF"
@@ -137,7 +169,7 @@ The geometric checker exits nonzero for any failed threshold. Run the collision 
 
 ### MC2 comparison and full checks
 
-Run these from the MC2 worktree. The comparison first writes the original car poses and then reuses them. The surface check with `--before` should fail. For a 300 m development bake, use `"$P" tools/mc_ribbon.py 2 --pilot` and pass `--pilot` to the capture and surface scripts. Restore the full bake with `"$P" tools/mc_ribbon.py 2` before driving.
+Run these from the Monte Carlo worktree with MC2 selected. The comparison first writes the original car poses and then reuses them. The surface check with `--before` should fail. For a 300 m development bake, use `"$P" tools/mc_ribbon.py 2 --pilot` and pass `--pilot` to the capture and surface scripts. Restore the full bake with `"$P" tools/mc_ribbon.py 2` before driving.
 
 ```sh
 mkdir -p .mc-cache

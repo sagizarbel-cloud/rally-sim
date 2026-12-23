@@ -31,10 +31,33 @@ void fragment(){
 	ROUGHNESS=1.-.75*ice;
 }
 """
+const SLOPE := """
+shader_type spatial;
+render_mode cull_disabled;
+uniform sampler2D ground_image : source_color, filter_linear_mipmap;
+uniform sampler2D snow_image : source_color, filter_linear_mipmap;
+uniform float weather;
+uniform bool rock_face;
+uniform sampler2D rock_image : source_color, filter_linear_mipmap;
+varying vec2 plane;
+void vertex(){plane=VERTEX.xz/23.;}
+void fragment(){
+	float snow=smoothstep(.35,.75,COLOR.a+weather-.48);
+	vec3 land=mix(texture(ground_image,plane*3.).rgb,texture(snow_image,plane).rgb,snow)*COLOR.r;
+	if(rock_face){
+		vec3 rock=texture(rock_image,UV).rgb*vec3(.58,.62,.68);
+		land=mix(land,rock,COLOR.g);
+	}
+	ALBEDO=land;
+	ROUGHNESS=1.;
+	SPECULAR=0.;
+}
+"""
 var materials := {}
 var stream: PackedByteArray
 var cursor := 0
 var colliders := {}
+var boundary := {}
 
 static func picture(key: String) -> Texture2D:
 	var ext := ".png" if key in ["grove","trees","beam"] else ".jpg"
@@ -49,6 +72,17 @@ func _ready() -> void:
 	_mat.set_shader_parameter("asphalt",picture("road"))
 	_mat.set_shader_parameter("snow",picture("snow"))
 	materials.road = _mat
+	if area.gen.ridge!="ridge":
+		var hillside := ShaderMaterial.new()
+		hillside.shader = Shader.new()
+		hillside.shader.code = SLOPE
+		hillside.set_shader_parameter("ground_image",picture("litter"))
+		hillside.set_shader_parameter("snow_image",_mat.get_shader_parameter("snow"))
+		materials.snow = hillside
+		var cut := hillside.duplicate() as ShaderMaterial
+		cut.set_shader_parameter("rock_face",true)
+		cut.set_shader_parameter("rock_image",picture("cut"))
+		materials.cut = cut
 	stream = area.gen.ribbon
 	cursor = area.gen.exposure.size()*32
 	while cursor < stream.size():
@@ -74,6 +108,7 @@ func _ready() -> void:
 		body.add_child(cs)
 		add_child(body)
 	colliders.clear()
+	boundary.clear()
 
 func _take(n: int) -> PackedByteArray:
 	cursor += n
@@ -112,6 +147,18 @@ func _batch() -> void:
 		arr[Mesh.ARRAY_COLOR] = _array(count,TYPE_PACKED_COLOR_ARRAY,16)
 	if key=="snow":
 		arr[Mesh.ARRAY_COLOR] = _array(count,TYPE_PACKED_COLOR_ARRAY,16)
+		if area.gen.ridge!="ridge":
+			# Terrain batches precede the cuts. Reuse exact exposure and shade
+			# at shared vertices so triangular material seams disappear.
+			for i in count:
+				boundary[arr[Mesh.ARRAY_VERTEX][i]] = arr[Mesh.ARRAY_COLOR][i]
+	if key=="cut" and area.gen.ridge!="ridge":
+		var shade := PackedColorArray()
+		for point: Vector3 in arr[Mesh.ARRAY_VERTEX]:
+			var c: Color = boundary.get(point,Color(.75,0,0,clampf(.5+(point.y-1200.)/520.,0,1)))
+			c.g = 0.0 if boundary.has(point) else 1.0
+			shade.append(c)
+		arr[Mesh.ARRAY_COLOR] = shade
 	arr[Mesh.ARRAY_INDEX] = _take(indices*4).to_int32_array()
 	var normals := PackedVector3Array()
 	normals.resize(count)
@@ -121,7 +168,9 @@ func _batch() -> void:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
 	if not materials.has(key):
 		var m := StandardMaterial3D.new()
-		m.albedo_texture = picture(key)
+		m.albedo_texture = picture("stone" if key=="vault" else key)
+		if key=="vault":
+			m.albedo_color = Color(.29,.31,.34)
 		m.vertex_color_use_as_albedo = key=="snow"
 		m.roughness = 1.0
 		m.metallic_specular = 0.0
@@ -165,6 +214,9 @@ func prime(_p: Vector3) -> void:
 
 func update(_p: Vector3) -> void:
 	_mat.set_shader_parameter("clean",car.mc_clean)
+	if materials.get("snow") is ShaderMaterial:
+		materials.snow.set_shader_parameter("weather",car.mc_winter)
+		materials.cut.set_shader_parameter("weather",car.mc_winter)
 
 func load_test_corridor() -> void:
 	pass

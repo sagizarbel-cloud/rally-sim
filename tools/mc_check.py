@@ -28,6 +28,7 @@ for k,line,xy,z,meta in sections():
     expected,direction=pins(routes[k])
     actual,side=pins(sh.LineString(coords[150:-150]))
     dist=np.linalg.norm(expected[:,None]-actual[None,:],axis=2)
+    like=np.where(direction[:,None]==side[None,:],dist,np.inf)
     dist[(direction[:,None]!=side[None,:])|(dist>15)]=1e6
     r,c=linear_sum_assignment(dist)
     good=int(np.sum(dist[r,c]<=15))
@@ -35,7 +36,9 @@ for k,line,xy,z,meta in sections():
     h95=np.percentile(dh[deck==0],95)
     bytes_total=sum((out/(k+ext)).stat().st_size for ext in ['.bin','.json','.ribbon'])
     bytes_total+=(out/('MC2.dem' if int(k[-1])<=4 else 'MC7.dem')).stat().st_size
-    assert bytes_total<=15000000
+    ridge=out/"art"/("ridge.jpg" if k=="MC2" else k+".jpg")
+    bytes_total+=ridge.stat().st_size
+    assert bytes_total<=15000000,(k,bytes_total)
     raw=np.fromfile(out/(k+'.bin'),dtype='<f4',offset=8,count=len(game)*5).reshape(-1,5)
     assert np.max(abs(raw[:,3]-[m['largeur_de_chaussee'] or 5.5 for m in meta]))<.001
     assert np.max(abs(game[:,4]-gaussian_filter1d(raw[:,3],19,mode='nearest')))<.001
@@ -47,7 +50,7 @@ for k,line,xy,z,meta in sections():
         steps=sh.get_coordinates(sh.line_interpolate_point(near,np.arange(max(0,st-55),min(near.length,st+56))))
         tang=np.unwrap(np.arctan2(*np.diff(steps,axis=0).T[::-1]))
         turn=np.degrees(tang[70:]-tang[:-70])*direction[ix]
-        print('MISS',k,round(st),'m, reference offset from IGN',round(pt.distance(line),2),'m, max local 70m turn',round(max(turn,default=0),1),'deg, nearest like peak',round(dist[ix].min(initial=1e6),1))
+        print('MISS',k,round(st),'m, reference offset from IGN',round(pt.distance(line),2),'m, max local 70m turn',round(max(turn,default=0),1),'deg, nearest like peak',round(like[ix].min(initial=np.inf),1))
     ok=abs(length/targets[int(k[-1])-1]-1)<=.01 and p95<=1 and planar.max()<=2.5 and h95<=.5 and good==len(expected)
     failed |= not ok
     print(f'CHECK {k} {length:.1f} {p95:.3f}/{planar.max():.3f} {h95:.3f} {good}/{len(expected)} {ok}',

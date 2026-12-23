@@ -1,10 +1,10 @@
-"""Bake common road/terrain and MC2 art. Run after monte.py and mc_art.py."""
+"""Bake shared road, terrain and scenery. Run after monte.py and mc_art.py."""
 import numpy as np, shapely as sh, triangle, json, sys, struct, zstandard
 from scipy.ndimage import gaussian_filter1d as blur, map_coordinates, maximum_filter1d
 from scipy.spatial import cKDTree
 from pathlib import Path
 from PIL import Image
-src=Path('source' if Path('source').exists() else 'monte')
+src=Path('monte')
 out=Path('monte')
 pilot='--pilot' in sys.argv
 id=int(sys.argv[1])
@@ -48,6 +48,18 @@ s=np.r_[0,np.cumsum(norm(np.diff(p,axis=0)))]
 station=s-s[150]
 marked=((station<510)|((station>=2760)&(station<3180))|(station>=5470))&(id==2)
 
+# Only apply inferred edge dashes on sustained wide road. Keep MC2's reviewed choices.
+if id!=2:
+    wide=width>=2.6
+    marked=wide.copy()
+    for part in np.split(np.arange(n),np.flatnonzero(np.diff(wide))+1):
+        if not wide[part[0]] or np.ptp(s[part])<200:
+            marked[part]=False
+        else:
+            print('inferred edges',round(station[part[0]]),round(station[part[-1]]))
+structures=np.zeros(n,int)
+for i,kind in info['structures']:
+    structures[i+150]=kind
 print(name,'shift',np.percentile(norm(p-xy),[95,100]),'length',s[-151]-s[150],'radius margin',min(1/np.maximum(abs(k),1e-6)-width))
 data=bytearray(np.column_stack((p,h,width,r,bank,line)).astype('<f4').tobytes())
 if pilot:
@@ -89,7 +101,19 @@ for side in [-1,1]:
     f=faces(n)[:,::side]
     cold=(h-1200)*.0065-rows[:,4]*1.6
     color=np.column_stack([np.clip((cold+12)/24,0,1),np.minimum(abs(k)*20,1),marked,np.ones(n)])
-    mesh('road',v,f,uv,np.repeat(np.c_[width,line],2,0),np.repeat(color,2,0))
+    # Grade multiplied by the change of edge direction bounds the twist of
+    # a banked quad. Subdivide across the road if it approaches twice the
+    # allowed 30 mm surface deviation. Keep the same centre and edge.
+    twist=abs(np.diff(h))*width[1:]*norm(np.diff(r,axis=0))/norm(np.diff(p,axis=0))
+    divisions=max(1,int(np.ceil(twist[150:-150].max()/.06)))
+    sections=[(inner,inner_y)]
+    for step in range(1,divisions+1):
+        u=step/divisions
+        sections.append((inner+u*(edge-inner),inner_y+u*(y-inner_y)))
+        spans=side*(crown+(width-crown)*np.array([(step-1)/divisions,u])[:,None])
+        uv=np.c_[np.repeat(s,2),spans.T.ravel()]
+        v=pair(xyz(*sections[-2]),xyz(*sections[-1]))
+        mesh('road',v,f,uv,np.repeat(np.c_[width,line],2,0),np.repeat(color,2,0))
     reach=np.clip(.8*(1/np.maximum(k*side,1e-5)-width),.12,1.7)
     dist,ix=tree.query(edge,k=32)
     room=np.where(abs(ix-np.arange(n)[:,None])>16,dist-width[ix],99).min(1)
@@ -102,10 +126,10 @@ for side in [-1,1]:
     for a,b1,c,d1 in [(edge,y,mid,y-.15*reach),(mid,y-.15*reach,outer,bottom)]:
         v=pair(xyz(a,b1),xyz(c,d1))
         mesh('grit',v,f,v[:,[0,2]]/3)
-    endpoints.append([(mid,y-.15*reach),(edge,y),(inner,inner_y)])
+    endpoints.append([(mid,y-.15*reach)]+sections[::-1])
     barriers.append((side,edge,y,mid,reach))
 cross=endpoints[0]+endpoints[1][::-1]
-v=pair(*[xyz(*item) for item in cross[2:4]])
+v=pair(*[xyz(*item) for item in cross[len(cross)//2-1:len(cross)//2+1]])
 uv=np.column_stack([np.repeat(s,2),np.tile([-crown,crown],n)])
 mesh('road',v,faces(n),uv,np.repeat(np.c_[width,line],2,0),np.repeat(color,2,0))
 border=np.vstack([edges[0][0],[q[-1] for q,y in cross],edges[1][0][::-1],[q[0] for q,y in cross[::-1]]])
@@ -121,7 +145,7 @@ def grid(step,inner,outer):
     pts+=np.random.default_rng(209+step).uniform(-.15,.15,pts.shape)*step
     dist,ix=tree.query(pts)
     return pts[(dist<=outer)&(dist>inner)&(dist>width[ix]+2.25)]
-points=np.vstack([border,grid(2,0,18),grid(8,18,96),grid(32,96,640)])
+points=np.vstack([border,grid(2,0,18),grid(8,18,96),grid(32 if id!=9 else 48,96,640)])
 points[:,0]=points[:,0].astype('f4')
 points[:,1]=(points[:,1]-5000).astype('f4').astype(float)+5000
 seq=np.arange(len(border))
@@ -156,11 +180,16 @@ shade=.66+.32*shade/np.maximum(count,1)
 mask=tree.query(points)[0]
 shade*=np.where((mask>25)&(mask<130)&(ground(points,True)>0),.48,1)
 shade*=np.where(mask>110,.75+.14*np.sin(v[:,1]*.13),1)
-mesh('snow',v,f[~steep],points/23,col=np.c_[shade,shade,shade,np.ones(len(v))],size=300)
+# Snow retention follows elevation, January aspect, and forest shade.
+cover=np.ones(len(v))
+if id!=2:
+    cover=np.clip(.5+(v[:,1]-1200)/520+(1-shade)*.46,0,1)
+    shade*=np.where(mask<25,.82+.18*np.clip((mask-4)/10,0,1),1)
+mesh('snow',v,f[~steep],points/23,col=np.c_[shade,shade,shade,cover],size=300)
 for axis in [0,2]:
     mask=steep & ((abs(normal[:,0])>abs(normal[:,2]))==(axis==2))
     mesh('cut',v,f[mask],v[:,[axis,1]]*[.22,-.22])
-if id==2:
+if id in range(1,10):
     import matplotlib.tri as mt
     ti=mt.Triangulation(*points.T,f)
     at=mt.LinearTriInterpolator(ti,v[:,1])
@@ -169,7 +198,7 @@ if id==2:
         for t in np.arange(.25,5.01,.25):
             q=edge+r*side*t
             drop=np.maximum(drop,y-at(*q.T).filled(y))
-        protect=maximum_filter1d(drop>1.45,29)
+        protect=maximum_filter1d((drop>1.45)|(structures>0),29) if id!=2 else maximum_filter1d(drop>1.45,29)
         assert not np.any((drop>2)&~protect)
         print('barriers',side,'required',sum(drop>2),'protected',sum(protect))
         for run in np.split(np.arange(n),np.flatnonzero(np.diff(protect))+1):
@@ -181,13 +210,31 @@ if id==2:
             base[:,1]-=.04
             uv=np.c_[np.repeat(s[run]/(3 if stone else 2),2),np.tile([1,0],len(run))]
             mesh('stone' if stone else 'beam',pair(base,top),faces(len(run)),uv)
+    # Use surveyed span endpoints. The tunnel bore, bridge fascia and
+    # parapet cross-sections are inferred, never used to change the deck.
+    if id!=2:
+        for run in np.split(np.arange(n),np.flatnonzero(np.diff(structures))+1):
+            kind=structures[run[0]]
+            if kind==0 or len(run)<2:continue
+            wall=width[run]+.65
+            if kind<0:
+                profile=[(-wall,-.3),(-wall,3.7),(-wall*.72,4.8),(wall*0,5.4),(wall*.72,4.8),(wall,3.7),(wall,-.3)]
+            else:
+                profile=[(-wall,-.1),(-wall,-1.),(wall,-1.),(wall,-.1)]
+            last=None
+            for distance,up in profile:
+                section=xyz(p[run]+r[run]*distance[:,None],h[run]-bank[run]*distance+up)
+                if last is not None:
+                    uv=np.c_[np.repeat(s[run]/3,2),np.tile([1,0],len(run))]
+                    mesh('vault',pair(last,section),faces(len(run)),uv)
+                last=section
     houses=[]
     rng=np.random.default_rng(82)
     for height,foot in info['buildings']:
         box=sh.minimum_rotated_rectangle(sh.Polygon(foot))
         if box.distance(poly)<.5 or box.distance(poly)>65:continue
         corners=np.array(box.exterior.coords)
-        y=np.asarray(at(*corners.T))
+        y=at(*corners.T).filled(np.nan)
         if np.ptp(y)>3 or not np.isfinite(y).all() or height<1:continue
         houses.append(box.buffer(4))
         base=xyz(corners,y-.1)
@@ -206,7 +253,8 @@ if id==2:
     height=rng.uniform(7,15,len(q))
     top=base.copy()
     top[:,1]+=height
-    band=2*(h[ix]>base[:,1]+4).astype(int)+(rng.random(len(q))<.37)
+    frost=np.clip((base[:,1]-990)/650-rows[ix,4]*.13,0,.9)
+    band=2*(h[ix]>base[:,1]+4).astype(int)+(rng.random(len(q))<(.37 if id==2 else frost))
     assert np.all(np.isfinite(base))
     assert not np.any(sh.contains_xy(sh.union_all(houses),*q.T))
     # Solid boles only within recovery distance. No mesh is drawn for them.
@@ -223,7 +271,9 @@ if id==2:
     for sign in [-1,1]:
         q=p[::10]+sign*r[::10]*51
         keep=(tree.query(q)[0]>40)&~sh.contains_xy(sh.union_all(houses),*q.T)
+        if id!=2:keep&=ground(q,True)>0
         q=q[keep]
+        if len(q)<2:continue
         y=at(*q.T).filled(-5000)-6
         base=xyz(q,y)
         top=xyz(q,y+20)
@@ -231,14 +281,16 @@ if id==2:
         mesh('grove',pair(base,top),ff,np.c_[np.repeat(np.arange(len(q))/6,2),np.tile([.495,.005],len(q))])
     print('houses',len(houses),'trees',len(ix))
     # Profile in each azimuth, painted from the far ridge to the near one.
-    origin=p[-350]
+    # Anchor the panorama at a high, exposed station in this section.
+    anchor=-350 if id==2 else int(np.argmax(smooth(h,55)+12*rows[:,4]))
+    origin=p[anchor]
     az=np.arange(2048)*np.pi/1024
     pano=np.asarray(Image.open(out/'art/sky.jpg').resize((2048,1024))).copy()
     pano=np.vstack([pano,np.tile(pano[-1:],(512,1,1))])
     prev=0
     for distance in np.geomspace(20000,260,850):
         z=far(origin+distance*np.c_[np.sin(az),np.cos(az)])
-        row=(1024-2048/np.pi*np.arctan2(z-h[-350],distance)).astype(int)
+        row=(1024-2048/np.pi*np.arctan2(z-h[anchor],distance)).astype(int)
         slope=(z-prev)/distance*210
         across=np.gradient(z)*326/distance
         sun=np.clip(.91-.48*slope*np.cos(az-.65)-.48*across*np.sin(az-.65),.56,1.14)
@@ -256,5 +308,5 @@ if id==2:
                 pano[lower[ok]+shift,ok]=rgb[ok]
         old=row
         prev=z
-    Image.fromarray(np.vstack([pano,pano[-512:]])[::2,::-1]).save(out/'art/ridge.jpg',quality=94)
+    Image.fromarray(np.vstack([pano,pano[-512:]])[::2,::-1]).save(out/'art'/('ridge.jpg' if id==2 else name+'.jpg'),quality=94)
 (out/(name+'.ribbon')).write_bytes(struct.pack('<I',len(data))+zstandard.ZstdCompressor(level=12).compress(data))

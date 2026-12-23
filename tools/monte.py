@@ -55,7 +55,7 @@ if __name__=='__main__' and 'download' in sys.argv:
             centre=np.round(np.mean(np.array(routes[group].bounds).reshape(2,2),axis=0)).astype(int)
             tile((*list(centre-24000),32))
         for layer in ['BDTOPO_V3:batiment','LANDCOVER.FORESTINVENTORY.V2:formation_vegetale']:
-            vector('MC2',layer)
+            for section in routes: vector(section,layer)
         keys=sorted(set(t for l in routes.values() for t in tiles(l)))
         print(len(keys), "native lidar tiles",flush=True)
         for a in pool.map(tile,keys): print(a.min(),a.max(),flush=True)
@@ -191,7 +191,7 @@ def bake(k,line,xy,z,meta):
     local=(xy-origin)*[1,-1]
     buildings=[]
     forest=[]
-    if k=='MC2':
+    if k in routes:
         for f in vector(k,'BDTOPO_V3:batiment'):
             geom=sh.geometry.shape(f['geometry'])
             for poly in sh.get_parts(geom):
@@ -205,9 +205,12 @@ def bake(k,line,xy,z,meta):
                 g=sh.geometry.shape(f['geometry'])
                 sh.prepare(g)
                 forest.append((g,1 if 'conifères' in typ else 2 if 'feuillus' in typ else 3))
+    canopy=sh.STRtree([g for g,t in forest])
     def species(p):
         result=np.zeros(len(p),np.uint8)
-        for g,t in forest: result[sh.contains_xy(g,*p.T)]=t
+        for j in sorted(canopy.query(sh.box(*p.min(0),*p.max(0)))):
+            g,t=forest[j]
+            result[sh.contains_xy(g,*p.T)]=t
         return result
     # Integrate direct January sunlight at 44 N over the terrain horizon.
     sun=np.zeros(len(xy))
@@ -244,13 +247,16 @@ def bake(k,line,xy,z,meta):
             fp.write(species(p.reshape(65,65,2)[0:64:4,0:64:4].reshape(-1,2)).tobytes())
     print(k,len(keys),np.percentile(abs(profile-raw),95),sun.min(),sun.max(),len(buildings),flush=True)
 if __name__=='__main__' and 'bake' in sys.argv:
-    for args in sections(): bake(*args)
+    for args in sections():
+        if len(sys.argv)<4 or args[0] in sys.argv[3:]: bake(*args)
 if __name__=='__main__' and 'repeat' in sys.argv:
     reference=out
     out=cache/'repeat'
     out.mkdir(exist_ok=True)
-    for args in sections(): bake(*args)
-    for original in sorted(reference.glob('MC*')):
+    for args in sections():
+        if len(sys.argv)<4 or args[0] in sys.argv[3:]: bake(*args)
+    for copy in sorted(out.glob('MC*')):
+        original=reference/copy.name
         if original.read_bytes()!=(out/original.name).read_bytes():
             raise ValueError(f'bake differs: {original}')
     print('Repeat bake matches every section and background byte for byte.')

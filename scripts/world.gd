@@ -65,6 +65,10 @@ func _ready() -> void:
 	# the phase: D3 replaces the polar road and these consumers do not change.
 	_circuit_cls = _build_circuit_centrelines(stage)
 	_stage_area = _build_stage_area(stage)        # D3: the generated SHAKEDOWN stage, its own area
+	# Sisteron is a separate morning. A 2.16 °C lower air temperature
+	# puts ice on shaded passes while keeping the valley mostly dry.
+	if _stage_area.imported and _stage_area.gen.sisteron:
+		car.set("mc_winter",0.66)
 	_circuit_cls.append(_stage_area.gen.centreline)
 	var rr: Node = load("res://scripts/road_reset.gd").new()   # off a stage by > 12 m: back on the road
 	rr.name = "RoadReset"
@@ -219,9 +223,9 @@ func _build_stage_area(stage) -> StageArea:
 	area.def = sdef
 	add_child(area)
 	stage.ground_map.areas.append(area)
-	if area.imported and g.title.begins_with("MC2") and not g.ribbon.is_empty():
+	if area.imported and not g.ribbon.is_empty() and FileAccess.file_exists("res://monte/art/"+g.ridge+".jpg"):
 		var panorama := PanoramaSkyMaterial.new()
-		panorama.panorama = preload("res://scripts/mc_ribbon.gd").picture("ridge")
+		panorama.panorama = preload("res://scripts/mc_ribbon.gd").picture(g.ridge)
 		_env.sky = Sky.new()
 		_env.sky.sky_material = panorama
 		_env.sky_rotation.y = PI

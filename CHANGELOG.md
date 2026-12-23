@@ -20,6 +20,20 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-23 (Monte Carlo sections — tunnel roof hits, twisted pavement and jagged snow boundary)
+
+The user said the MC2 strategy worked and authorised Prompt 2. The eight new sections use
+the same road and tyre path. The survey gives 4 m for MC5 and MC6, and 3–4 m on MC7–MC9.
+A 0.48 winter setting left Fontbelle almost dry. The route-wide Sisteron launch setting is
+0.66, equivalent to an inferred 2.16 °C colder morning. MC2 retains 0.48.
+
+The original ±4 m clearance rays struck the inferred arch shoulders 47 times on MC1 and
+108 times on MC4, at 3.89–4.00 m above the deck. Raising the shoulders cleared the test.
+Graded bends reached 4.15 cm road error on MC4 and 3.24 cm on MC7. Subdividing across
+the asphalt when grade and turning twist a quad brought those maxima to 2.91 and 1.49 cm.
+Blended common snow and light values at rock boundaries after the overhead camera exposed
+a sawtooth edge. Nine complete offline data and panorama bakes reproduced byte for byte.
+
 ## 2026-12-22 (MC2 COL DE TURINI — stairs at hairpins, sharp banks and slippery cleaned tracks)
 
 The driver liked the atmosphere, alignment and asphalt/ice feel. They reported stair steps,

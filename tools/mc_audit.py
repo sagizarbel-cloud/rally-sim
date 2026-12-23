@@ -4,7 +4,8 @@ from pathlib import Path
 from collections import defaultdict
 import matplotlib.tri as mt
 from scipy.spatial import cKDTree
-path=Path('monte/MC2')
+import sys
+path=Path('monte/MC'+(sys.argv[1] if len(sys.argv)>1 else '2'))
 n=struct.unpack_from('<I',path.with_suffix('.bin').read_bytes())[0]
 raw=path.with_suffix('.ribbon').read_bytes()
 data=zstandard.ZstdDecompressor().decompress(raw[4:])
@@ -77,7 +78,7 @@ for sign in [-1,1]:
     unprotected=(drop>2)&(rail.query(q)[0]>1.6)
     print('drop side',sign,'unprotected',sum(unprotected))
     assert not unprotected.any()
-buildings=triangles(['roof'])
+buildings=triangles(['roof']) if batches['roof'] else []
 boxes=[sh.MultiPoint(xz(b).reshape(-1,2)).convex_hull for b in buildings]
 houses=sh.union_all(boxes)
 assert not houses.intersects(road)
@@ -102,6 +103,10 @@ for v,uv,a,c,f in batches['road']:
         use=(d[start]<.15)&(d[end]>.15)
         i,k=start[use],end[use]
         ranges.extend(xz(v[i]+(v[k]-v[i])*(.15/(d[k]-d[i]))[:,None]))
+if not ranges:
+    assert not any(c[:,2].max()>.5 for v,uv,a,c,f in batches["road"])
+    print("No edge dashes on this narrow section")
+    sys.exit(0)
 offsets=sh.distance(sh.points(ranges),sh.MultiLineString([edges[:n],edges[n:]]))
 print('edge paint samples',len(offsets),'inset',offsets.min(),offsets.max())
 assert offsets.min()>=.10 and offsets.max()<=.20
