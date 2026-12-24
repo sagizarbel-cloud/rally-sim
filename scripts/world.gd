@@ -55,6 +55,7 @@ func _ready() -> void:
 	_stage = stage
 	var car: RigidBody3D = _build_car()
 	_car = car
+	_car.set_stage_night(TOD[_tod]["name"] == "NIGHT")
 	car.surface_source = stage                   # per-surface traction (asphalt grips > dirt > grass)
 	car.spawn_transform = stage.get_spawn()      # start on the road
 	car.respawn()
@@ -619,6 +620,8 @@ func _update_car_shadow() -> void:
 
 func _apply_tod(i: int) -> void:
 	var p: Dictionary = TOD[i]
+	if _car != null:
+		_car.set_stage_night(p["name"] == "NIGHT")
 	_sun.rotation_degrees = p["rot"]
 	_sun.light_color = p["col"]
 	_sun.light_energy = p["energy"]
