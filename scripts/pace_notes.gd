@@ -582,6 +582,12 @@ func _process(delta: float) -> void:
 
 # ---------------------------------------------------------------- TTS + UI
 
+## Every note may be read again: the car was moved along the road (stage_jump.gd).
+func rearm() -> void:
+	for r in _routes:
+		for c in r["corners"]:
+			c["spoken"] = false
+
 func _init_tts() -> void:
 	var voices := DisplayServer.tts_get_voices_for_language("en")
 	if voices.size() > 0:

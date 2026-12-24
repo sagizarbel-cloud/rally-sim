@@ -308,6 +308,17 @@ func _switch_circuit(which: int) -> void:
 	_flash_text = "▶ " + NAMES[which]
 	_flash_color = Color(1.0, 0.9, 0.4)
 
+## Imported sessions: put the car on the start line of section 1..9, loading it first if needed.
+func go_to_section(section: int) -> void:
+	if section != area.gen.section:
+		area.load_section(section)      # holds the game while the ground is built
+	_switch_circuit(3)
+
+func flash(text: String, seconds: float) -> void:
+	_flash = seconds
+	_flash_text = text
+	_flash_color = Color(1.0, 0.9, 0.4)
+
 func _reset_lap(cp: Vector3) -> void:
 	_lap_t = 0.0
 	_started = false

@@ -1,6 +1,6 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-23, Monte Carlo fix pass 2 verification with Xbox support, F fog and the live picker (`--mc=1` to `--mc=9`).
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-24, Monte Carlo with the WRC97 lights, jumping along a section and switching sections while driving.
 
 All commands run in Terminal on the Mac. `G` below is shorthand for Godot:
 
@@ -111,6 +111,27 @@ A PS4 pad or a wired Xbox One / Series pad. Plug it in before or after starting 
 **While a menu is open:** d-pad up / down moves, left / right changes the value, A selects, B goes
 back. Hold the d-pad to run through a long list. The first row picks the map. The tuning panel is inside the menu, under "Car
 model and tuning". The game keeps running behind it, but these buttons no longer reach the car.
+
+## Monte Carlo at night: jump along a section, switch section
+
+Branch **`claude/project-thread-j5mogj`** (Astra's nine sections plus the WRC97 lights, not merged).
+
+```
+"$G" --path ~/rally-sim -- --mc=2 --night
+```
+
+`--mc=1` to `--mc=9` picks the first section. `--night` starts in the dark with the headlights on (leave it out for daylight).
+
+| Key | Pad | Does |
+|---|---|---|
+| ] / [ | d-pad right / left | next / previous point: one every 500 m, and it wraps round at the ends |
+| ' / ; | d-pad up / down | next / previous section, MC1 to MC9. Press several times quickly to skip ahead; loading takes a few seconds |
+| L | (none) | time of day; night turns the headlights on |
+
+A jump keeps tyre wear and damage, and cancels the timed run: the clock starts again at the START gate.
+Only in sessions started with `--mc=`: the d-pad does its normal job everywhere else. Here the
+next circuit, time of day and HUD size stay on B, L and + / -.
+Test it with nobody driving (prints JUMP PASS): `"$G" --headless --path ~/rally-sim --script res://tools/mc_jump.gd -- --mc=2 --night`
 
 ## Monte Carlo preview
 

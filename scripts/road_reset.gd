@@ -137,6 +137,16 @@ func back_to_road() -> bool:
 	_road_s = best_s
 	return true
 
+## Arc length where the car was last on the road, or -1 when it has not been on it yet.
+func road_s() -> float:
+	return _road_s if _have else -1.0
+
+## Stand the car on the road at arc length `s` (stage_jump.gd).
+func jump_to(s: float) -> void:
+	_place(area.gen.centreline, s, "jumped")
+	_road_s = s
+	_have = true
+
 func _put_back(cl: Centreline, why: String) -> void:
 	_place(cl, _road_s - set_back_m, why)
 

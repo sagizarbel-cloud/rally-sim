@@ -27,10 +27,7 @@ func _ready() -> void:
 func _physics_process(_delta: float) -> void:
 	if _want >= 0:
 		if _imported() and _want >= STAGE:
-			var section := _want - STAGE + 1
-			if section != time_trial.area.gen.section:
-				time_trial.area.load_section(section)      # holds the game while the ground is built
-			time_trial._switch_circuit(STAGE)
+			time_trial.go_to_section(_want - STAGE + 1)
 		else:
 			time_trial._switch_circuit(_want)
 		_want = -1

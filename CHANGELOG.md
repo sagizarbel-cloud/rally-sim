@@ -20,6 +20,23 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-24 (Monte Carlo with the WRC97 lights; jump along a section, switch section while driving)
+
+Grep words: *jump between points*, *teleport*, *d-pad changes map*, *d-pad time of day gone*, *start at night*.
+
+sagi: "have an option to jump between points in the map and between maps (of monte carlo)". Astra's nine
+sections merged with PR 14. `stage_jump.gd`, built only with `--mc=N`: [ ] or d-pad left / right move the
+car between points 500 m apart, ; ' or d-pad up / down change section. It takes the d-pad off next circuit,
+time of day and HUD size in those sessions only. `--night` starts in the dark. A jump resets the clock, so
+a run that skipped road cannot set a best, and re-arms the pace notes.
+
+- Headless, simulated pad presses: every point on MC2 (13) and MC5 (16) put the car within 0.5 m of the
+  road centre, upright height, facing along the road. Three quick presses loaded one section, not three.
+- Map picker (all nine), WRC97 lights test: still pass. Without `--mc` the d-pad bindings are unchanged.
+- Seen on the M1 at night: beams light the road, rail, snow and trees. One screenshot, standing still in
+  the cockpit on MC3 at 2880x1800, read 43 fps. That is a single reading, not a benchmark.
+- Not driven yet.
+
 ## 2026-12-23 (Monte Carlo — false resets 3 m from the edge and humps on the descent)
 
 The independent MC3 profile showed a 24% drop near km 1.02. The terrain returns fell 35.8% over 10 m against a 9.8% road survey. Corrected grade is 9.3%. Shoulder tracking retained an anchor more than 1.5 km behind on MC4. Both 3 m sweeps now finish without a reset on MC2, MC3 and MC4, while wrong-deck landings still reset. The whole-face probe found a 12.829 m wall on MC4 at km 3.102. Its section maximum is now 4.42 m, still above the 2.5 m check. The sky seam used mipmapped panorama sampling. Evening red hotels and black night windows came from applying tint twice.

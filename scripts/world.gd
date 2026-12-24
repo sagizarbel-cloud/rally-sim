@@ -106,6 +106,15 @@ func _ready() -> void:
 		for camera in [_chase_cam, _cockpit_cam, _dash_cam, _hood_cam]:
 			camera.far = 25000.0
 		tt._switch_circuit(3)
+		var jump: Node = load("res://scripts/stage_jump.gd").new()   # points along the section, and MC1-MC9
+		jump.name = "StageJump"
+		jump.car = car
+		jump.area = _stage_area
+		jump.time_trial = tt
+		jump.road_reset = rr
+		jump.pace_notes = get_node("PaceNotes")
+		jump.chase_camera = _chase_cam
+		add_child(jump)
 	else:
 		_build_area_manager(car, stage)               # D5: the tunnel between the two areas
 	_build_sound(car, stage)
@@ -114,6 +123,9 @@ func _ready() -> void:
 	cf.world = self
 	cf.car = car
 	add_child(cf)
+	if OS.get_cmdline_user_args().has("--night"):   # start in the dark, headlights on; [L] still cycles
+		_tod = TOD.size() - 1
+		_apply_tod(_tod)
 	_warm_shaders()
 	if OS.get_cmdline_user_args().has("--bench"):
 		# GPU cost benchmark: replays a fixed forest path once per configuration and quits.
