@@ -111,6 +111,12 @@ var external_drive := false
 # a long burn smokes for seconds afterwards, a just-started one stops almost at once.
 @export var smoke_onset_build := 0.35  # share of a full column a slide must build before smoke shows
 @export var smoke_release := 2.5       # s for the visible cloud to thin out (dust plumes use `release`)
+# ASPHALT SMOKE draws with the same per-puff-fog shader and fitted 8-sided card as the dust plumes
+# (2026-12-22). The frame log of that day's fullscreen drive blamed the fps dips on the smoke, not
+# the plumes: low-speed slides at ~20 km/h, chase p95 55 ms / p99 88 ms against 18 ms with effects
+# off, because the bigger, longer-lived puffs still ran Godot's fog per pixel on a square quad.
+# Same picture (the shader is the old material's generated code), so false only for A/B.
+@export var smoke_shader := true
 @export var smoke_life_mult := 2.0     # a puff lives this much longer, so it grows out more slowly
 # Size over life (drive verdict 2026-12-22, "about 2x bigger at the end of the curve, and fade into
 # 1.5x of that by end of life"; the first try's 5x end was too big): the puff swells to
@@ -184,6 +190,7 @@ var _kk := false
 var _kn := false
 var _astra_mat: ShaderMaterial        # [K] plume material 2 (built on first use)
 var _spec := {}                      # layer -> its LAYERS entry with the exports applied (_layer_spec)
+var _smoke_mat: ShaderMaterial        # ASPHALT SMOKE on the same per-puff-fog shader (own priority)
 var _game_mat: ShaderMaterial         # [K] plume material 0, shared by every plume emitter
 var _toast: Label                    # brief on-screen note of what [K] / [N] just switched to
 var _toast_t := 0.0
@@ -201,6 +208,7 @@ func _ready() -> void:
 	if plume_big:
 		_rebuild_plume_curves()          # the big-plume test's wider cull box
 	_apply_plume_material()
+	_apply_smoke_material()
 
 func _process(_dt: float) -> void:
 	# Keys are POLLED, not taken from _unhandled_input, and they are letters rather than F-keys.
@@ -460,33 +468,63 @@ func _apply_plume_material() -> void:
 			q.material = mat
 			gp.draw_pass_1 = q
 
+func _apply_smoke_material() -> void:
+	# ASPHALT SMOKE onto the per-puff-fog shader + 8-sided card (see smoke_shader), or back onto the
+	# StandardMaterial3D and square quad _make_emitter built, kept as meta exactly like the plumes'.
+	if smoke_shader and _smoke_mat == null:
+		_smoke_mat = ShaderMaterial.new()
+		_smoke_mat.shader = load("res://shaders/dust_plume.gdshader")
+		_smoke_mat.set_shader_parameter("puff_atlas", _atlas)
+		_smoke_mat.render_priority = int(LAYERS["smoke"]["prio"])
+		_set_puff_fog(_smoke_mat)
+	for p in _em.get("smoke", []):
+		var gp: GPUParticles3D = p
+		if not gp.has_meta("std_mat"):
+			var q0: QuadMesh = gp.draw_pass_1
+			gp.set_meta("std_mat", q0.material)
+			gp.set_meta("quad", q0)
+		if smoke_shader:
+			if not gp.has_meta("octa"):
+				gp.set_meta("octa", _octagon_mesh())
+			var om: ArrayMesh = gp.get_meta("octa")
+			om.surface_set_material(0, _smoke_mat)
+			gp.draw_pass_1 = om
+		else:
+			var q: QuadMesh = gp.get_meta("quad")
+			q.material = gp.get_meta("std_mat")
+			gp.draw_pass_1 = q
+
 func _update_plume_fog() -> void:
-	# The game plume shader does the fog itself, once per puff, so it is told what the Environment's
-	# fog and the sun are doing. Read live: time of day changes all of these.
-	if _game_mat == null:
-		return
+	# The per-puff-fog shader (dirt/dust plumes, and asphalt smoke since 2026-12-22) is told what the
+	# Environment's fog and the sun are doing. Read live: time of day changes all of these.
+	if _game_mat != null:
+		_set_puff_fog(_game_mat)
+	if _smoke_mat != null:
+		_set_puff_fog(_smoke_mat)
+
+func _set_puff_fog(_m: ShaderMaterial) -> void:
 	var w := get_parent()
 	var env: Environment = w.get("_env") if w != null else null
 	if env == null or not env.fog_enabled:
-		_game_mat.set_shader_parameter("fog_density", 0.0)
+		_m.set_shader_parameter("fog_density", 0.0)
 		return
-	_game_mat.set_shader_parameter("fog_density", env.fog_density)
+	_m.set_shader_parameter("fog_density", env.fog_density)
 	# Colours go to the shader in LINEAR space, as the engine converts them before its own fog sum.
 	var fl: Color = env.fog_light_color.srgb_to_linear()
-	_game_mat.set_shader_parameter("fog_light", Vector3(fl.r, fl.g, fl.b) * env.fog_light_energy)
-	_game_mat.set_shader_parameter("fog_aerial", env.fog_aerial_perspective)
-	_game_mat.set_shader_parameter("fog_scatter", env.fog_sun_scatter)
+	_m.set_shader_parameter("fog_light", Vector3(fl.r, fl.g, fl.b) * env.fog_light_energy)
+	_m.set_shader_parameter("fog_aerial", env.fog_aerial_perspective)
+	_m.set_shader_parameter("fog_scatter", env.fog_sun_scatter)
 	var sky_mat: ShaderMaterial = w.get("_sky_mat")
 	if sky_mat != null:
 		var top: Variant = sky_mat.get_shader_parameter("top_col")
 		var hor: Variant = sky_mat.get_shader_parameter("horizon_col")
 		if top is Color and hor is Color:
 			var avg: Color = (hor as Color).lerp(top as Color, 0.35).srgb_to_linear()   # blurred hemisphere
-			_game_mat.set_shader_parameter("sky_col", Vector3(avg.r, avg.g, avg.b))
+			_m.set_shader_parameter("sky_col", Vector3(avg.r, avg.g, avg.b))
 	if _sun != null:
-		_game_mat.set_shader_parameter("sun_toward", _sun.global_transform.basis.z)
+		_m.set_shader_parameter("sun_toward", _sun.global_transform.basis.z)
 		var sc: Color = _sun.light_color.srgb_to_linear()
-		_game_mat.set_shader_parameter("sun_light", Vector3(sc.r, sc.g, sc.b) * _sun.light_energy)
+		_m.set_shader_parameter("sun_light", Vector3(sc.r, sc.g, sc.b) * _sun.light_energy)
 
 var _octa_pts: PackedVector2Array = PackedVector2Array()
 func octagon_area_share() -> float:
@@ -1023,6 +1061,20 @@ func bench_drive(delta: float, v: float, contacts: Array, on: bool) -> void:
 		var cp: Vector3 = contacts[i]
 		_emit(i, "plume", 1.0 if on else 0.0, delta, cp, kick, ground_color(cp.x, cp.z), lit,
 				float(_sz["pd"]), float(_sz["pn"]), rise)
+
+func bench_drive_smoke(delta: float, v: float, contacts: Array, on: bool) -> void:
+	# The ASPHALT SMOKE half of _physics_process for bench.gd (--bench-smoke): a fully built burn
+	# (build 1.0, the size and density a long hot slide reaches) from the two contacts the bench
+	# gives it, at the car speed the bench passes, winding down through smoke_release when not `on`.
+	var travel: Vector3 = car.linear_velocity
+	var back: Vector3 = -travel.normalized() if travel.length() > 1.0 else car.global_transform.basis.z
+	var kick: Vector3 = (Vector3.UP + back * 0.55).normalized()
+	var lit := _light()
+	_grow_bucket("smoke", v)
+	var b := 1.0 if on else 0.0
+	for i in range(mini(contacts.size(), 4)):
+		_emit(i, "smoke", smoke_emit_at(b) * smoke_scale, delta, contacts[i], kick,
+				Color(0.90, 0.90, 0.92), lit, smoke_diameter_at(1.0), smoke_density_at(v, 1.0), 1.0, smoke_release)
 
 func _will_emit(i: int, layer: String, target: float, dt: float, rel: float = -1.0) -> bool:
 	# What _emit() is about to decide for this wheel and layer, without deciding it: the same
