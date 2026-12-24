@@ -430,6 +430,7 @@ func _build_backdrop() -> void:
 	_backdrop.mesh = mesh
 	_backdrop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_backdrop.visible = false            # _scan() shows it once the car is on the stage
+	_backdrop.add_to_group("fog_hides")  # close_fog.gd: only ever seen past the fog
 	add_child(_backdrop)
 	_backdrop_info = {"drop": drop, "ms": float(Time.get_ticks_usec() - t0) / 1000.0}
 

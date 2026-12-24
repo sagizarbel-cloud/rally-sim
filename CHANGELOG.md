@@ -59,6 +59,63 @@ The HUD named the pad, the car ignored it.
 - Checked by replaying recorded reports through the real game, headless: throttle 1.0, brake 1.0,
   steering, handbrake and shift all arrived, car reached 79 km/h. Drive verdict: *"the pad drives now"*.
 
+## 2026-12-22 (Pace notes graded by the driven line; put back on the road after an off)
+
+Grep words: *pace notes always hairpin one two*, *notes too tight*, *respawn too far*, *stuck off the
+road*, *car stuck have to restart*, *fell to the lower hairpin leg*, *upside down*.
+
+Driver on Astra's COL DE TURINI: *"the pacenotes ... are not accurate and seem to always be hairpin/
+one/ two tho it feels in a lot of places 3-4"*, and *"after 10-15 meters the car should respawn - on
+the track so it wont get stuck"*.
+
+**Pace notes.** Severity came from the single sharpest pair of neighbouring samples. A generated road
+is smooth, so that was harmless; a surveyed road has kinks, and one kink made a whole corner a "1".
+Reproduced on the real route (OSM centreline, 6.2 km): hairpin/1/2/3/4/5/6 = 13/28/14/17/1/0/0. Stages
+now measure curvature as heading change over 12 m, and grade the line the CAR takes, not the road's
+centre: `R = r + u cot^2(sweep/4)` for `u` metres of spare width, limited by the straights either side.
+"Hairpin" now also needs 120 degrees of turn. Same road: 7/4/19/12/7/11/5, and 7 is the number of
+real hairpins on it. RALLY LOOP and ASPHALT RING notes are bit-identical (hash checked).
+**SHAKEDOWN changes too**: from mostly 2-3 to mostly 4-6, because its bends turn through few degrees.
+Its old notes had been accepted on a drive, so this needs a drive verdict. Lever: `line_use`.
+
+**Close fog (`close_fog.gd`, [F], OFF by default).** sagi: fog everything more
+than 20 m below the car, or above it on climbs, and past 100 m, and draw only what is left. Depth fog plus
+Godot's height fog (negative density = fog ABOVE a height), camera far plane at the fog's end, backdrop
+and sky shader off. Drawn on SHAKEDOWN (cloud, chase view): km 0.4 593k -> 309k triangles, 398 -> 272
+draw calls; km 1.74 456k -> 253k, 492 -> 253. Grep words: *trees glow against the fog*, *edge at the end
+of the fog*: Godot 4.4 decodes a background colour twice, so it is encoded twice to match the fog.
+
+MEASURED on the M1 (bench, 2880x1800, on battery, drift under 0.05 ms). Median ms a frame:
+
+| | Turini (Astra's first map) | SHAKEDOWN |
+|---|---|---|
+| baseline | 18.47 | 15.05 |
+| close fog 100 m / 200 m | 14.38 / 16.10 | 13.04 / 13.24 |
+| no sun shadows | 14.84 | 12.35 |
+| no trees (understated on Turini) | 17.00 | 12.64 |
+| plain sky | 18.10 | 14.86 |
+| 3D at 1080 lines | 9.77 | 8.19 |
+
+Driver before that: "i ran it and it didnt make a big difference". Both hold: vsync caps at 60 fps, and that
+drive shared the CPU with other checks. The 1080 row says most of the frame is work per PIXEL, which
+fewer triangles do not touch. Resolution is a diagnosis here, not a fix.
+
+**Bumps along the outside of bends, on SHAKEDOWN too.** Grep words: *stair like drops*, *jagged road*,
+*bump on the right edge*, *wall tops jump*. `Centreline.nearest_point()` gave an unsigned `lateral` when
+the nearest road point was a sample itself (outside of a bend: both projections clamp to it and tie).
+Superelevation multiplies by it, so patches of road tilted the wrong way. On SHAKEDOWN, 3 m off centre:
+99 height steps over 10 cm within 0.3 m of travel, worst 0.527 m; after the fix 0, worst 0.080 m. On
+Astra's Turini, whose centreline is kinked, 0.41-0.55 m. The sign is now set from the start.
+
+**Road reset** (`road_reset.gd`, stages only). More than 12 m outside the road's EDGE, or 3 s on the
+roof, puts the car back where it left, facing down the road, stopped. It also catches a car that slides
+down a bank onto another leg of a hairpin, where it is never 12 m from "a" road: the arc length jumps
+by more than it drove. Damage, tyre wear and punctures are kept, so an off is not a free repair; [R]
+still restarts from the start line on fresh tyres. The clock keeps running.
+Not driven yet.
+
+---
+
 ## 2026-12-22, evening (FPS dips in fullscreen from ASPHALT SMOKE: smoke moved onto the plume shader)
 
 - **Symptom**, user: *"for some reason the plumes dip the fps much more now"*. The frame log
