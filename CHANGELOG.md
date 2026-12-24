@@ -20,6 +20,19 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-24 (Monte Carlo: headlights stop on the road 20-30 m ahead while walls stay lit)
+
+Grep words: *headlights too short*, *road goes dark ahead*, *beam stops on a climb*, *walls lit but road black*.
+
+sagi, driving at night: the beam ended on the road at 20-30 m while walls further off stayed lit.
+`mc_ribbon.gd` gave every surface a straight-up normal, so on a climb the lamps (0.63 m up) counted as BELOW
+the road. Road and `grit` shoulder now get normals from their own triangles. Snow banks, trees and buildings
+keep the flat ones, so off-road ground on a climb is still dark beside a lit road.
+
+- MC2 km 4.18 (9.1% climb), same camera: road dark just past the bonnet before, lit round to the bend after.
+- MC2 km 5.95 (7.7% descent): lit before and after. Noon: no visible change at either spot.
+- Section load 985 to 1010 ms (MC3) and 1165 to 1205 ms (MC2), one reading each. Not driven yet.
+
 ## 2026-12-24 (Monte Carlo with the WRC97 lights; jump along a section, switch section while driving)
 
 Grep words: *jump between points*, *teleport*, *d-pad changes map*, *d-pad time of day gone*, *start at night*.

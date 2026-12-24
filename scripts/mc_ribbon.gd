@@ -216,6 +216,26 @@ func _array(n: int, kind: int, stride: int) -> Variant:
 	a.append_array(_take(stride*n))
 	return bytes_to_var(a)
 
+## The surface's own normals, so a lamp near the road lights it on a climb. With every normal straight
+## up, a road rising g per metre is shaded as if the lamp were below it once distance > height / g:
+## the WRC97's lamps (0.63 m) on Turini's 7% went black 9 m ahead while the walls stayed lit.
+static func _slope_normals(verts: PackedVector3Array, idx: PackedInt32Array) -> PackedVector3Array:
+	var sum := PackedVector3Array()
+	sum.resize(verts.size())
+	for i in range(0, idx.size(), 3):
+		var a := idx[i]
+		var b := idx[i+1]
+		var c := idx[i+2]
+		var face := (verts[b]-verts[a]).cross(verts[c]-verts[a])     # area-weighted
+		if face.y < 0.0:
+			face = -face                                             # the ground faces up
+		sum[a] += face
+		sum[b] += face
+		sum[c] += face
+	for i in sum.size():
+		sum[i] = sum[i].normalized() if sum[i].length_squared() > 1e-12 else Vector3.UP
+	return sum
+
 func _batch() -> void:
 	var key := _take(12).get_string_from_ascii()
 	var count := _take(4).decode_u32(0)
@@ -258,6 +278,8 @@ func _batch() -> void:
 	var normals := PackedVector3Array()
 	normals.resize(count)
 	normals.fill(Vector3.UP)
+	if key in ["road","grit"]:
+		normals = _slope_normals(arr[Mesh.ARRAY_VERTEX],arr[Mesh.ARRAY_INDEX])
 	arr[Mesh.ARRAY_NORMAL] = normals
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
