@@ -162,6 +162,10 @@ const CAR_MODELS := ["Box car (legacy)", "Astra stylised", "Astra WRC97 (real si
 # Sun shadow reach. Main used Godot's default 100 m; this branch tried 160 m (trees shading the road
 # further ahead) and went GPU-bound in fullscreen. A slider so the cost can be A/B'd on the drive.
 @export var gfx_shadow_m := 100.0        # GRAPHICS: sun shadow distance (m)
+# Thick fog close around the car, and nothing drawn behind it. See close_fog.gd. [F] switches it.
+@export var gfx_close_fog := false       # GRAPHICS: close fog ON / OFF
+@export var gfx_fog_range_m := 100.0     # GRAPHICS: close fog - nothing is visible past this distance (m)
+@export var gfx_fog_height_m := 20.0     # GRAPHICS: close fog - nor this far below the car, or above it on a climb (m)
 @export var gfx_shadow_mode := 0         # GRAPHICS: sun shadows 0 LIVE / 1 HYBRID (live near, baked far) / 2 BAKED
 @export var gfx_shadow_live_m := 40.0    # GRAPHICS: HYBRID - how far the live shadows reach before the baked ones take over
 @export var tyre_audio_surface := true   # AUDIO A/B: tyre audio takes its surface from the ground
@@ -2197,6 +2201,25 @@ func respawn() -> void:
 		w.tyre_wear = 0.0
 		w.punctured = false
 		w.tyre_grip = 1.0
+
+func place_at(xf: Transform3D) -> void:
+	## Stand the car still at `xf` WITHOUT repairing it. [R] restarts the run on fresh tyres and a
+	## straight car; being put back on the road after an off (road_reset.gd) must not be a pit stop.
+	var dmg := _damage
+	var pull := _pull_dir
+	var et := _engine_temp
+	var keep: Array = []
+	for w in _wheels:
+		keep.append([w.temp, w.tyre_wear, w.punctured, w.tyre_grip])
+	respawn()
+	global_transform = xf
+	_damage = dmg; _pull_dir = pull; _engine_temp = et
+	for i in range(_wheels.size()):
+		var k: Array = keep[i]
+		_wheels[i].temp = k[0]
+		_wheels[i].tyre_wear = k[1]
+		_wheels[i].punctured = k[2]
+		_wheels[i].tyre_grip = k[3]
 
 func get_steer_torque() -> float:
 	# C2: torque at the steering rack (N*m). Sign follows the lateral force, so it reverses with

@@ -24,6 +24,8 @@ uniform sampler2D depth_texture : hint_depth_texture, filter_linear_mipmap, repe
 uniform float proximity_fade_distance = 0.5;
 // Fog, mirrored from the Environment and the sun by effects.gd every frame.
 uniform float fog_density = 0.0;            // 0 = the scene has fog off
+uniform float fog_begin = 0.0;              // depth fog (close_fog.gd): starts here...
+uniform float fog_end = 0.0;                // ...full here; 0 = exponential fog
 uniform vec3 fog_light = vec3(0.0);         // fog_light_color * fog_light_energy
 uniform float fog_aerial = 0.0;             // fog_aerial_perspective
 uniform vec3 sky_col = vec3(0.0);           // stands in for the blurred sky cubemap (see above)
@@ -64,7 +66,11 @@ void vertex() {
 	float dist = length(to_puff);
 	vec3 col = mix(fog_light, sky_col, fog_aerial);
 	col += sun_light * pow(max(dot(to_puff / max(dist, 0.001), sun_toward), 0.0), 8.0) * fog_scatter;
-	puff_fog = vec4(col, 1.0 - exp(min(0.0, -dist * fog_density)));
+	float amount = 1.0 - exp(min(0.0, -dist * fog_density));
+	if (fog_end > 0.0) {
+		amount = smoothstep(fog_begin, fog_end, dist) * fog_density;
+	}
+	puff_fog = vec4(col, amount);
 }
 
 void fragment() {

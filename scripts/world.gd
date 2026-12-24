@@ -67,6 +67,11 @@ func _ready() -> void:
 	_circuit_cls = _build_circuit_centrelines(stage)
 	_stage_area = _build_stage_area(stage)        # D3: the generated SHAKEDOWN stage, its own area
 	_circuit_cls.append(_stage_area.gen.centreline)
+	var rr: Node = load("res://scripts/road_reset.gd").new()   # off a stage by > 12 m: back on the road
+	rr.name = "RoadReset"
+	rr.car = car
+	rr.area = _stage_area
+	add_child(rr)
 	var wn := _build_wear(car, stage)             # M6: surface degradation wraps grip_at (corners + braking zones)
 	_build_roughness(car, stage, wn)              # C1: procedural surface texture fed into the suspension raycast
 	_build_cameras(car)
@@ -83,6 +88,11 @@ func _ready() -> void:
 	_build_reactive_patch(car, stage)
 	_build_area_manager(car, stage)               # D5: the tunnel between the two areas
 	_build_sound(car, stage)
+	var cf := CloseFog.new()                      # [F]: thick fog close in, and nothing drawn behind it
+	cf.name = "CloseFog"
+	cf.world = self
+	cf.car = car
+	add_child(cf)
 	_warm_shaders()
 	if OS.get_cmdline_user_args().has("--bench"):
 		# GPU cost benchmark: replays a fixed forest path once per configuration and quits.
@@ -773,6 +783,8 @@ func _process(delta: float) -> void:
 			_shadow_mode = mode
 			_apply_shadow_mode()
 		var sm := clampf(float(_car.get("gfx_shadow_m")), 20.0, 400.0)
+		if bool(_car.get("gfx_close_fog")):
+			sm = minf(sm, float(_car.get("gfx_fog_range_m")))    # no shadows past the fog
 		if _shadow_mode == 1:
 			sm = clampf(float(_car.get("gfx_shadow_live_m")), 10.0, sm)
 		if not is_equal_approx(sm, _sun.directional_shadow_max_distance):

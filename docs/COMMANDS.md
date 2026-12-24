@@ -1,7 +1,7 @@
 # Commands you should know
 
 **Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-24, PR 14 (night headlights and
-brake lights on the WRC97; a test for them), after PR 12 (asphalt smoke bench `--bench-smoke`).
+brake lights on the WRC97; a test for them), after PR 13 (automatic road reset on stages; [F] close fog).
 
 All commands run in Terminal on the Mac. `G` below is shorthand for Godot:
 
@@ -44,6 +44,7 @@ Run them plugged in, on a cool Mac. Each goes fullscreen and quits by itself, an
 | What | Command | Time |
 |---|---|---|
 | Rendering systems (shadows, trees, sky, fog, SSAO, glow, resolution) | `"$G" --path ~/rally-sim -- --bench` | ~7 min |
+| Close fog only, off against on | `"$G" --path ~/rally-sim -- --bench "--bench-rows=baseline,CLOSE"` | ~2 min |
 | Dust plumes (old material, Astra, game shader, square vs 8-sided, big vs normal) | `"$G" --path ~/rally-sim -- --bench --bench-plumes` | ~3 min |
 | Asphalt smoke at a ~20 km/h slide (old material vs plume shader) | `"$G" --path ~/rally-sim -- --bench --bench-smoke` | ~2 min |
 | Only some rows (names starting with these, comma-separated) | add `--bench-rows=baseline,BIG` | |
@@ -70,10 +71,11 @@ python3 tools/framelog_report.py "$HOME/Library/Application Support/Godot/app_us
 | I | ignition (restart a stalled engine) |
 | T | drive mode |
 | 1 / 2 / 3 | diff presets: open / viscous / rally |
-| R | reset the car (fresh tyres) |
+| R | restart from the start line (fresh tyres). On a stage, going 12 m off the road puts you back on it by itself |
 | B | next circuit / stage: dirt circle, rally loop, asphalt ring, SHAKEDOWN |
 | C | camera: chase, cockpit, dash, hood |
 | V | look back |
+| F | close fog on / off: past 100 m, or 20 m below you (above you on a climb), nothing is seen or drawn. Distance and height are in the Tab panel |
 | L | time of day: noon, morning, evening, night (the WRC97's headlights come on at night) |
 | Tab | tuning panel (first row: car model - Box car, Astra stylised, Astra WRC97; the game starts in WRC97) |
 | H | HUD menu (keys can be rebound inside it) |
