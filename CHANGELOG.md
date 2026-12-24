@@ -59,6 +59,21 @@ The HUD named the pad, the car ignored it.
 - Checked by replaying recorded reports through the real game, headless: throttle 1.0, brake 1.0,
   steering, handbrake and shift all arrived, car reached 79 km/h. Drive verdict: *"the pad drives now"*.
 
+## 2026-12-22, afternoon (WRC97 working lights, from Astra)
+
+Grep words: *headlights*, *brake lights*, *tail lights*, *night*, *lamps*, *WRC97Lamps*.
+
+Astra's "WRC97 Night Kit" applied as written (its patch applied cleanly to main 3cdb3f8; raw
+README and test result kept in `assets/car/wrc97_source/lights/`). No new .glb: `wrc97_lamps.gd`
+swaps the body's one `Lights` material for `wrc97_lamps.gdshader`, which tells the lamps apart
+by vertex position and colour. At NIGHT (L) the headlamps and round lamps glow, two forward
+SpotLight3Ds (112 m, 22 deg, no shadows) light the road and a short red cone lights the ground
+behind; the upper tail lenses light when the brake pedal is over 3.5 %, at any time of day. Only the
+WRC97 gets them; the box and stylised cars are unchanged. Physics untouched.
+Not in this kit: reverse lights and blinkers. Cloud checks: compile gate clean, Astra's
+`tests/test_wrc97_lights.gd` prints PASS on Godot 4.4, night screenshots show lit lenses, beams
+on the road and the red tail glow. Brightness by eye and the M1 cost at night are not yet measured.
+
 ## 2026-12-22 (Pace notes graded by the driven line; put back on the road after an off)
 
 Grep words: *pace notes always hairpin one two*, *notes too tight*, *respawn too far*, *stuck off the
