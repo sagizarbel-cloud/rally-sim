@@ -33,6 +33,7 @@ local branch **`astra/monte-carlo-3`** in `~/rally-monte-carlo-3` (see Monte Car
 | Import new assets (run after a pull that adds models, textures or shaders, or if the car looks like the old boxy one) | `"$G" --headless --path ~/rally-sim --import` |
 | Play | `"$G" --path ~/rally-sim` |
 | Check the code compiles (prints nothing when fine) | `./check.sh` |
+| Test the WRC97 lights (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_lights.gd` |
 
 ## Benchmarks (measure frame cost, nobody driving)
 
@@ -73,7 +74,7 @@ python3 tools/framelog_report.py "$HOME/Library/Application Support/Godot/app_us
 | C | camera: chase, cockpit, dash, hood |
 | V | look back |
 | F | close fog on / off: past 100 m, or 20 m below you (above you on a climb), nothing is seen or drawn. Distance and height are in the Tab panel |
-| L | time of day: noon, morning, evening, night |
+| L | time of day: noon, morning, evening, night (the WRC97's headlights come on at night) |
 | Tab | tuning panel (first rows: map, then car model - Box car, Astra stylised, Astra WRC97; the game starts in WRC97) |
 | H | menu: map, HUD, resolution, and the tuning panel (its key can be rebound inside it) |
 | + / - | HUD bigger / smaller |
