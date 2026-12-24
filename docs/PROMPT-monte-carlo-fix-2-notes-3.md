@@ -36,7 +36,48 @@ building footings, trees clear of asphalt, spectators and the map picker also st
 6. **Looks.** Big hotels are plain boxes; broken pale stone patches, clearest in the MC5 hairpin;
    bare hills in MC6 and MC7; trees are darker than before. Detail comes from pictures, not geometry.
 
+7. **Headlights go dark on climbs** (sagi, 2026-12-24). At night the road goes black 20-30 m ahead
+   while far walls stay lit. `_batch()` in `scripts/mc_ribbon.gd` fills every normal with
+   `Vector3.UP`, so a climbing road is lit as if it were level. Give the road and its shoulder
+   their real slope normals; the code is at the end of this file. It was tested on a ribbon made
+   from the MC2 centreline, not yet inside this build. The play build may already have it: keep
+   one copy. Check the same MC2 climb at night and at noon, before and after.
+
 ## Finish
 Commit after each item. Drive every section on the FINAL build, after the last change: the drives
 in `docs/MC_FIX2.md` were done before the last road, barrier and reset changes. Then retime all
 nine sections and list what is left.
+
+## Code for item 7
+Add above `_batch()`:
+
+```gdscript
+## The surface's own normals, so a lamp near the road lights it on a climb. With every normal straight
+## up, a road rising g per metre is shaded as if the lamp were below it once distance > height / g:
+## the WRC97's lamps (0.63 m) on Turini's 7% went black 9 m ahead while the walls stayed lit.
+static func _slope_normals(verts: PackedVector3Array, idx: PackedInt32Array) -> PackedVector3Array:
+	var sum := PackedVector3Array()
+	sum.resize(verts.size())
+	for i in range(0, idx.size(), 3):
+		var a := idx[i]
+		var b := idx[i+1]
+		var c := idx[i+2]
+		var face := (verts[b]-verts[a]).cross(verts[c]-verts[a])     # area-weighted
+		if face.y < 0.0:
+			face = -face                                             # the ground faces up
+		sum[a] += face
+		sum[b] += face
+		sum[c] += face
+	for i in sum.size():
+		sum[i] = sum[i].normalized() if sum[i].length_squared() > 1e-12 else Vector3.UP
+	return sum
+```
+
+In `_batch()`, after `normals.fill(Vector3.UP)`:
+
+```gdscript
+	if key in ["road","grit"]:
+		normals = _slope_normals(arr[Mesh.ARRAY_VERTEX],arr[Mesh.ARRAY_INDEX])
+```
+
+Leave the flat normals on snow banks, trees and buildings: real ones would change the daytime look.
