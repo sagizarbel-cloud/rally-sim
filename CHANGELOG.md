@@ -20,6 +20,45 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-22, afternoon (pad layout is sagi's own; Y respawns, the menus work from the pad)
+
+Grep words: *pad buttons*, *gear up on A*, *Y respawn*, *hold Y restart*, *d-pad menu*, *A changes gear
+while in the menu*, *handbrake stuck after menu*.
+
+sagi's layout: A gear up, X gear down, B handbrake, Y tap = nearest road, Y hold = restart, right stick
+click = camera, left stick click = look back, View = drive mode, Menu = menu, d-pad moves in it. Clutch
+and ignition had to give up their buttons and moved to LB and RB. Full list in `docs/COMMANDS.md`.
+
+- **Y** (`pad_respawn.gd`): tap uses `place_at()`, so wear, damage and the clock carry on. Hold (0.6 s)
+  sends the ordinary `reset` action, so car, lap timer and dirt patch all restart as with [R].
+- **Menus** (`pad_menu.gd`): works on the HUD menu and the tuning panel, which is now an item in that
+  menu. Godot's focus navigation is not used because it also listens to the arrow keys and left stick,
+  which are steering. The game runs on behind a menu, so d-pad, A and B are taken off the driving
+  actions while one is open. Taking them also releases them, or a held handbrake would stick.
+- **Map picker** (`map_picker.gd`): first row of both menus, in the car picker's style, on sagi's ask.
+  Does what [B] does. Holding left / right does not repeat on it, so it cannot race through maps.
+- Checked headless with simulated presses, 42 checks: every button above, menu navigation, and Y tap
+  and hold on all four tracks (put back 0.03 m from the centreline or closer, facing along the road).
+
+## 2026-12-22, afternoon (wired Xbox pad: listed but dead, now read directly)
+
+Grep words: *controller doesn't work*, *Xbox pad*, *gamepad detected but does nothing*, *is_joy_known*,
+*no gamepad input*.
+
+sagi: "the controller doesnt work yet". Wired Xbox Series X|S pad (045e:0b12), Godot 4.4, macOS 15.0.
+The HUD named the pad, the car ignored it.
+
+- **Not a button mapping.** `is_joy_known()` is false, but Godot 4.4 on macOS passes unmapped pads
+  straight through, already in its own button names. Adding an SDL mapping would scramble them.
+- **macOS drops the input.** In a press test 436 raw reports reached the HID layer and Apple's
+  GameController framework delivered **0** events. macOS's own Xbox driver log still called the pad
+  idle since it was plugged in, 48 minutes earlier, straight after the presses.
+- **Fix:** `tools/xbox_pad/xbox_pad` (small C helper, source beside it) reads the raw reports and
+  sends them to `scripts/xbox_pad.gd`, which feeds them in as normal pad events. It stands down if
+  macOS starts delivering the input itself, and exits with the game.
+- Checked by replaying recorded reports through the real game, headless: throttle 1.0, brake 1.0,
+  steering, handbrake and shift all arrived, car reached 79 km/h. Drive verdict: *"the pad drives now"*.
+
 ## 2026-12-22, afternoon (WRC97 working lights, from Astra)
 
 Grep words: *headlights*, *brake lights*, *tail lights*, *night*, *lamps*, *WRC97Lamps*.

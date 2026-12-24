@@ -6,6 +6,7 @@ var _fs := 20   # HUD font size (-/+ to resize)
 var _v_prev := Vector3.ZERO   # for the G-meter (accel = dv/dt)
 var _g_lat := 0.0
 var _g_lon := 0.0
+var tuning       # the tuning panel, opened from the menu; wired by world.gd
 var time_trial   # the TimeTrial node (owns lap timing for all circuits); wired by world.gd
 
 # ONE LABEL PER LINE, AND THE LINES TAKE TURNS.
@@ -33,7 +34,7 @@ const ROWS := ["fps", "trial", "title", "input", "gap0", "speed", "pedals", "ste
 	"gap1", "wheel_head", "w0", "w1", "w2", "w3"]
 const METRIC_ROWS := ["title", "input", "gap0", "speed", "pedals", "steer_nm", "gear", "drive",
 	"gap1", "wheel_head", "w0", "w1", "w2", "w3"]
-const HELP_TEXT := "[W/S] gas/brake  [A/D] steer  [Q/E] gears (R-N-1..6)  [Shift] clutch  [I] ignition  [T] AWD/RWD/FWD  [1/2/3] diff open/visc/rally  [Space] handbrake  [C] cam  [V]/R3 look back  [R-stick] look around  [B] circuit  [L] time  [P] test puncture  [Tab] tune  [-/+] hud size  [R] reset  [%s] HUD menu"
+const HELP_TEXT := "[W/S] gas/brake  [A/D] steer  [Q/E] gears (R-N-1..6)  [Shift] clutch  [I] ignition  [T] AWD/RWD/FWD  [1/2/3] diff open/visc/rally  [Space] handbrake  [C] cam  [V] look back  [R-stick] look around  [B] circuit  [L] time  [P] test puncture  [Tab] tune  [-/+] hud size  [R] reset  [%s] HUD menu"
 enum Mode { MINIMAL, ALL, KEYS, METRICS }
 const MODE_NAMES := ["Minimal (track + fps)", "All", "Key help only (bottom left)", "Test metrics only (top left)"]
 const CFG_PATH := "user://hud.cfg"
@@ -173,6 +174,10 @@ func _binding_name() -> String:
 		return "pad button %d" % (e as InputEventJoypadButton).button_index
 	return e.as_text()
 
+func set_menu_open(on: bool) -> void:
+	_menu.visible = on
+	_apply_mode()
+
 func _build_menu() -> void:
 	_menu = PanelContainer.new()
 	_menu.anchor_left = 0.5
@@ -261,6 +266,18 @@ func _build_menu() -> void:
 		_rebinding = true
 		_apply_mode())
 	v.add_child(_bind_btn)
+	var tune := Button.new()
+	tune.text = "Car model and tuning"
+	tune.focus_mode = Control.FOCUS_NONE
+	tune.pressed.connect(func():
+		_menu.visible = false
+		if tuning != null:
+			tuning.set_open(true))
+	v.add_child(tune)
+	var hint := Label.new()
+	hint.text = "Pad: d-pad up/down moves, left/right changes, A selects, B goes back"
+	hint.add_theme_font_size_override("font_size", 12)
+	v.add_child(hint)
 	var close := Button.new()
 	close.text = "Close"
 	close.focus_mode = Control.FOCUS_NONE
@@ -351,8 +368,7 @@ func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("hud_smaller"):
 		_set_fs(_fs - 2)
 	if InputMap.has_action("hud_menu") and Input.is_action_just_pressed("hud_menu") and not _rebinding:
-		_menu.visible = not _menu.visible
-		_apply_mode()
+		set_menu_open(not _menu.visible)
 	if car == null:
 		return
 	var v: Vector3 = car.linear_velocity
