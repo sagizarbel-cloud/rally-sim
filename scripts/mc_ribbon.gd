@@ -34,6 +34,29 @@ void fragment(){
 	ROUGHNESS=1.-.75*ice;
 }
 """
+## Lamps and sun see different normals on the hillside, rock and masonry. Their daylight look was baked
+## and tuned for straight-up normals, so the sun keeps those (Godot's own Burley term, unchanged). A
+## headlight is BELOW a surface that rises away from it when the normal is straight up, and lit none of
+## it, so lamps use `lamp_n`, the real surface, which each fragment() sets in view space.
+const LAMP_GLSL := """
+varying vec3 lamp_n;
+void light(){
+	if(LIGHT_IS_DIRECTIONAL){
+		float nl=clamp(dot(NORMAL,LIGHT),0.,1.);
+		float nv=max(dot(NORMAL,VIEW),1e-4);
+		float lh=clamp(dot(LIGHT,normalize(VIEW+LIGHT)),0.,1.);
+		float f=2.*lh*lh*ROUGHNESS-.5;
+		DIFFUSE_LIGHT+=LIGHT_COLOR*ATTENUATION*nl*(1.+f*pow(1.-nv,5.))*(1.+f*pow(1.-nl,5.))/PI;
+	} else {
+		DIFFUSE_LIGHT+=LIGHT_COLOR*ATTENUATION*clamp(dot(lamp_n,LIGHT),0.,1.)/PI;
+	}
+}
+"""
+## Flat faces (rock, walls): the drawn triangle's own normal, turned to the side being looked at.
+const LAMP_FACET := """
+	lamp_n=normalize(cross(dFdx(VERTEX),dFdy(VERTEX)));
+	if(dot(lamp_n,VIEW)<0.) lamp_n=-lamp_n;
+"""
 const SLOPE := """
 shader_type spatial;
 render_mode cull_disabled;
@@ -47,12 +70,18 @@ uniform sampler2D rock_image : source_color, filter_linear_mipmap;
 uniform float direct;
 varying vec2 plane;
 varying float edge_light;
+varying vec3 slope_n;
+""" + LAMP_GLSL + """
 void vertex(){
+	slope_n=MODELVIEW_NORMAL_MATRIX*NORMAL;
+	NORMAL=vec3(0.,1.,0.);
 	plane=VERTEX.xz/23.;
 	edge_light=floor(UV.x*.25)/24.;
 	if(shoulder) UV.x=mod(UV.x,4.);
 }
 void fragment(){
+	lamp_n=normalize(slope_n);
+	if(rock_face){""" + LAMP_FACET + """}
 	vec3 drift=texture(snow_image,plane).rgb;
 	vec3 soil=texture(ground_image,plane*3.).rgb;
 	float grain=clamp(dot(soil,vec3(1.5)),0.,1.);
@@ -92,6 +121,7 @@ uniform sampler2D crowns : source_color,filter_linear_mipmap;
 uniform float winter;
 varying float frost;
 varying float variation;
+""" + LAMP_GLSL + """
 void vertex(){
 	frost=smoothstep(1.,2.9,(VERTEX.y-1208.)*.0065+winter*12.-6.);
 	variation=.92+.08*sin(VERTEX.y*.18);
@@ -101,6 +131,7 @@ void fragment(){
 	vec4 coat=texture(crowns,UV+vec2(0.,.25));
 	ALBEDO=mix(dry.rgb,coat.rgb,frost)*variation;
 	NORMAL=mat3(VIEW_MATRIX)*vec3(0.,1.,0.);
+	lamp_n=VIEW*.25;             // needles face every way: the mean of max(0,cos) over a sphere
 	SPECULAR=0.;
 	ROUGHNESS=1.;
 	ALPHA=mix(dry.a,coat.a,frost);
@@ -112,7 +143,9 @@ shader_type spatial;
 render_mode cull_disabled;
 uniform sampler2D blocks : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D stain : source_color, filter_linear_mipmap;
+""" + LAMP_GLSL + """
 void fragment(){
+""" + LAMP_FACET + """
 	vec3 patina=texture(stain,UV*.43).rgb;
 	vec3 rock=texture(blocks,UV*2.6+patina.rg*.08).rgb;
 	ALBEDO=(mix(rock,vec3(dot(rock,vec3(.3,.5,.2))),.5)*(.56+patina.g*.65)+vec3(.014,.016,.017));
@@ -278,7 +311,7 @@ func _batch() -> void:
 	var normals := PackedVector3Array()
 	normals.resize(count)
 	normals.fill(Vector3.UP)
-	if key in ["road","grit"]:
+	if key in ["road","grit","snow"]:
 		normals = _slope_normals(arr[Mesh.ARRAY_VERTEX],arr[Mesh.ARRAY_INDEX])
 	arr[Mesh.ARRAY_NORMAL] = normals
 	var mesh := ArrayMesh.new()

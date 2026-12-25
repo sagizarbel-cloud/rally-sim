@@ -20,6 +20,21 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-25 (Monte Carlo: dirt beside the road only half lit by the headlights)
+
+Grep words: *dirt half illuminated*, *hillside dark at night*, *stone wall dark*, *trees black against lit snow*.
+
+sagi, night drive: *"the road is illuminated right and the dirt on the left is only half illuminated ...
+just some sections"*. The 2026-12-24 fix covered `road` and the `grit` strip only. Hillside (`snow` batches,
+dirt or snow), rock cuts and masonry still had straight-up normals, so ground rising from the lamps was black.
+Now the sun keeps the straight-up normals the daylight look was tuned for, and lamps use the real surface
+(`LAMP_GLSL` in `mc_ribbon.gd`). Lighting the ground alone left trees as black cut-outs against blazing snow
+at km 4.18, so foliage is lit too, at 0.25 of a facing surface (mean of max(0, cos) over a sphere).
+
+- MC2, km 0.75 to 4.18, six places, same camera: dirt, wall and trees in the beam are lit. Noon pictures
+  look the same; mean difference 0.7 to 2.2 % per pixel. Buildings and thin rail trim are unchanged.
+- Lamps cast no shadows, so light still passes through trees and crests. Frame cost not measured. Not driven yet.
+
 ## 2026-12-24 (Monte Carlo: headlights stop on the road 20-30 m ahead while walls stay lit)
 
 Grep words: *headlights too short*, *road goes dark ahead*, *beam stops on a climb*, *walls lit but road black*.
