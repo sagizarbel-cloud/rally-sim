@@ -169,6 +169,7 @@ const WORKS_BLUE := Color(0.01, 0.30, 0.60)   # the works cars' darker blue, und
 # ARC E: the far field is a ROAD WINDOW this many chunks either side of the road, made safe by the
 # roadside forest that hides everything behind it. See StageChunks._mark_window.
 @export var stage_band_chunks := 2.0     # STAGE: road window half-width, whole chunks (45 m each)
+@export var stage_track_grip := 0.25     # STAGE: extra grip in SHAKEDOWN's two worn wheel tracks (share)
 @export var stage_forest := true         # STAGE: roadside spruces on SHAKEDOWN (applies on rebuild)
 # ARC E: the screen-space extras whose GPU cost cannot be priced from the cloud machine: ambient
 # occlusion (contact shading) and glow. OFF = the cheap path. Read by world.gd every frame.

@@ -38,7 +38,7 @@ phrases are no longer true. Current state, from `docs/PLAN-stages-ground-map.md`
 | D1, D2, D3, D5 | done, drive-verified |
 | D4 streaming | **done**. Drive-accepted 2026-08-31; its last item, "the game has hiccups sometimes", was fixed (the streamer's own bookkeeping, not the GPU and not the LOD count) and closed on the drive 2026-11-16: *"i think it looks better"*, and the frame log blamed no burst on the streamer |
 | D6 mixed surfaces | driven 2026-11-16: three of four items pass; the tyre-AUDIO half of the fourth is carried to the bug run |
-| D7 ruts | open, optional, first thing to cut |
+| D7 ruts | static version 2026-12-28: two worn wheel tracks with more grip along SHAKEDOWN's driven line, not driven yet. Ruts that deepen as you drive stay open |
 | D8 bake / prune / end-to-end | open - closes the arc |
 
 **The order of work, set by the driver on 2026-11-12 and still in force:** finish D4's open item (DONE 2026-11-16) →

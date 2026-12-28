@@ -585,6 +585,7 @@ func _build_centreline(pts_in: PackedVector2Array) -> void:
 		hw[k] = maxf(hw[k], lerpf(hw[k], flare, u2 * u2))
 	centreline = Centreline.from_points(world, hw, false)     # OPEN: a stage is a route, not a lap
 	_build_bank_curvature()
+	_build_driven_line()
 	_plan_surfaces()
 
 # ---------------------------------------------------------------- D6: the surface profile
@@ -798,6 +799,89 @@ func _build_bank_curvature() -> void:
 			acc += raw[j]
 			cnt += 1
 		_bank_k[i] = acc / maxf(float(cnt), 1.0)
+
+# ---------------------------------------------------------------- the driven line
+
+var line_reach_m := 30.0          ## how far before a corner drivers start to open it up
+var line_half_car_m := 0.76       ## middle of the car to the middle of a tyre (WRC97 track 1.51 m)
+var line_margin_m := 0.8          ## room the traffic leaves between its outer tyre and the road edge
+var _line: PackedFloat32Array = PackedFloat32Array()      ## lateral offset, same sign as nearest_point
+
+func driven_line_at(s: float) -> float:
+	## Where the middle of the car runs, metres from the centreline, signed like nearest_point's `lateral`.
+	if _line.is_empty():
+		return 0.0
+	var f: float = clampf(s / maxf(_bank_ds, 0.01), 0.0, float(_line.size() - 1))
+	var i := int(f)
+	return lerpf(_line[i], _line[mini(i + 1, _line.size() - 1)], f - float(i))
+
+func _build_driven_line() -> void:
+	## THE LINE TRAFFIC WEARS IN: outside, inside, outside. Moving a path sideways by L(s) turns its
+	## curvature k into k - L''(s) (inside of a bend is lateral * curvature < 0, see StageArea.sample_at), so
+	## the straightest line the road has room for minimises
+	##     sum (k - L'')^2 + w L^2,      w = 1 / line_reach^4.
+	## That is one five-diagonal system, solved directly. Where the answer asks for more road than there
+	## is, w is raised at that spot and it is solved again, so the line bends early instead of being cut off.
+	_line = PackedFloat32Array()
+	var cl := centreline
+	var n := cl.sample_count()
+	if n < 8:
+		return
+	var ds: float = _bank_ds
+	var k := PackedFloat64Array(); k.resize(n)
+	var room := PackedFloat64Array(); room.resize(n)
+	for i in range(n):
+		var p: Dictionary = cl.point_at(float(i) * ds)
+		k[i] = float(p["curvature"])
+		room[i] = maxf(float(p["width"]) * 0.5 - line_half_car_m - line_margin_m, 0.2)
+	var w0: float = pow(ds / line_reach_m, 4.0)               # the system is scaled by ds^4
+	var w := PackedFloat64Array(); w.resize(n); w.fill(w0)
+	# D'D for the second difference D over rows 1..n-2, and D'k
+	var a0 := PackedFloat64Array(); a0.resize(n)
+	var a1 := PackedFloat64Array(); a1.resize(n)
+	var a2 := PackedFloat64Array(); a2.resize(n)
+	var rhs := PackedFloat64Array(); rhs.resize(n)
+	for i in range(1, n - 1):
+		var kd: float = k[i] * ds * ds
+		a0[i - 1] += 1.0; a0[i] += 4.0; a0[i + 1] += 1.0
+		a1[i - 1] -= 2.0; a1[i] -= 2.0
+		a2[i - 1] += 1.0
+		rhs[i - 1] += kd; rhs[i] -= 2.0 * kd; rhs[i + 1] += kd
+	var x := PackedFloat64Array()
+	for turn in range(10):
+		x = _solve_five(a0, a1, a2, w, rhs)
+		for i in range(n):
+			w[i] = maxf(w[i] * pow(maxf(absf(x[i]) / room[i], 0.05), 1.5), w0)
+	_line.resize(n)
+	for i in range(n):
+		var u: float = x[i] / room[i]
+		_line[i] = room[i] * u / pow(1.0 + pow(absf(u), 6.0), 1.0 / 6.0)      # never past the room, no corner
+
+func _solve_five(a0: PackedFloat64Array, a1: PackedFloat64Array, a2: PackedFloat64Array,
+		w: PackedFloat64Array, rhs: PackedFloat64Array) -> PackedFloat64Array:
+	## LDL' for a symmetric five-diagonal matrix (a0 + w on the diagonal, a1 and a2 above it).
+	var n := a0.size()
+	var d := PackedFloat64Array(); d.resize(n)
+	var l1 := PackedFloat64Array(); l1.resize(n)
+	var l2 := PackedFloat64Array(); l2.resize(n)
+	var x := rhs.duplicate()
+	for i in range(n):
+		d[i] = a0[i] + w[i]
+		if i > 0:
+			d[i] -= l1[i - 1] * l1[i - 1] * d[i - 1]
+			x[i] -= l1[i - 1] * x[i - 1]
+		if i > 1:
+			d[i] -= l2[i - 2] * l2[i - 2] * d[i - 2]
+			x[i] -= l2[i - 2] * x[i - 2]
+		l1[i] = (a1[i] - (l1[i - 1] * d[i - 1] * l2[i - 1] if i > 0 else 0.0)) / d[i]
+		l2[i] = a2[i] / d[i]
+	for i in range(n - 1, -1, -1):
+		x[i] /= d[i]
+		if i + 1 < n:
+			x[i] -= l1[i] * x[i + 1]
+		if i + 2 < n:
+			x[i] -= l2[i] * x[i + 2]
+	return x
 
 func control_polygon() -> PackedVector2Array:
 	return _control

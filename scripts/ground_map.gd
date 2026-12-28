@@ -148,7 +148,7 @@ func sample(x: float, z: float) -> Dictionary:
 		"surface": s,
 		"road_class": lerpf(_road_class_for(_ra), _road_class_for(_rb), _rt),
 		"deformable": patch_factor(x, z) < 1.0,
-		"grip": lerpf(_grip_for(_ra), _grip_for(_rb), _rt),
+		"grip": lerpf(_grip_for(_ra), _grip_for(_rb), _rt) * _line_gain(x, z),
 		"colour": colour_at(x, z),
 		"audio": SURFACE_NAMES[s],
 		# D6: how far through the blend, so a consumer that CAN crossfade is not forced to pick.
@@ -169,7 +169,15 @@ func grip_at(x: float, z: float) -> float:
 	# D6: INTERPOLATED, not switched. A blend that stepped would be a grip change the tyre model
 	# reads as an impulse, which is the one thing a mixed surface must not be.
 	_resolve(x, z)
-	return lerpf(_grip_for(_ra), _grip_for(_rb), _rt) if _rt > 0.0 else _grip_for(_ra)
+	return (lerpf(_grip_for(_ra), _grip_for(_rb), _rt) if _rt > 0.0 else _grip_for(_ra)) * _line_gain(x, z)
+
+func _line_gain(x: float, z: float) -> float:
+	## The driven line's two wheel tracks: a generated stage grips better where traffic has swept the loose
+	## stones away. Exactly 1.0 on the legacy map, whose own worn line is wear.gd's.
+	for a in areas:
+		if a.in_area(x, z):
+			return float(a.line_gain_at(x, z)) if a.has_method("line_gain_at") else 1.0
+	return 1.0
 
 func surface_at(x: float, z: float) -> int:
 	return _classify(x, z)

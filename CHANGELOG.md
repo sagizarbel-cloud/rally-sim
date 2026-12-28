@@ -20,6 +20,28 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-28 (SHAKEDOWN: two worn wheel tracks along the driven line, with more grip)
+
+Grep words: *ruts*, *wheel tracks*, *driving line*, *more grip on the line*, *dark lines on the road*, *slow launch in the tracks*, *bogs*.
+
+sagi: "can we add ruts along the driving lines where the car would have more grip in? they dont have to be dynamic - could just be an
+area of the two tires - but i would like them to be visually represented by bit darker material".
+
+- **The line** (`stage_gen.gd _build_driven_line`): the straightest path the road has room for, solved from the road's own curvature,
+  so it runs outside, inside, outside. Median radius 145 m on the centreline, 237 m on the line; outer tyre never under 0.88 m from the
+  edge. 50 ms per generated road in the cloud.
+- **The tracks**: two bands 0.76 m either side of it (the WRC97's 1.51 m track), `StageArea.track_at()`. The shader draws them from the
+  same formula, so what is dark is what grips. Darker, fewer loose stones, and shaded as if 5 cm deep. The ground itself is NOT lower:
+  a tyre-wide groove is far below the 1.4 m grid.
+- **Grip** +25 % in the middle of a track (1.10 to 1.38; sealed road is 1.52), nothing beside it or on sealed road. Slider "Stage track grip".
+- The old dark lines 1.3 m inside each road EDGE are gone from the shader; they were 4.9 m apart, no car fits both. The shallow grooves
+  in the ground there are unchanged.
+- Measured headless: braking from 69 km/h 22.5 m -> 19.2 m. Flooring it from standstill is SLOWER in the tracks (46.9 -> 41.9 km/h
+  after 2 s): less wheelspin lugs the engine. With launch assist on it is faster instead (55.5 -> 57.9).
+- The main map, and SHAKEDOWN with the slider at 0, drive identically to before (same scripted drive). Rally loop keeps its own wear line
+  (`wear.gd`). Dust colour deliberately stays that of the loose gravel.
+- Cost: grip lookup 12.8 -> 16.6 us a wheel in the cloud, one more number per ground vertex. NOT measured on the M1. Not driven yet.
+
 ## 2026-12-28 (Looks: car paint, stones on the road, flying gravel, light through the spruces)
 
 Grep words: *car looks flat*, *paint looks like plastic*, *car purple in the evening*, *normal map*, *road looks blurry*,

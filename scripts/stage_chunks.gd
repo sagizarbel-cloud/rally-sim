@@ -188,7 +188,10 @@ uniform vec3 litter_col : source_color = vec3(0.21, 0.17, 0.12);   // needle lit
 uniform vec3 moss_col : source_color = vec3(0.24, 0.30, 0.14);
 uniform float blend_m = 2.0;
 uniform float forest_edge = 5.0;     // StageForest.clearance: where the trunks start
-uniform float rut_pos = 1.3;         // StageArea.rut_pos: the wheel lines, metres inside each edge
+uniform float track_pos = 0.76;      // the two wheel tracks: metres either side of the driven line
+uniform float track_w = 0.42;        // StageArea.track_width
+uniform float track_dark = 0.40;     // how much darker the packed base is than the loose gravel on it
+uniform float track_depth = 0.05;    // metres a track LOOKS pressed in; light only, the ground is not lower
 // DETAIL PICTURES (tools/ground_detail/make.py), 4 m of ground each: RG slope (the normal map), B light and
 // dark, A height. One height field makes all four, so a stone is lit, coloured and shaded as one thing.
 uniform sampler2D gravel_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
@@ -196,6 +199,7 @@ uniform sampler2D verge_tex : filter_linear_mipmap_anisotropic, repeat_enable, h
 uniform float detail = 1.0;          // Tab panel "Ground detail": 0 = the plain ground from before 2026-12-28
 varying float edge_d;
 varying float mix_t;
+varying float line_d;                // metres from the driven line, signed (StageArea.line_offset_at)
 varying vec3 wpos;
 // Cheap value noise. Surface DETAIL with no textures: the ground is one colour per surface type,
 // and real ground is never one colour. A few octaves at sizes from 0.3 m to 30 m break that up,
@@ -213,6 +217,7 @@ float vnoise(vec2 p) {
 void vertex() {
 	edge_d = UV.x;
 	mix_t = UV.y;
+	line_d = UV2.x;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 void fragment() {
@@ -242,10 +247,14 @@ void fragment() {
 	g = mix(g, floor_c, wood * 0.85);
 	// --- the road ---
 	vec3 gravel = road_col * mix(0.86, 1.10, n_big) * mix(0.84, 1.12, n_fine);
-	// The wheel lines: traffic sweeps the loose stones off them, so they are darker and more
-	// compacted; the crown and the edges keep a lighter loose layer.
-	float lines = exp(-pow((edge_d + rut_pos) / 0.65, 2.0));
-	gravel = mix(gravel, gravel * vec3(0.78, 0.76, 0.74), lines * 0.75);
+	// The two wheel tracks of the driven line: traffic sweeps the loose stones off them, so they are
+	// darker and packed; the crown and the edges keep a lighter loose layer. This is StageArea.track_at(),
+	// the same formula the tyres get their extra grip from. The noise only wobbles how dark, never where.
+	float td = (abs(line_d) - track_pos) / track_w;
+	float lines = exp(-td * td);
+	// stones still lie in the shallow side of a track and are gone from its middle, which breaks up the edge
+	float packed = smoothstep(0.12, 0.72, lines + (0.5 - gr.a) * 0.55 * (1.0 - lines));
+	gravel *= 1.0 - vec3(0.94, 1.0, 1.06) * track_dark * packed * mix(0.75, 1.0, n_mid);
 	gravel = mix(gravel, gravel * 1.08, smoothstep(-0.6, 0.0, edge_d) * (1.0 - lines));
 	vec3 seal = seal_col * mix(0.9, 1.06, n_big) * mix(0.94, 1.04, n_fine);
 	// loose stones lie on the crown and along the edges; the wheel lines are swept and pressed flat
@@ -260,6 +269,14 @@ void fragment() {
 	vec2 s2 = (gr2.rg - 0.5) * 1.5;
 	vec2 turned = vec2(-s2.x * 0.31 - s2.y, s2.x - s2.y * 0.31);     // back out of the turned tile
 	vec2 slope = mix((ve.rg - 0.5) * 6.0 * 0.55, (gr.rg - 0.5) * 2.4 * 1.15 * loose + turned * loose, t);
+	// The tracks are pressed in: the slope of a groove track_depth deep, across the road. Which way is across
+	// comes from how line_d changes on the ground, so it needs no direction from the mesh.
+	vec2 px = dFdx(p);
+	vec2 py = dFdy(p);
+	vec2 across = vec2(dFdx(line_d) * py.y - dFdy(line_d) * px.y, dFdy(line_d) * px.x - dFdx(line_d) * py.x)
+			* sign(px.x * py.y - px.y * py.x);
+	across /= max(length(across), 1e-9);
+	slope += across * sign(line_d) * 2.0 * td / track_w * track_depth * lines * t * (1.0 - mix_t);
 	NORMAL = normalize(NORMAL - (VIEW_MATRIX * vec4(slope.x, 0.0, slope.y, 0.0)).xyz);
 	// Sealed road is a smoother surface than gravel, and only where it IS road.
 	ROUGHNESS = mix(mix(0.95, 0.88, lines * t), 0.62, mix_t * t);
@@ -511,7 +528,9 @@ func configure() -> void:
 		_set_u("forest_edge", forest.clearance)
 	else:
 		_set_u("forest_edge", 1e6)       # no forest: no needle-litter floor
-	_set_u("rut_pos", area.rut_pos)
+	if area.gen != null:
+		_set_u("track_pos", area.gen.line_half_car_m)
+	_set_u("track_w", area.track_width)
 	_set_u("gravel_tex", load("res://assets/ground/gravel.png"))
 	_set_u("verge_tex", load("res://assets/ground/verge.png"))
 	if _backdrop == null:
@@ -1028,7 +1047,8 @@ func _start_job(k: Vector2i, lod: int) -> void:
 	var b := PackedFloat32Array(); b.resize(ax * ax)
 	var e := PackedFloat32Array(); e.resize(ax * ax)
 	var m := PackedFloat32Array(); m.resize(ax * ax)     # D6 surface mix, 0 gravel .. 1 sealed
-	_job = {"k": k, "lod": lod, "n": n, "ax": ax, "h": h, "b": b, "e": e, "m": m, "i": 0, "us": 0,
+	var q := PackedFloat32Array(); q.resize(ax * ax)     # metres from the driven line, signed
+	_job = {"k": k, "lod": lod, "n": n, "ax": ax, "h": h, "b": b, "e": e, "m": m, "q": q, "i": 0, "us": 0,
 		"gen": _bake_gen}
 
 func _build_chunk(k: Vector2i, lod: int) -> void:
@@ -1050,6 +1070,7 @@ func _step_job(budget_us: int = -1) -> void:
 	var b: PackedFloat32Array = _job["b"]
 	var e: PackedFloat32Array = _job["e"]
 	var m: PackedFloat32Array = _job["m"]
+	var q: PackedFloat32Array = _job["q"]
 	var i: int = _job["i"]
 	var total: int = ax * ax
 	var base_x: int = k.x * chunk_cells
@@ -1068,6 +1089,7 @@ func _step_job(budget_us: int = -1) -> void:
 		# nearest_point search and StageArea memoises it per position, so asking for the surface mix
 		# here costs a float compare. Asking anywhere else would pay the 11.4 us search twice.
 		m[i] = area.road_mix_at(x, z)
+		q[i] = area.line_offset_at(x, z)         # free for the same reason
 		i += 1
 		if (i & 63) == 0 and Time.get_ticks_usec() - t0 >= budget_us:
 			break
@@ -1553,6 +1575,7 @@ func _finalise() -> void:
 	var b: PackedFloat32Array = _job["b"]
 	var e: PackedFloat32Array = _job["e"]
 	var m: PackedFloat32Array = _job["m"]
+	var q: PackedFloat32Array = _job["q"]
 	var step: float = cell * float(lod)
 	var o := chunk_origin(k)
 	# Vertex positions come from the INTEGER lattice index, exactly as _step_job sampled them, not
@@ -1571,6 +1594,7 @@ func _finalise() -> void:
 	var norms := PackedVector3Array(); norms.resize(n * n)
 	var cols := PackedColorArray(); cols.resize(n * n)
 	var uvs := PackedVector2Array(); uvs.resize(n * n)
+	var uv2s := PackedVector2Array(); uv2s.resize(n * n)
 	var heights := PackedFloat32Array(); heights.resize(n * n)
 	for j in range(n):
 		for i in range(n):
@@ -1586,6 +1610,7 @@ func _finalise() -> void:
 				cols[idx] = Color(clampf(bao[idx], 0.3, 1.0), 0.0, 0.0, bvis[idx])
 			# the edge distance field and the D6 surface mix, both thresholded per pixel
 			uvs[idx] = Vector2(e[aj * ax + ai], m[aj * ax + ai])
+			uv2s[idx] = Vector2(q[aj * ax + ai], 0.0)
 			# TRUE central difference at every vertex INCLUDING the border, because the apron
 			# supplies the neighbour that lives in the next chunk. Without it the edge row falls
 			# back to a one-sided difference and every seam reads as a crease under a low sun -
@@ -1607,7 +1632,7 @@ func _finalise() -> void:
 			idxs.append_array([a, bb, c, bb, d, c])
 
 	if lod > 1:
-		_add_skirt(verts, norms, cols, uvs, idxs, n)
+		_add_skirt(verts, norms, cols, uvs, uv2s, idxs, n)
 
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
@@ -1615,6 +1640,7 @@ func _finalise() -> void:
 	arr[Mesh.ARRAY_NORMAL] = norms
 	arr[Mesh.ARRAY_COLOR] = cols
 	arr[Mesh.ARRAY_TEX_UV] = uvs
+	arr[Mesh.ARRAY_TEX_UV2] = uv2s
 	arr[Mesh.ARRAY_INDEX] = idxs
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
@@ -1683,7 +1709,7 @@ func _finalise() -> void:
 # ---------------------------------------------------------------- introspection (probes + HUD)
 
 func _add_skirt(verts: PackedVector3Array, norms: PackedVector3Array, cols: PackedColorArray,
-		uvs: PackedVector2Array, idxs: PackedInt32Array, n: int) -> void:
+		uvs: PackedVector2Array, uv2s: PackedVector2Array, idxs: PackedInt32Array, n: int) -> void:
 	## A COARSE chunk's edge is a chord between every lod-th lattice point, while its full-detail
 	## neighbour keeps the points in between - so the two surfaces meet only at the shared vertices
 	## and can part company between them. That is a crack you can see through to the sky.
@@ -1716,6 +1742,7 @@ func _add_skirt(verts: PackedVector3Array, norms: PackedVector3Array, cols: Pack
 		norms.append(Vector3(0.0, 1.0, 0.0))
 		cols.append(cols[src])
 		uvs.append(uvs[src])
+		uv2s.append(uv2s[src])
 	for e in range(edge.size()):
 		var e2: int = (e + 1) % edge.size()
 		var a: int = edge[e]
