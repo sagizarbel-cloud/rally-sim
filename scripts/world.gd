@@ -155,6 +155,9 @@ func _build_effects(car: Node3D, stage) -> void:
 	# The [J] performance overlay reports the stage streamer's residency alongside draw calls and
 	# primitives, because those are the numbers the chunk budget moves. Built after the stage area.
 	fx.stage_area = _stage_area
+	# the paint of the v6 car mirrors the ground it stands on and, in the forest, the trees
+	car.paint_ground = fx.ground_color
+	car.paint_area = _stage_area
 
 func _build_sound(car: Node3D, stage) -> void:
 	var snd: Node = load("res://scripts/sound.gd").new()

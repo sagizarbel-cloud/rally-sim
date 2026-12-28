@@ -49,8 +49,10 @@ const WRC97_FILES := {
 const LIVERIES := [["Plain", ""], ["Works 1998, Monte Carlo", "res://assets/car/livery_works.png"],
 	["555, Portugal 1997", "res://assets/car/livery_555.png"]]
 const LIVERY_FLAGS := {"plain": 0, "works": 1, "555": 2}              # launch option: -- --livery=555
-const WORKS_BLUE := Color(0.02, 0.24, 0.56)   # the works cars' darker blue, under a livery in the default drive mode
+const WORKS_BLUE := Color(0.01, 0.30, 0.60)   # the works cars' darker blue, under a livery in the default drive mode
 @export var livery := 1                      ## index into LIVERIES
+@export var paint_flakes := 0.55             ## v6 paint: share of the base coat's light that comes off mica flakes
+@export var paint_mirror := 1.0              ## v6 paint: 1 = mirrors ground and trees, 0 = sky only
 # Default WRC97 since 2026-12-22: sagi wants its dash/cockpit to be the one the main build starts in.
 @export_enum("Box car (legacy)", "Astra stylised", "Astra WRC97 (real size)", "WRC97 v6 (from photos)") var car_model := 2
 ## Astra's WRC97 interior (cockpit_wrc97.glb + steering_wrc97.glb) with working pedals, shifter,
@@ -709,7 +711,10 @@ func _apply_arb(i: int, j: int, k: float) -> void:
 func _apply_mode() -> void:
 	center_of_mass = Vector3(0, com_height, _com_bias())   # shift weight toward the driven axle
 	if _livery_mat != null:
-		_livery_mat.albedo_color = WORKS_BLUE if _drive_mode == 0 and has_livery() and livery > 0 else MODE_COLORS[_drive_mode]
+		var paint_col: Color = WORKS_BLUE if _drive_mode == 0 and has_livery() and livery > 0 else MODE_COLORS[_drive_mode]
+		_livery_mat.albedo_color = paint_col
+		if _paint != null:
+			_paint.set_color(paint_col)
 	if _flare_mat != null:
 		_flare_mat.albedo_color = MODE_COLORS[_drive_mode].darkened(0.28)
 
@@ -845,6 +850,10 @@ func _resolve_car_model() -> void:
 		_apply_wrc97_profile()
 
 const WRC97Lamps := preload("res://scripts/wrc97_lamps.gd")
+const CarPaint := preload("res://scripts/car_paint.gd")
+var _paint: CarPaint                      # the v6 car's lacquer-and-flake paint
+var paint_ground: Callable                # set by world.gd: (x, z) -> the ground's colour, mirrored in the paint
+var paint_area                            # set by world.gd: StageArea, so the paint knows it is in the forest
 func has_livery() -> bool:
 	return car_model == 3 and _imported_body
 
@@ -864,6 +873,8 @@ func _apply_livery() -> void:
 	_livery_mat.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MIX
 	_livery_mat.detail_albedo = sheet
 	_livery_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	if _paint != null:
+		_paint.set_sheet(sheet)
 	if _decal_mat != null:
 		_decal_mat.albedo_texture = sheet
 		_decal_mat.albedo_color = Color(1, 1, 1, 1.0 if sheet != null else 0.0)
@@ -884,7 +895,7 @@ func _build_model() -> void:
 	_static_parts.clear(); _rev_segs.clear(); _wheels.clear(); _controls = {}
 	_livery_mat = null; _flare_mat = null; _decal_mat = null; _imported_body = false
 	_wrc97_socket = null; _steer_wheel = null; _cluster = null; _shift_mat = null
-	_lamps = null
+	_lamps = null; _paint = null
 	_build_body()
 	_build_wheels()
 	_model_nodes = get_children().filter(func(c): return not before.has(c))
@@ -950,6 +961,11 @@ func _build_body() -> void:
 		_flare_mat = CarImport.find_material(imported, "Flare")
 		_decal_mat = CarImport.find_material(imported, "Decals")
 		_imported_body = true
+		if car_model == 3 and _livery_mat != null:
+			_paint = CarPaint.new()
+			_paint.car = self
+			add_child(_paint)
+			_paint.mount(imported)
 		_apply_livery()
 		if WRC97_FILES.has(car_model) and body_model_path == WRC97_FILES[car_model][0]:
 			_lamps = WRC97Lamps.new()
