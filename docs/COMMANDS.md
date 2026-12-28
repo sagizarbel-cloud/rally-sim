@@ -1,7 +1,7 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-24, PR 15 (wired Xbox pad
-and sagi's button layout, listed at the bottom), after PR 14 (night headlights and brake lights on the WRC97).
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-28, WRC97 v6 (a fourth car, and
+`--car=` to start in it), after PR 15 (wired Xbox pad and sagi's button layout, listed at the bottom).
 
 All commands run in Terminal on the Mac. `G` below is shorthand for Godot:
 
@@ -24,8 +24,8 @@ Paste that line once per Terminal window, or type the full path each time.
 | Bring them back | `git stash pop` (`git stash list` shows what's parked) |
 | Undo the whitespace change `--import` leaves in vehicle_m2.gd | `git checkout scripts/vehicle_m2.gd` |
 
-The current test branch is **`claude/project-thread-vrb3mt`** (PRs 5, 8 and 9 combined). Once that PR is
-merged there is no test branch: play `main`.
+The current test branch is **`claude/project-thread-dabmsg`** (WRC97 v6). Once its PR is merged there is no
+test branch: play `main`.
 
 ## Run the game
 
@@ -33,6 +33,7 @@ merged there is no test branch: play `main`.
 |---|---|
 | Import new assets (run after a pull that adds models, textures or shaders, or if the car looks like the old boxy one) | `"$G" --headless --path ~/rally-sim --import` |
 | Play | `"$G" --path ~/rally-sim` |
+| Play, starting in a given car | `"$G" --path ~/rally-sim -- --car=v6` (or `astra`, `stylised`, `box`) |
 | Check the code compiles (prints nothing when fine) | `./check.sh` |
 | Test the WRC97 lights (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_lights.gd` |
 
@@ -77,7 +78,7 @@ python3 tools/framelog_report.py "$HOME/Library/Application Support/Godot/app_us
 | V | look back |
 | F | close fog on / off: past 100 m, or 20 m below you (above you on a climb), nothing is seen or drawn. Distance and height are in the Tab panel |
 | L | time of day: noon, morning, evening, night (the WRC97's headlights come on at night) |
-| Tab | tuning panel (first rows: map, then car model - Box car, Astra stylised, Astra WRC97; the game starts in WRC97) |
+| Tab | tuning panel (first rows: map, then car model - Box car, Astra stylised, Astra WRC97, WRC97 v6; the game starts in Astra WRC97 unless `--car=` says otherwise) |
 | H | menu: map, HUD, resolution, and the tuning panel (its key can be rebound inside it) |
 | + / - | HUD bigger / smaller |
 | P | debug: puncture a tyre |

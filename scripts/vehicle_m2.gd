@@ -35,10 +35,17 @@ class_name VehicleM2
 #   0 Box car         - the primitive-built body on the legacy (calibration) geometry
 #   1 Astra stylised  - Astra's first body.glb, legacy geometry (physics identical to 0)
 #   2 Astra WRC97     - Astra's true-size body_wrc97.glb + its cockpit, on the WRC97 real geometry
+#   3 WRC97 v6        - body and cockpit fitted to photos of a works car, same geometry and physics as 2
 signal model_changed               # set_car_model() rebuilt the car; world.gd re-mounts its cameras
-const CAR_MODELS := ["Box car (legacy)", "Astra stylised", "Astra WRC97 (real size)"]
+const CAR_MODELS := ["Box car (legacy)", "Astra stylised", "Astra WRC97 (real size)", "WRC97 v6 (from photos)"]
+const CAR_FLAGS := {"box": 0, "stylised": 1, "astra": 2, "v6": 3}     # launch option: -- --car=v6
+# Body and cockpit of each true-size car. They are a pair: v6's inner walls live in its cockpit file.
+const WRC97_FILES := {
+	2: ["res://assets/car/body_wrc97.glb", "res://assets/car/cockpit_wrc97.glb"],
+	3: ["res://assets/car/body_wrc97_v6.glb", "res://assets/car/cockpit_wrc97_v6.glb"],
+}
 # Default WRC97 since 2026-12-22: sagi wants its dash/cockpit to be the one the main build starts in.
-@export_enum("Box car (legacy)", "Astra stylised", "Astra WRC97 (real size)") var car_model := 2
+@export_enum("Box car (legacy)", "Astra stylised", "Astra WRC97 (real size)", "WRC97 v6 (from photos)") var car_model := 2
 ## Astra's WRC97 interior (cockpit_wrc97.glb + steering_wrc97.glb) with working pedals, shifter,
 ## handbrake and wheel. Missing or malformed assets fall back to the game's own cockpit.
 @export var use_wrc97_cockpit := true
@@ -563,6 +570,12 @@ var _sgrip_live := false                # true only between the suspension pass 
 func _ready() -> void:
 	_base_geom = {"wheelbase": wheelbase, "track": track, "mount_height": mount_height,
 		"body_size": body_size, "body_model_path": body_model_path}
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--car="):          # start in a given car: box, stylised, astra, v6
+			if CAR_FLAGS.has(arg.substr(6)):
+				car_model = CAR_FLAGS[arg.substr(6)]
+			else:
+				push_warning("--car=%s is not a car. Use one of: %s" % [arg.substr(6), ", ".join(CAR_FLAGS.keys())])
 	_resolve_car_model()
 	mass = chassis_mass
 	gravity_scale = 1.0         # real gravity; air time is controlled by the (subtle) jump geometry
@@ -735,11 +748,11 @@ func _build_revbar() -> void:
 ## steering wheel mounted on its column. Returns false - and the game's cockpit is built instead -
 ## if a file or a named pivot is missing.
 func _attach_wrc97_cockpit() -> bool:
-	const CABIN := "res://assets/car/cockpit_wrc97.glb"
+	var cabin_path: String = WRC97_FILES.get(car_model, WRC97_FILES[2])[1]
 	const RIM := "res://assets/car/steering_wrc97.glb"
-	if not ResourceLoader.exists(CABIN) or not ResourceLoader.exists(RIM):
+	if not ResourceLoader.exists(cabin_path) or not ResourceLoader.exists(RIM):
 		return false
-	var scene := load(CABIN) as PackedScene
+	var scene := load(cabin_path) as PackedScene
 	var wheel_scene := load(RIM) as PackedScene
 	if scene == null or wheel_scene == null:
 		return false
@@ -807,7 +820,7 @@ func _build_cluster() -> void:
 ## that much), so a CoM height the player tuned is kept as the same height above the ground.
 func _resolve_car_model() -> void:
 	use_imported_body = car_model != 0
-	body_profile = 1 if car_model == 2 else 0
+	body_profile = 1 if WRC97_FILES.has(car_model) else 0
 	var old_mount := mount_height
 	wheelbase = _base_geom["wheelbase"]
 	track = _base_geom["track"]
@@ -887,7 +900,7 @@ func _apply_wrc97_profile() -> void:
 	com_height += drop                         # the ground rose 0.22 m in the body frame; so does the CoM
 	body_size = Vector3(1.77, 0.50, 4.34)     # 0.50 tall: 0.16 m ground clearance under the box
 	if body_model_path == "res://assets/car/body.glb":
-		body_model_path = "res://assets/car/body_wrc97.glb"
+		body_model_path = WRC97_FILES[car_model][0]
 
 func _build_body() -> void:
 	# Physics collision stays a single box; all the detail below is cosmetic (forward = -Z).
@@ -899,7 +912,7 @@ func _build_body() -> void:
 		_livery_mat = CarImport.find_material(imported, "Livery")
 		_flare_mat = CarImport.find_material(imported, "Flare")
 		_imported_body = true
-		if car_model == 2 and body_model_path == "res://assets/car/body_wrc97.glb":
+		if WRC97_FILES.has(car_model) and body_model_path == WRC97_FILES[car_model][0]:
 			_lamps = WRC97Lamps.new()
 			add_child(_lamps)
 			_lamps.mount(imported)

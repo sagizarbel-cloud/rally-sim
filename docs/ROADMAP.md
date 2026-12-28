@@ -231,6 +231,7 @@ brief and GPT-6.3 Astra prompt in `assets/car/README.md`. Waiting on sagi to gen
 Next pivot step after it: Astra writes stage DATA (routes, `StageDef`) for `stage_gen.gd` - not
 meshes, which would break the ground map, streaming and seed repeatability.
 **2026-12-21, later:** Astra's first body is in and on by default; WRC97 real-dimension profile added.
+**2026-12-28:** fourth car, WRC97 v6 (body and closed cockpit fitted to photos of a works car, `--car=v6`). Same physics as Astra's WRC97, which stays the default. Not driven yet.
 **Planned Astra iterations (sagi):** roll cage INTEGRAL to the model (the game draws none with an
 imported body), custom liveries, and working headlights, taillights and blinkers. Astra also has an
 unfinished cockpit view meant to drive the live speed/rpm gauges.
