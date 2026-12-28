@@ -23,7 +23,7 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 ## 2026-12-28 (WRC97 v6: a fourth car, built from photos, with a closed cabin)
 
 Grep words: *back of the headlights visible in the cockpit*, *blue paint shows inside the car*, *gap between
-dash and windscreen*, *roll cage in the way of the view*, *rear side window big outline*, *--car=v6*.
+dash and windscreen*, *roll cage in the way of the view*, *rear side window big outline*, *--car=v6*, *--map=shakedown*.
 
 sagi on v5 of the photo-built car: "no gaps or bleeds through the interior", "the back of the headlights wont be
 visible in the cockpit camera", "fix or discard the roll cage", "the side window on the back has a really big outline".
@@ -41,6 +41,8 @@ visible in the cockpit camera", "fix or discard the roll cage", "the side window
   and side window. Tubes placed by eye, not measured.
 - **Rear side window**: the wide black border is on the real glass. It was matt, now it is glossy, and that pane is tinted
   50% against 20% for the others so the two read as one window.
+- **`--map=shakedown`** (or `rally-loop`, `asphalt-ring`, `dirt-circle`) starts on that map: sagi wants the new car on
+  SHAKEDOWN without pressing [B] twice. It does what [B] does, once, after the ghost car is built.
 - Checked headless: compile gate in both cars, `tests/test_wrc97_lights.gd` now also swaps to v6 and back. **Not driven yet**,
   and the M1 frame cost is not measured.
 

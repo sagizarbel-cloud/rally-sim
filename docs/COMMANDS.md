@@ -1,7 +1,7 @@
 # Commands you should know
 
 **Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-28, WRC97 v6 (a fourth car, and
-`--car=` to start in it), after PR 15 (wired Xbox pad and sagi's button layout, listed at the bottom).
+`--car=` and `--map=` to start in it), after PR 15 (wired Xbox pad and sagi's button layout, listed at the bottom).
 
 All commands run in Terminal on the Mac. `G` below is shorthand for Godot:
 
@@ -34,6 +34,8 @@ test branch: play `main`.
 | Import new assets (run after a pull that adds models, textures or shaders, or if the car looks like the old boxy one) | `"$G" --headless --path ~/rally-sim --import` |
 | Play | `"$G" --path ~/rally-sim` |
 | Play, starting in a given car | `"$G" --path ~/rally-sim -- --car=v6` (or `astra`, `stylised`, `box`) |
+| Play, starting on a given map | `"$G" --path ~/rally-sim -- --map=shakedown` (or `rally-loop`, `asphalt-ring`, `dirt-circle`) |
+| Both at once: WRC97 v6 on SHAKEDOWN | `"$G" --path ~/rally-sim -- --map=shakedown --car=v6` |
 | Check the code compiles (prints nothing when fine) | `./check.sh` |
 | Test the WRC97 lights (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_lights.gd` |
 
