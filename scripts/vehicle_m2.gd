@@ -177,6 +177,7 @@ const WORKS_BLUE := Color(0.01, 0.30, 0.60)   # the works cars' darker blue, und
 @export var gfx_high := false            # GRAPHICS: SSAO + glow ON (high) / OFF (low)
 # Sun shadow reach. Main used Godot's default 100 m; this branch tried 160 m (trees shading the road
 # further ahead) and went GPU-bound in fullscreen. A slider so the cost can be A/B'd on the drive.
+@export var gfx_ground_detail := true    # GRAPHICS: SHAKEDOWN's stones and grass tufts from pictures ON / OFF
 @export var gfx_shadow_m := 100.0        # GRAPHICS: sun shadow distance (m)
 # Thick fog close around the car, and nothing drawn behind it. See close_fog.gd. [F] switches it.
 @export var gfx_close_fog := false       # GRAPHICS: close fog ON / OFF

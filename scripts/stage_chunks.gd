@@ -189,6 +189,11 @@ uniform vec3 moss_col : source_color = vec3(0.24, 0.30, 0.14);
 uniform float blend_m = 2.0;
 uniform float forest_edge = 5.0;     // StageForest.clearance: where the trunks start
 uniform float rut_pos = 1.3;         // StageArea.rut_pos: the wheel lines, metres inside each edge
+// DETAIL PICTURES (tools/ground_detail/make.py), 4 m of ground each: RG slope (the normal map), B light and
+// dark, A height. One height field makes all four, so a stone is lit, coloured and shaded as one thing.
+uniform sampler2D gravel_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D verge_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform float detail = 1.0;          // Tab panel "Ground detail": 0 = the plain ground from before 2026-12-28
 varying float edge_d;
 varying float mix_t;
 varying vec3 wpos;
@@ -214,7 +219,20 @@ void fragment() {
 	vec2 p = wpos.xz;
 	float n_big = vnoise(p * 0.035);                 // ~30 m patches
 	float n_mid = vnoise(p * 0.21 + 7.3);            // ~5 m
-	float n_fine = vnoise(p * 2.7 + 1.9);            // ~0.4 m: individual stones / tufts
+	// Stones and tufts. The second gravel reading is turned and larger, so that the 4 m tile does not
+	// show as a grid. The branch is on a uniform: switched off, the pictures are not read at all.
+	vec4 gr = vec4(0.5);
+	vec4 gr2 = vec4(0.5);
+	vec4 ve = vec4(0.5);
+	float n_fine;                                    // ~0.4 m: individual stones / tufts
+	if (detail > 0.5) {
+		gr = texture(gravel_tex, p * 0.25);
+		gr2 = texture(gravel_tex, vec2(p.y - p.x * 0.31, -p.x - p.y * 0.31) * 0.079);
+		ve = texture(verge_tex, p * 0.25);
+		n_fine = 0.5 + (gr2.b - 0.5) * 2.2;
+	} else {
+		n_fine = vnoise(p * 2.7 + 1.9);
+	}
 	// --- verge and forest floor ---
 	vec3 g = grass_col * mix(0.82, 1.12, n_big) * mix(0.9, 1.08, n_mid);
 	g = mix(g, g * vec3(1.08, 1.02, 0.80), smoothstep(0.55, 0.8, n_mid));    // dry yellow tufts
@@ -230,9 +248,19 @@ void fragment() {
 	gravel = mix(gravel, gravel * vec3(0.78, 0.76, 0.74), lines * 0.75);
 	gravel = mix(gravel, gravel * 1.08, smoothstep(-0.6, 0.0, edge_d) * (1.0 - lines));
 	vec3 seal = seal_col * mix(0.9, 1.06, n_big) * mix(0.94, 1.04, n_fine);
+	// loose stones lie on the crown and along the edges; the wheel lines are swept and pressed flat
+	float loose = mix(1.0, 0.35, lines) * (1.0 - mix_t * 0.85);
+	gravel *= 1.0 + (gr.b - 0.5) * 1.9 * loose;
+	g *= 1.0 + (ve.b - 0.5) * 1.6;
 	vec3 surf = mix(gravel, seal, mix_t);
-	float t = 1.0 - smoothstep(0.0, blend_m, edge_d + (n_mid - 0.5) * 0.8);
+	// the grass ends in tufts and the gravel runs in between them: the higher of the two shows
+	float ragged = (ve.a - gr.a) * 0.9;
+	float t = 1.0 - smoothstep(0.0, blend_m, edge_d + (n_mid - 0.5) * 0.8 + ragged);
 	ALBEDO = mix(g, surf, t);
+	vec2 s2 = (gr2.rg - 0.5) * 1.5;
+	vec2 turned = vec2(-s2.x * 0.31 - s2.y, s2.x - s2.y * 0.31);     // back out of the turned tile
+	vec2 slope = mix((ve.rg - 0.5) * 6.0 * 0.55, (gr.rg - 0.5) * 2.4 * 1.15 * loose + turned * loose, t);
+	NORMAL = normalize(NORMAL - (VIEW_MATRIX * vec4(slope.x, 0.0, slope.y, 0.0)).xyz);
 	// Sealed road is a smoother surface than gravel, and only where it IS road.
 	ROUGHNESS = mix(mix(0.95, 0.88, lines * t), 0.62, mix_t * t);
 	SPECULAR = 0.35;
@@ -367,6 +395,10 @@ var crown_fill := 0.82                    ## the solid-cone radius that matches 
                                           ## points alternate 1.0 and 0.62 of the radius)
 var _mat_baked: ShaderMaterial
 var _needs_prime := false
+## Tab panel "Ground detail" (world.gd passes it on).
+func set_detail(on: bool) -> void:
+	_set_u("detail", 1.0 if on else 0.0)
+
 func _set_u(name: String, v: Variant) -> void:
 	_mat.set_shader_parameter(name, v)
 	if _mat_baked != null:
@@ -480,6 +512,8 @@ func configure() -> void:
 	else:
 		_set_u("forest_edge", 1e6)       # no forest: no needle-litter floor
 	_set_u("rut_pos", area.rut_pos)
+	_set_u("gravel_tex", load("res://assets/ground/gravel.png"))
+	_set_u("verge_tex", load("res://assets/ground/verge.png"))
 	if _backdrop == null:
 		_build_backdrop()
 	if car != null and car.has_method("top_speed_kmh"):

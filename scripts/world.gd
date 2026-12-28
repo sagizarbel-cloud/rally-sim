@@ -604,6 +604,7 @@ func _apply_gfx(high: bool) -> void:
 ## SHADOW MODES (2026-11-18): see StageChunks.shadow_mode. The bake lives in the stage ground; the
 ## world owns the sun, so it switches the shadow map and tells the ground which way the sun is.
 var _shadow_mode := 0
+var _ground_detail := true
 
 func _sun_toward() -> Vector3:
 	# A DirectionalLight3D shines along its -Z; the sun is therefore along +Z.
@@ -804,6 +805,10 @@ func _process(delta: float) -> void:
 		var hi := bool(_car.get("gfx_high"))
 		if hi != _env.ssao_enabled:
 			_apply_gfx(hi)
+		var det := bool(_car.get("gfx_ground_detail"))
+		if det != _ground_detail and _stage_area != null and _stage_area.chunks != null:
+			_ground_detail = det
+			_stage_area.chunks.set_detail(det)
 		var mode := int(_car.get("gfx_shadow_mode")) if _car.get("gfx_shadow_mode") != null else 0
 		if mode != _shadow_mode:
 			_shadow_mode = mode
