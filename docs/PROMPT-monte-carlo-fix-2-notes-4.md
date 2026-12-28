@@ -1,16 +1,17 @@
-# Monte Carlo: next round after 4b04424
+# Monte Carlo: next round after 116901d
 
-This list comes from your own closing report at 4b04424 and from sagi's drives. An independent
-test of 4b04424 on all nine sections is running on a separate copy. Its results will be added at
-the end of this file, under "Independent results". Read this file again before you start each item.
+This list comes from your own closing reports at 4b04424 and 116901d, and from sagi's drives.
+Independent results will be added at the end of this file, under "Independent results". Read this
+file again before you start each item.
 
 ## Fix, most important first
-1. **Barriers.** Repeat the full impact test on all nine sections, not only the 45 targeted spots.
-   For every escape, say whether the car went past an end, bounced to the other side or pushed a
-   rail end aside, and fix that cause. Protect the run-out before and after each drop, including
-   hillsides that fall more than 8 m within 20 m of the road. Keep flat stretches free of rail.
-2. **High walls.** 295 sampled positions are still over the 2.5 m connected-face limit, mostly on
-   MC3. Terrace or grade them where the survey doesn't show a cliff, and keep the road width.
+1. **High walls on MC1-MC4.** 280 sampled positions are still over the 2.5 m connected-face limit.
+   MC5, MC8 and MC9 now pass, so use what worked there. Terrace or grade them where the survey
+   doesn't show a cliff, and keep the road width.
+2. **Barriers.** 71 of your 720 impacts still leave the road. For each one, say whether the car
+   went past an end, bounced to the other side or pushed a rail end aside, and whether there is a
+   drop behind it. Fix every one with a drop behind it, including hillsides that fall more than
+   8 m within 20 m of the road. Keep flat stretches free of rail.
 3. **Speed.** Limit 14.2 ms at 2880x1800 for the slowest stretch of every section. Six are over.
    Find out what the slowest stretches draw that the fast ones don't before changing anything.
    The cost is mostly per pixel: overlapping tree cards, large transparent areas and expensive
