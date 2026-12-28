@@ -1,7 +1,7 @@
 # Commands you should know
 
 **Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-28, liveries for WRC97 v6
-(`--livery=`), looks (Tab: Graphics ground detail, Paint flakes, Paint mirror; bench row `GROUND`), wheel tracks on SHAKEDOWN (Tab: Stage track grip), after PR 16 (WRC97 v6, `--car=` and `--map=`) and PR 15 (wired Xbox pad and sagi's button layout, listed at the bottom).
+(`--livery=`), looks (Tab: Graphics ground detail, Paint flakes, Paint mirror; bench row `GROUND`), wheel tracks on SHAKEDOWN (Tab: Stage track grip), SHAKEDOWN pace notes regraded, after PR 16 (WRC97 v6, `--car=` and `--map=`) and PR 15 (wired Xbox pad and sagi's button layout, listed at the bottom).
 
 All commands run in Terminal on the Mac. `G` below is shorthand for Godot:
 

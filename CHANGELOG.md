@@ -20,6 +20,25 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-28 (Pace notes on SHAKEDOWN: hairpin shown 1.5 km early, silence before it, grades too generous)
+
+Grep words: *hairpin called too early*, *no pace notes*, *co-driver silent*, *notes too generous*, *notes too fast*.
+
+sagi: "the pacenotes on shakedown might be a bit too generous now and there is a bug where the hairpin is called 1.5km before it is and no
+pacenotes until it arrives".
+
+- **Silence**: no note between 917 m and the hairpin at 2,522 m, nor over the last 850 m. A corner was only the metres tighter than R 90, and
+  those had to turn 0.20 rad by themselves; 16 bends of 12-30 degrees failed that. With a driven line a bend now starts at R 200
+  (`curv_min_stage`) and is judged on its whole turn (`turn_min_stage`). The call still comes where the corner bites.
+- **Too early**: the voice was on time, the SCREEN named the next corner at any distance. Now only within 250 m (`show_ahead`), on every road.
+  On an open road, corners behind the car no longer count as coming round again.
+- **Too generous**: grades came from an estimate (`line_radius`, half the spare width) that SHAKEDOWN's linked bends have no room for. Now they
+  come from the driven line itself (StageGen, the one the wheel tracks follow). The 12 m average also divided by 12 m when it had
+  summed as little as 9 m.
+- Hairpin/1/2/3/4/5/6: 1/0/0/1/16/12/10 before, 1/0/3/24/14/16/7 now. Longest stretch without a note 1,605 m -> 181 m.
+- Headless run of the whole stage at 60, 100 and 140 km/h with a restart half way: all 66 called once, 23-78 m ahead.
+- RALLY LOOP and ASPHALT RING lists are bit-identical. Roads without a driven line (Monte Carlo) keep their grading. Not driven yet.
+
 ## 2026-12-28 (SHAKEDOWN: two worn wheel tracks along the driven line, with more grip)
 
 Grep words: *ruts*, *wheel tracks*, *driving line*, *more grip on the line*, *dark lines on the road*, *slow launch in the tracks*, *bogs*.
