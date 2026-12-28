@@ -41,8 +41,8 @@ sagi: "maybe we can add sub-surface scattering or anything to improve looks? bet
   at 0.55 of that speed, and fall at real gravity (9.81, was 19). `gravel_stones = false` brings the old sprites back.
 - **Light through needles**: sub-surface scattering does nothing for metal and paint, but spruce tips against a low sun do let light
   through. A few multiplies in the tree shader; the engine's BACKLIGHT stays off for its per-pixel cost.
-- Physics did not move: the same 12 s of inputs (launch, handbrake turn) end at identical positions to 0.1 mm before and after,
-  on SHAKEDOWN and on the rally loop map. **NOT measured: M1 frame time.** Bench row "GROUND DETAIL off" added
+- Physics did not move: the same 600 physics ticks of inputs (launch, handbrake turn) end at identical positions to 0.1 mm before and after,
+  on SHAKEDOWN and from the default start on the main map. **NOT measured: M1 frame time.** Bench row "GROUND DETAIL off" added
   (`--bench "--bench-rows=baseline,GROUND"`). Not driven yet.
 
 ## 2026-12-28 (Liveries for WRC97 v6, dark grey mudguards)
