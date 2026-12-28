@@ -30,7 +30,9 @@ const LAT_MAX := [42.0, 75.0, 55.0, 30.0]
 var centrelines: Array = []                            # one Centreline per entry, set by world.gd
 var area                                               # D3: StageArea for the generated stage
 
+const MAP_FLAGS := {"dirt-circle": 0, "rally-loop": 1, "asphalt-ring": 2, "shakedown": 3}   # launch option: -- --map=shakedown
 var _active := 1                                       # matches the startup spawn (the RALLY LOOP)
+var _boot_map := -1                                    # from --map=, applied once the ghost mesh is posed
 
 # per-circuit best + last-lap time
 var _best: Array = []                                  # 3x {t:PackedFloat32Array, p:PackedVector3Array, q:Array, time:float}
@@ -63,6 +65,11 @@ var _msg_label: Label
 func _ready() -> void:
 	_ensure_slots()
 	_build_ui()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--map="):
+			_boot_map = MAP_FLAGS.get(arg.substr(6), -1)
+			if _boot_map < 0:
+				push_warning("--map=%s is not a map. Use one of: %s" % [arg.substr(6), ", ".join(MAP_FLAGS.keys())])
 	await get_tree().physics_frame     # let the wheels pose by suspension before we clone the ghost mesh
 	await get_tree().physics_frame
 	_build_ghost()
@@ -117,6 +124,10 @@ func _physics_process(delta: float) -> void:
 		return
 	var cp: Vector3 = car.global_position
 
+	if _boot_map >= 0 and _ghost != null:
+		_switch_circuit(_boot_map)
+		_boot_map = -1
+		return
 	if Input.is_action_just_pressed("circuit_toggle"):
 		_switch_circuit((_active + 1) % NAMES.size())
 		return

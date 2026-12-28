@@ -20,6 +20,34 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-28 (WRC97 v6: a fourth car, built from photos, with a closed cabin)
+
+Grep words: *back of the headlights visible in the cockpit*, *blue paint shows inside the car*, *gap between
+dash and windscreen*, *roll cage in the way of the view*, *rear side window big outline*, *--car=v6*, *--map=shakedown*.
+
+sagi on v5 of the photo-built car: "no gaps or bleeds through the interior", "the back of the headlights wont be
+visible in the cockpit camera", "fix or discard the roll cage", "the side window on the back has a really big outline".
+
+- **New car**, Tab panel row "WRC97 v6 (from photos)" or `-- --car=v6`: `body_wrc97_v6.glb` (49,755 triangles)
+  and `cockpit_wrc97_v6.glb` (18,260, against 14,560 for Astra's). Same geometry profile as Astra's WRC97
+  (`WRC97_FILES` in `vehicle_m2.gd`), so **the physics is the same car**; only the look differs. Astra's stays the
+  default. The two v6 files are a pair: the body has no inner walls of its own, they are in the cockpit file.
+- **Headlamp backs in the cockpit view** are on ASTRA'S body: seen through the slot between dash and windscreen (3 million
+  sight lines from each camera, 89 hit the lamps from the cockpit camera and 46 from the dash camera). Not fixed there,
+  v6 closes that slot.
+- **Closed cabin in v6**: 1.74 million sight lines from 29 head positions, 15 end on something other than interior, window
+  border or glass (10 on the blue fold at the roof edge). Its v5 had 688,604.
+- **Roll cage** redrawn after photos of the works car (hoop with head pad, door bars, rear cross), clear of the windscreen
+  and side window. Tubes placed by eye, not measured.
+- **Rear side window**: the wide black border is on the real glass. It was matt, now it is glossy, and that pane is tinted
+  50% against 20% for the others so the two read as one window.
+- **`--map=shakedown`** (or `rally-loop`, `asphalt-ring`, `dirt-circle`) starts on that map: sagi wants the new car on
+  SHAKEDOWN without pressing [B] twice. It does what [B] does, once, after the ghost car is built.
+- Checked headless: compile gate in both cars, `tests/test_wrc97_lights.gd` now also swaps to v6 and back. **Not driven yet**,
+  and the M1 frame cost is not measured.
+
+---
+
 ## 2026-12-22, afternoon (pad layout is sagi's own; Y respawns, the menus work from the pad)
 
 Grep words: *pad buttons*, *gear up on A*, *Y respawn*, *hold Y restart*, *d-pad menu*, *A changes gear

@@ -54,11 +54,19 @@ func run():
 		car._physics_process(1./120.)
 	assert(rig.lens.get_shader_parameter("stop_light") == 0.)
 	world._apply_tod(3)
-	for model in [0,1,2,1,2]:
+	for model in [0,1,2,1,2,3,0,3,2,3]:
 		car.set_car_model(model)
-		assert(car.find_children("*","SpotLight3D",true,false).size() == (3 if model==2 else 0))
-		if model==2:
+		assert(car.find_children("*","SpotLight3D",true,false).size() == (3 if model>=2 else 0))
+		if model>=2:
 			assert(car._lamps.beams[0].visible)
+			# each car wears its own body and cockpit, with the lens shader on its lamps and working pedals
+			assert(car.body_model_path == Car.WRC97_FILES[model][0] and car._controls.size() == 7)
+			assert(is_equal_approx(car.wheelbase, 2.52) and is_equal_approx(car.track, 1.51))
+			var lenses := 0
+			for mi in car.get_node("ImportedBody").find_children("*","MeshInstance3D",true,false):
+				for i in mi.mesh.get_surface_count():
+					lenses += int(mi.get_active_material(i) == car._lamps.lens)
+			assert(lenses == 1)
 	world._apply_tod(0)
 	assert(not car._lamps.beams[0].visible)
 	car.free()
