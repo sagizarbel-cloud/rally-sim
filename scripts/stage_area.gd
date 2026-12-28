@@ -348,7 +348,7 @@ func road_mix_at(x: float, z: float) -> float:
 func line_offset_at(x: float, z: float) -> float:
 	## Metres from the DRIVEN LINE, signed. The chunk mesh carries it per vertex and the shader draws the two
 	## tracks from it, so the tracks you see are the tracks you grip on (see track_at).
-	if gen == null or gen.centreline == null or not near_road(x, z):
+	if gen == null or gen.centreline == null or not gen.has_driven_line() or not near_road(x, z):
 		return OFF_CORRIDOR
 	var np := _nearest(x, z)
 	return float(np["lateral"]) - gen.driven_line_at(float(np["s"]))

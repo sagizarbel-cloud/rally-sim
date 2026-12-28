@@ -807,6 +807,9 @@ var line_half_car_m := 0.76       ## middle of the car to the middle of a tyre (
 var line_margin_m := 0.8          ## room the traffic leaves between its outer tyre and the road edge
 var _line: PackedFloat32Array = PackedFloat32Array()      ## lateral offset, same sign as nearest_point
 
+func has_driven_line() -> bool:
+	return not _line.is_empty()       # a road built some other way has no tracks unless it asks for them
+
 func driven_line_at(s: float) -> float:
 	## Where the middle of the car runs, metres from the centreline, signed like nearest_point's `lateral`.
 	if _line.is_empty():
