@@ -253,8 +253,8 @@ void fragment() {
 	float td = (abs(line_d) - track_pos) / track_w;
 	float lines = exp(-td * td);
 	// stones still lie in the shallow side of a track and are gone from its middle, which breaks up the edge
-	float packed = smoothstep(0.12, 0.72, lines + (0.5 - gr.a) * 0.55 * (1.0 - lines));
-	gravel *= 1.0 - vec3(0.94, 1.0, 1.06) * track_dark * packed * mix(0.75, 1.0, n_mid);
+	float pressed = smoothstep(0.12, 0.72, lines + (0.5 - gr.a) * 0.55 * (1.0 - lines));
+	gravel *= 1.0 - vec3(0.94, 1.0, 1.06) * track_dark * pressed * mix(0.75, 1.0, n_mid);
 	gravel = mix(gravel, gravel * 1.08, smoothstep(-0.6, 0.0, edge_d) * (1.0 - lines));
 	vec3 seal = seal_col * mix(0.9, 1.06, n_big) * mix(0.94, 1.04, n_fine);
 	// loose stones lie on the crown and along the edges; the wheel lines are swept and pressed flat
