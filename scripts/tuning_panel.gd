@@ -97,6 +97,7 @@ const HELP := {
 	"patch_amp": "SUSPENSION - height of the occasional tarmac patch-repair bumps.",
 	"camber_deg": "SUSPENSION - static wheel lean. Negative camber gives the loaded outside tyre a flatter contact patch mid-corner.",
 	# --- chassis / tyres ---
+	"livery": "LIVERY - the stickers on the WRC97 V6 car (the other cars have none). Traced from photos of the real works cars. Looks only. Start with one from the Terminal with -- --car=v6 --livery=works.",
 	"car_model": "CAR - which car you drive, switched live (the car stops and drops back onto its wheels). BOX CAR: the original primitive-built body. ASTRA STYLISED: Astra's first model on the same calibrated geometry - identical physics. ASTRA WRC97: the true-size '97 Impreza WRC body and interior (working pedals, shifter, handbrake, wheel) on the real geometry - wheelbase 2.52 m, track 1.51 m - so it handles differently: more roll, quicker rotation. The default car since 2026-12-22. WRC97 V6: body and interior fitted to photos of a real works car, with a closed cabin and a new roll cage. Same geometry and physics as ASTRA WRC97, so only the look differs. Start in it with -- --car=v6.",
 	"chassis_mass": "CHASSIS - the car's mass, and the one authority for it: moving this re-rates the springs, bars, tyre load reference and rolling resistance live.",
 	"fwd_bias": "CHASSIS - how far the centre of mass shifts FORWARD in FWD mode, loading the front axle for traction.",
@@ -336,6 +337,7 @@ func _ready() -> void:
 		row.add_child(lbl); row.add_child(pick)
 		_wire_help(lbl, "car_model"); _wire_help(pick, "car_model")
 		vbox.add_child(row)
+		_livery_row(vbox)
 		vbox.add_child(HSeparator.new())
 
 	# A-Z, because there are ~76 controls in one flat list and hunting for one by memory of the
@@ -462,6 +464,24 @@ func _wire_help(ctl: Control, prop: String) -> void:
 	ctl.mouse_exited.connect(func():
 		if _help_lbl.text == text:
 			_help_lbl.text = "Hover any control for an explanation.")
+
+## Livery picker under the car picker. Only the v6 car has liveries, so it is greyed out on the others.
+func _livery_row(vbox: VBoxContainer) -> void:
+	var row := HBoxContainer.new()
+	var lbl := Label.new()
+	lbl.text = "Livery"
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var pick := OptionButton.new()
+	pick.focus_mode = Control.FOCUS_NONE
+	for l in vehicle.LIVERIES:
+		pick.add_item(String(l[0]))
+	pick.select(int(vehicle.livery))
+	pick.disabled = not vehicle.has_livery()
+	pick.item_selected.connect(func(i: int): vehicle.set_livery(i))
+	vehicle.model_changed.connect(func(): pick.disabled = not vehicle.has_livery())
+	row.add_child(lbl); row.add_child(pick)
+	_wire_help(lbl, "livery"); _wire_help(pick, "livery")
+	vbox.add_child(row)
 
 ## The car model sets the CoM's place in the body frame (WRC97 sits 0.22 m lower on its wheels), so
 ## "Reset to launch values" must move the launch com_height by the same amount or it would put the

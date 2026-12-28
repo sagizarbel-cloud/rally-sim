@@ -44,6 +44,13 @@ const WRC97_FILES := {
 	2: ["res://assets/car/body_wrc97.glb", "res://assets/car/cockpit_wrc97.glb"],
 	3: ["res://assets/car/body_wrc97_v6.glb", "res://assets/car/cockpit_wrc97_v6.glb"],
 }
+# Liveries of the v6 car: a clear-backed sheet laid over the paint (its flat views of the body are in the
+# model's UVs), traced from photos of the real cars. The first entry is plain paint.
+const LIVERIES := [["Plain", ""], ["Works 1998, Monte Carlo", "res://assets/car/livery_works.png"],
+	["555, Portugal 1997", "res://assets/car/livery_555.png"]]
+const LIVERY_FLAGS := {"plain": 0, "works": 1, "555": 2}              # launch option: -- --livery=555
+const WORKS_BLUE := Color(0.02, 0.24, 0.56)   # the works cars' darker blue, under a livery in the default drive mode
+@export var livery := 1                      ## index into LIVERIES
 # Default WRC97 since 2026-12-22: sagi wants its dash/cockpit to be the one the main build starts in.
 @export_enum("Box car (legacy)", "Astra stylised", "Astra WRC97 (real size)", "WRC97 v6 (from photos)") var car_model := 2
 ## Astra's WRC97 interior (cockpit_wrc97.glb + steering_wrc97.glb) with working pedals, shifter,
@@ -461,6 +468,7 @@ var _flash := 0.0                 # shift-light blink phase
 var _drive_mode := 0              # 0 = AWD, 1 = RWD, 2 = FWD (cycle with T)
 var _livery_mat: StandardMaterial3D
 var _flare_mat: StandardMaterial3D
+var _decal_mat: StandardMaterial3D   # lettering on the v6 car's glass and number plates
 var _imported_body := false       # an imported .glb body is drawn (car_model_import.gd)
 var _base_geom := {}              # launch geometry, restored before a car-model profile applies
 var _model_nodes: Array = []      # every child _build_model() made, so set_car_model can swap them
@@ -576,6 +584,11 @@ func _ready() -> void:
 				car_model = CAR_FLAGS[arg.substr(6)]
 			else:
 				push_warning("--car=%s is not a car. Use one of: %s" % [arg.substr(6), ", ".join(CAR_FLAGS.keys())])
+		elif arg.begins_with("--livery="):     # of the v6 car
+			if LIVERY_FLAGS.has(arg.substr(9)):
+				livery = LIVERY_FLAGS[arg.substr(9)]
+			else:
+				push_warning("--livery=%s is not a livery. Use one of: %s" % [arg.substr(9), ", ".join(LIVERY_FLAGS.keys())])
 	_resolve_car_model()
 	mass = chassis_mass
 	gravity_scale = 1.0         # real gravity; air time is controlled by the (subtle) jump geometry
@@ -696,7 +709,7 @@ func _apply_arb(i: int, j: int, k: float) -> void:
 func _apply_mode() -> void:
 	center_of_mass = Vector3(0, com_height, _com_bias())   # shift weight toward the driven axle
 	if _livery_mat != null:
-		_livery_mat.albedo_color = MODE_COLORS[_drive_mode]
+		_livery_mat.albedo_color = WORKS_BLUE if _drive_mode == 0 and has_livery() and livery > 0 else MODE_COLORS[_drive_mode]
 	if _flare_mat != null:
 		_flare_mat.albedo_color = MODE_COLORS[_drive_mode].darkened(0.28)
 
@@ -832,6 +845,30 @@ func _resolve_car_model() -> void:
 		_apply_wrc97_profile()
 
 const WRC97Lamps := preload("res://scripts/wrc97_lamps.gd")
+func has_livery() -> bool:
+	return car_model == 3 and _imported_body
+
+func set_livery(idx: int) -> void:
+	livery = clampi(idx, 0, LIVERIES.size() - 1)
+	_apply_livery()
+	_apply_mode()
+
+## The sheet goes on the paint as a detail layer (mixed in by its own alpha, so the drive mode still
+## colours the paint under it) and on the glass and number plates as cut-out lettering.
+func _apply_livery() -> void:
+	if not has_livery() or _livery_mat == null:
+		return
+	var path: String = LIVERIES[livery][1]
+	var sheet: Texture2D = load(path) if path != "" else null
+	_livery_mat.detail_enabled = sheet != null
+	_livery_mat.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+	_livery_mat.detail_albedo = sheet
+	_livery_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	if _decal_mat != null:
+		_decal_mat.albedo_texture = sheet
+		_decal_mat.albedo_color = Color(1, 1, 1, 1.0 if sheet != null else 0.0)
+		_decal_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+
 var _lamps: WRC97Lamps
 var _stage_night := false
 
@@ -845,7 +882,7 @@ func set_stage_night(enabled: bool) -> void:
 func _build_model() -> void:
 	var before := get_children()
 	_static_parts.clear(); _rev_segs.clear(); _wheels.clear(); _controls = {}
-	_livery_mat = null; _flare_mat = null; _imported_body = false
+	_livery_mat = null; _flare_mat = null; _decal_mat = null; _imported_body = false
 	_wrc97_socket = null; _steer_wheel = null; _cluster = null; _shift_mat = null
 	_lamps = null
 	_build_body()
@@ -911,7 +948,9 @@ func _build_body() -> void:
 	if imported != null:
 		_livery_mat = CarImport.find_material(imported, "Livery")
 		_flare_mat = CarImport.find_material(imported, "Flare")
+		_decal_mat = CarImport.find_material(imported, "Decals")
 		_imported_body = true
+		_apply_livery()
 		if WRC97_FILES.has(car_model) and body_model_path == WRC97_FILES[car_model][0]:
 			_lamps = WRC97Lamps.new()
 			add_child(_lamps)

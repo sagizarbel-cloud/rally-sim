@@ -20,6 +20,28 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-28 (Liveries for WRC97 v6, dark grey mudguards)
+
+Grep words: *livery*, *stickers*, *555*, *Monte Carlo door plate*, *mudguards blue*, *mud flaps*, *blue line round the
+yellow logo*, *lettering missing on the rear window*, *number plate text*, *--livery=*.
+
+sagi after driving v6: "the roll cage, insides and fps seem good", "add the liveries to the car and change the
+mudguards to black or grey".
+
+- **Two liveries and plain paint**, Tab panel row "Livery" or `-- --car=v6 --livery=works|555|plain`. `works` (default
+  on v6) = the 1998 works car with Monte Carlo plates, traced from photos of 98.021. `555` = the 1997 car with the
+  Portuguese plates and R19 WRC, traced from sagi's own photos. Looks only: no physics value is touched.
+- **How it works**: one clear-backed sheet per livery (4096 x 3600, 900 pixels per metre of body), laid over the paint as
+  the material's detail layer, so the drive-mode colour ([T]) still shows under it. Lettering on glass and number plates is
+  a thin cut-out skin in the body file (surface "Decals"). Under a livery the AWD blue is the darker works blue
+  (`WORKS_BLUE`); plain keeps the old one.
+- **Mudguards** dark grey instead of body blue; new small front number plate. Body 50,523 triangles (was 49,755).
+- Faults found and fixed on the way, in case they come back: a **thin blue line all round the yellow** (the logo's shadow
+  peeking out from under the yellow's soft edge: the shadow is now kept only where it stands clear), and **SUBARU on the
+  rear window missing its middle letters** (large triangles there were skipped by a centre-point test).
+- Import: BC7, 19.7 MB of video memory for the one livery in use, about 10 s for the first `--import`.
+- NOT measured: M1 frame time with a livery on. Compared with the photos by eye from the same camera places.
+
 ## 2026-12-28 (WRC97 v6: a fourth car, built from photos, with a closed cabin)
 
 Grep words: *back of the headlights visible in the cockpit*, *blue paint shows inside the car*, *gap between
