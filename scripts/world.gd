@@ -821,6 +821,11 @@ func _process(delta: float) -> void:
 		if not is_equal_approx(sm, _sun.directional_shadow_max_distance):
 			_sun.directional_shadow_max_distance = sm
 	_update_car_shadow()
+	# the light through the spruce tips: set once per time of day, and again when a new forest is grown
+	if _stage_area != null and _stage_area.chunks != null and _stage_area.chunks.forest != null \
+			and _stage_area.chunks.forest.lit_for != _sun_toward():
+		_stage_area.chunks.forest.lit_for = _sun_toward()
+		_stage_area.chunks.forest.set_sun(_sun_toward(), _sun.light_color, _sun.light_energy)
 	if Input.is_action_just_pressed("camera_toggle"):
 		_cam_mode = (_cam_mode + 1) % 4
 		_apply_camera()

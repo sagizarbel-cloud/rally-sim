@@ -20,6 +20,31 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-28 (Looks: car paint, stones on the road, flying gravel, light through the spruces)
+
+Grep words: *car looks flat*, *paint looks like plastic*, *car purple in the evening*, *normal map*, *road looks blurry*,
+*stones*, *gravel particles look like beads*, *stones fly the wrong way*, *spruce glow*, *Ground detail*.
+
+sagi: "maybe we can add sub-surface scattering or anything to improve looks? better normal maps? revise dirt particles?"
+
+- **Car paint (v6 only)**, `scripts/car_paint.gd` + `.gdshader`. The model file asked for a clear lacquer, but Godot 4.4's glTF
+  import drops it, so the paint was plain matt colour: that is why it looked flat. Now a lacquer over mica
+  flakes over pigment, and it mirrors what is there: sky above the tree tops, dark trees, the ground in its own colour, and
+  the car's own shadow on it. Before, the flanks mirrored open sky. The trees stand still in the world, so their
+  reflection runs along the body as the car drives. Works blue now `Color(0.01, 0.30, 0.60)`. Sliders "Paint flakes", "Paint mirror".
+- **SHAKEDOWN's ground had no normal map at all**, only soft noise. Now stones on the road and tufts in the grass, from two pictures
+  (`tools/ground_detail/make.py` makes them; slope, brightness and height from one height field). The wheel lines are swept
+  flatter, and the grass ends in tufts. Tab "Graphics ground detail" switches it off, and then the pictures are not read.
+  The rally loop, asphalt ring and dirt circle are unchanged.
+- **Dirt/gravel particles**: angular stones and pinches of grit instead of the dust plume's soft round puff at 7 cm. They leave the way
+  the TREAD slides over the ground (`_gravel_throw`: back under wheelspin, forward under locked brakes, sideways out of a slide)
+  at 0.55 of that speed, and fall at real gravity (9.81, was 19). `gravel_stones = false` brings the old sprites back.
+- **Light through needles**: sub-surface scattering does nothing for metal and paint, but spruce tips against a low sun do let light
+  through. A few multiplies in the tree shader; the engine's BACKLIGHT stays off for its per-pixel cost.
+- Physics did not move: the same 12 s of inputs (launch, handbrake turn) end at identical positions to 0.1 mm before and after,
+  on SHAKEDOWN and on the rally loop map. **NOT measured: M1 frame time.** Bench row "GROUND DETAIL off" added
+  (`--bench "--bench-rows=baseline,GROUND"`). Not driven yet.
+
 ## 2026-12-28 (Liveries for WRC97 v6, dark grey mudguards)
 
 Grep words: *livery*, *stickers*, *555*, *Monte Carlo door plate*, *mudguards blue*, *mud flaps*, *blue line round the
