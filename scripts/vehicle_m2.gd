@@ -2064,7 +2064,15 @@ func _physics_process(delta: float) -> void:
 				# tarmac tyres peak at low slip, gravel much later: blend the derived B by surface grip
 				var bxw := lerpf(bx_gravel, bx_tarmac, clampf((sgrip - 1.15) / 0.25, 0.0, 1.0))
 				Fx = _mf(sr, bxw, Cx, Ex, mux * Fz)
-				k_stiff += maxf(_mf_slope(sr, bxw, Cx, Ex, mux * Fz), 0.0) * wheel_radius * wheel_radius / den
+				var k_tyre := maxf(_mf_slope(sr, bxw, Cx, Ex, mux * Fz), 0.0) * wheel_radius * wheel_radius / den
+				# The tangent is flat once the curve saturates, and at walking pace one substep of a
+				# saturated tyre is enough to throw the wheel PAST rolling speed and back again: the
+				# free front wheels flicked +/-1.5 rad/s for ever with the handbrake on. Where that
+				# would happen, use the chord to zero slip, which can reach it but not cross it.
+				var v_slip := absf(w.omega * wheel_radius - vlong)
+				if tyre_hold and absf(Fx) * wheel_radius * wheel_radius * dt_sub > v_slip * wheel_inertia:
+					k_tyre = maxf(k_tyre, absf(Fx) * wheel_radius * wheel_radius / maxf(v_slip, 0.0001))
+				k_stiff += k_tyre
 			# brakes + rolling resistance oppose spin, smoothly -> 0 near omega=0 (no chatter/lock jitter)
 			var dirf := clampf(w.omega * 2.0, -1.0, 1.0)
 			var t_brk := brake_torque * brake

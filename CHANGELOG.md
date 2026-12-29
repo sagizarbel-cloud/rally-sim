@@ -46,6 +46,10 @@ sagi on the Monte Carlo ice: "the car cant even stop on it when standing still- 
   wheel now counts (`t_grade`). Metres rolled in 4 s after releasing the brake on grass: 3% slope 0.00 -> 2.33, 7% 0.00 -> 3.52,
   20% 0.00 -> 11.34, the same in gear and in neutral. With the brake held 0.00 on all of them. Under 1.5% it stays put. My first
   test missed this because it dropped the car on the hill instead of stopping there and letting go.
+- **Front wheels flick back and forth on the handbrake** (standing on dry road, +/-1.5 rad/s, 2.4 m/s2 on the body, 0.1 mm of
+  movement): one substep of a saturated tyre threw a nearly stopped free wheel past rolling speed and back. It now uses the
+  chord slope there. 0.000 m/s2 in 8 of 8 handbrake stops on the asphalt ring and dirt circle. Side effect against hold OFF, full
+  throttle on the rally loop: 15.5 -> 15.2 km/h after 1 s, 68.2 and 68.2 after 4 s. Braking from there 23.6 -> 23.9 m.
 - Tab panel: "Standstill hold (M2)" ON/OFF for comparing.
 
 ## 2026-12-28 (Pace notes on SHAKEDOWN: hairpin shown 1.5 km early, silence before it, grades too generous)
