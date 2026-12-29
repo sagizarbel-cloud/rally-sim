@@ -20,6 +20,21 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-29, night (cockpit steering wheel turns 544 deg each way)
+
+Grep words: *steering wheel barely turns*, *cockpit wheel rotation*, *wheel lock to lock*, *540 degrees*, *steering wheel spins too fast*.
+
+sagi: "i want to make the wheel turn at lest 540 deg, now it barely turns 180 deg to each side".
+
+- **Cause:** the cockpit wheel was the key or stick input x a fixed 2.4 rad, so it stopped at 137.5 deg each way and ignored the car.
+- **Now it is geared to the front wheels**: front wheel angle x `steer_ratio`. The ratio went from 15 to 16, so the 34 deg lock is 544 deg each
+  way (1088 lock to lock) at a standstill. The lock is cut with speed as before, so the wheel shows that too: 356 deg at 160 km/h, and more
+  on opposite lock in a slide.
+- **The car steers exactly as before**; only the picture changed. The ratio also divides the HUD's `steer Nm`, which now reads 6% lower.
+- **Hand speed:** the wheel spins at most 1500 deg/s (`steer_wheel_max_rate`, an estimate). A stick goes lock to lock in 0.17 s, which would be
+  over 100 deg per frame at 60 fps. The tyres do not wait for it.
+- New test `tests/test_steering_wheel.gd` (all four cars). Not driven yet.
+
 ## 2026-12-29, evening (solid roof and sides; 0.9 drag and 55/45 are the defaults)
 
 Grep words: *car sinks into the ground upside down*, *roof goes through the ground*, *car can't roll*, *stuck on its roof*,
