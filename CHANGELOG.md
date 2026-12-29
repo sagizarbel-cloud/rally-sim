@@ -20,6 +20,31 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-29 (FPS drops hard on SHAKEDOWN when the DIRT/DUST PLUMES kick up, chase camera only)
+
+Grep words: *fps drop chase camera*, *plumes drop the fps*, *cockpit camera fixes it*, *dust covers the car*,
+*dust fills the screen*.
+
+- **Symptom**, user: *"the fps drop hard when having the plumes kick up during the shakedown with the
+  chase camera - having cockpit camera fixes it"*.
+- **Cause, counted**: the chase camera sits 4 m behind the car, so it flies through its own dust. The big
+  plumes are up to ~13 m wide a fraction of a second after birth, so each puff between car and camera fills the
+  screen. Full screens of dust blended per frame (cloud probe, four wheels emitting, average / peak; the count
+  does not depend on the GPU): 36 km/h 1.1 / 2.4, 65 km/h 2.5 / 5.1, 90 km/h 4.1 / 7.2, 137 km/h 9.0 / 11.4.
+  Cockpit ~0.2 at every speed, which is also what the probe reads with next to no dust. The 22 Dec M1 bench
+  had +4.9 ms for the 90 km/h case.
+- **Fix, the user's idea**: only while the chase camera looks forward, a puff is drawn no wider than
+  `plume_near_share` 1.4 x its distance from the camera (`chase_trim` in `dust_plume.gdshader`). Dust stays at
+  the wheels and rear bumper, the full cloud starts behind the camera. Same count, life and colour. After:
+  36 km/h 0.15, 90 km/h 0.6 / 1.1, 137 km/h 1.2 / 1.8, so about 85% less. Looking back (4.2 against 4.3),
+  cockpit, dash, hood and mirror are not trimmed.
+- 0.5 and 0.9 were tried first: no dust was visible at the wheels at all. If the car looks too clean raise
+  `plume_near_share`; cost grows with its square.
+- Tab panel "Chase view dust trim" ON/OFF; `--bench-plumes` has two new rows, trim off and on. **Not done yet:
+  the M1 frame time and the drive.** ASPHALT SMOKE uses the same shader but is not trimmed.
+
+---
+
 ## 2026-12-29 (the car creeps or slides while standing still)
 
 Grep words: *car can't stop on ice*, *slides standing still*, *creeps with the brake on*, *slides sideways after a spin*,
