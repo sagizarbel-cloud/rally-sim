@@ -32,6 +32,12 @@ uniform vec3 sky_col = vec3(0.0);           // stands in for the blurred sky cub
 uniform float fog_scatter = 0.0;            // fog_sun_scatter
 uniform vec3 sun_toward = vec3(0.0, 1.0, 0.0);  // world direction TO the sun
 uniform vec3 sun_light = vec3(0.0);         // light_color * light_energy
+// Chase camera facing forward only (effects.gd sets chase_trim; every other view leaves it 0): the
+// widest a puff may be drawn, by its distance ahead of the camera. The car drives away from its dust,
+// so the camera 4 m behind it flies through puffs that are already up to 13 m wide; each fills the
+// whole screen. Capped at near_share x distance, a 13 m puff is back to full size 9 m ahead.
+uniform float chase_trim = 0.0;             // 0 = full size, 1 = capped
+uniform float near_share = 1.4;
 
 varying vec4 puff_fog;
 
@@ -48,6 +54,10 @@ void vertex() {
 			vec4(0.0, 0.0, 1.0, 0.0),
 			vec4(0.0, 0.0, 0.0, 1.0));
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat_world;
+	float ahead = -(VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0)).z;
+	float cap = near_share * max(ahead, 0.0);
+	float width = length(MODEL_MATRIX[0].xyz);
+	VERTEX *= mix(1.0, min(1.0, cap / max(width, 0.001)), chase_trim);
 	// Billboard Keep Scale: Enabled
 	MODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(
 			vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0),

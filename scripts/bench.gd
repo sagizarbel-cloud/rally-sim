@@ -123,6 +123,8 @@ func _build_plume_configs() -> void:
 		["BIG: Astra, 8-sided (run 2 ref)", func(): _plume(2, true, true), _plume_off],
 		["BIG: game shader, square", func(): _plume(0, true, false), _plume_off],
 		["BIG: game shader, 8-sided", func(): _plume(0, true, true), _plume_off],
+		["BIG: chase view trim off", func(): _plume_trim(false), func(): _plume_trim_off()],
+		["BIG: chase view trim on", func(): _plume_trim(true), func(): _plume_trim_off()],
 		["normal: game shader, 8-sided", func(): _plume(0, false, true), _plume_off],
 		["baseline (again: thermal check)", nop, nop],
 	]
@@ -138,6 +140,14 @@ func _plume(mat: int, big: bool, octa := false, fog_off := false, fade_off := fa
 	fx.plume_big = big
 	fx._rebuild_plume_curves()
 	_plume_on = true
+
+func _plume_trim(on: bool) -> void:
+	car.set("gfx_plume_trim", on)
+	_plume(0, true, true)
+
+func _plume_trim_off() -> void:
+	_plume_off()
+	car.set("gfx_plume_trim", false)
 
 func _plume_off() -> void:
 	_plume_on = false
@@ -304,6 +314,7 @@ func _begin() -> void:
 		fx = world.get_node_or_null("SurfaceEffects")
 		if fx != null:
 			fx.external_drive = true
+			car.set("gfx_plume_trim", false)     # only the "trim on" row has it, so the old rows compare with past runs
 			print("BENCH plume 8-sided card keeps %.1f%% of the square's pixels" % (100.0 * float(fx.octagon_area_share())))
 	world._tod = 0
 	world._apply_tod(0)
