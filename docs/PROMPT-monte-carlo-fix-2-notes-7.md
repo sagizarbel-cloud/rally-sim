@@ -1,4 +1,7 @@
-# Monte Carlo: what the test of d783fa0 found
+# Monte Carlo: speed first, then what the test of d783fa0 found
+
+Start from 0776217. The road, wall and barrier findings below come from d783fa0; 0776217 is being
+tested now.
 
 Tested independently on 2026-12-29 on a copy of d783fa0, compared with 4561e55. If your notes-6 work
 already fixed something here, say so and skip it. L/R = side of the road in driving direction,
@@ -9,13 +12,25 @@ numbers = km.
 at 40 km/h with no resets.
 
 ## Fix, in this order
-1. **Speed.** d783fa0 was timed on 2026-12-29 on power at 2880x1800. Median ms in the slowest
-   stretch, limit 14.2: MC1 16.3 (km 1.45), MC2 16.6 (0.55), MC3 15.5 (3.85), MC4 15.5 (3.95),
-   MC5 14.3 (5.35), MC6 15.5 (1.35), MC7 14.5 (2.55), MC8 14.5 (1.75), MC9 14.0 (5.05). The MC6
-   opening is 14.6. It is not faster than 4561e55. For MC1 and MC2, find out which part of the
-   picture costs the most by switching one part off at a time at the slowest place, and fix that.
-   MC5, MC7 and MC9 rose by 0.7 to 1.1 ms and also got the most new barrier; that is not proven to
-   be the cause, because other work ran during part of the test.
+1. **Speed. Nothing else until this is done.** All nine sections are over the 14.2 ms limit in their
+   slowest stretch, and each round has been slower than the last. Median ms at 2880x1800:
+
+   | | MC1 | MC2 | MC3 | MC4 | MC5 | MC6 | MC7 | MC8 | MC9 |
+   |---|---|---|---|---|---|---|---|---|---|
+   | 4561e55 | 16.1 | 16.1 | 15.2 | 15.3 | 13.4 | 15.7 | 13.8 | 14.3 | 13.0 |
+   | d783fa0 | 16.3 | 16.6 | 15.5 | 15.5 | 14.3 | 15.5 | 14.5 | 14.5 | 14.0 |
+   | 0776217 | 16.7 | 16.4 | 16.5 | 15.9 | 15.0 | 15.8 | 16.3 | 16.8 | 16.1 |
+
+   - First explain the rise of 1.8 to 2.3 ms on MC7, MC8 and MC9. You measured the new plants at
+     only 0.27 ms on MC6, so measure there: plants off, barriers and walls off, pasture picture off,
+     old trees off, one at a time at the slowest place, on the same warm Mac.
+   - Then do the same for the biggest cost overall. You named terrain, road drawing and the older
+     trees. Look for work that can't be seen: ground drawn under the road, trees and cards drawn
+     behind other cards, far hills with a near-ground shader, texture reads whose weight is zero, and
+     shadows for things too far away to show one.
+   - Fix the cause, keep the picture. No lower resolution, no shorter view, no effect turned down.
+     Say what each change saved, and check with same-camera pictures that nothing visible changed.
+   - Goal: 14.2 ms in the slowest stretch of all nine.
 2. **MC9 4.04-4.06 R.** Cars that leave at 4.04 still get past the barrier start; one fell 4.2 m.
 3. **Rebounds.** 611 of 700 test cars were held, 637 before. 71 bounced off a barrier and left on
    the other side, 40 before. All of them ended on level ground. Worst: MC8 2.96-2.98 L and
@@ -30,4 +45,10 @@ at 40 km/h with no resets.
    fits studded tyres on this section, and with them it gets through, so this comes last.
 7. **Ground close to the road.** The new pasture picture looks smeared and blurry near the car. On
    MC7 there is a hard edge where the grass meets the brown hillside, about halfway along.
-   MC1 to MC5 and MC8 are still brown.
+   MC1 to MC5 and MC8 were still brown.
+
+## How to work
+- Same folder and rules as before. Commit after each item.
+- Time only on mains power, with no game open and nobody using the Mac, and cool down between runs.
+  If the Mac isn't free, go on with the next item and come back.
+- At the end: drive all nine from start to finish, retime all nine, and say what is left.
