@@ -34,7 +34,9 @@ func run():
 		check(absf(s.x - (0.45 if real else 0.20)) < 0.01, "CoM height %.3f on model %d" % [s.x, model])
 		check(absf(s.y - (0.54 if real else 0.50)) < 0.002, "front share %.3f on model %d" % [s.y, model])
 		check(is_equal_approx(car.chassis_mass, 1380.0 if real else 1250.0), "mass on model %d" % model)
-		check(car.inertia.is_zero_approx() != real, "inertia on model %d" % model)
+		# the older cars keep what Godot gave their one box before the roof and sides were solid
+		if not real:
+			check(car.inertia.distance_to(Vector3(2122.1, 2175.0, 622.1)) < 1.0, "legacy inertia %s" % car.inertia)
 	car._drive_mode = 2
 	check(absf(stance(car).y - 0.63) < 0.01, "front share in FWD %.3f" % stance(car).y)
 	car._drive_mode = 0

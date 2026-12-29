@@ -371,11 +371,10 @@ const WORKS_BLUE := Color(0.01, 0.30, 0.60)   # the works cars' darker blue, und
 @export var reverse_ratio := 3.6
 @export var final_drive := 3.9
 @export var driveline_eff := 0.9
-@export var torque_split := 0.5              # AWD centre diff: fraction of drive to the REAR.
-											# 50/50 on the user's call 2026-08-29 - the 0.6 rally
-											# rear-bias A3 shipped drove with more oversteer than
-											# wanted. This is a drive-verified value being changed
-											# deliberately, not a default nobody had looked at.
+@export var torque_split := 0.55             # AWD centre diff: fraction of drive to the REAR.
+											# 55% rear on the user's call 2026-12-29, after driving it.
+											# History: 0.6 (A3) had more oversteer than wanted, so it
+											# was 50/50 from 2026-08-29 until then.
 
 # --- Slip-ratio drivetrain (dynamic: per-wheel spin + differential) ---
 @export var wheel_inertia := 1.4             # kg*m^2 per wheel (tyre + rim)
@@ -448,7 +447,7 @@ const WORKS_BLUE := Color(0.01, 0.30, 0.60)   # the works cars' darker blue, und
 @export var throttle_fall_time := 0.08       # s to lift off
 @export var brake_rise_time := 0.12          # s for the brake pedal to press 0->1
 @export var brake_fall_time := 0.08          # s to release
-@export var drag_k := 0.7                # aero drag (lower = higher top speed / usable tall gears)
+@export var drag_k := 0.9                # aero drag (lower = higher top speed / usable tall gears). 0.7 until 2026-12-29
 # M13: the rear wing and the lift of the body, as forces from the air's speed (0 area / 0 lift = none,
 # which is the legacy car). The wing's force acts AT the wing, up high behind the rear axle, so it loads
 # the rear by more than its own size and takes a little off the front. It counts only the air that meets
@@ -722,7 +721,12 @@ func _derive_setup() -> void:
 		var iyaw := chassis_mass * la * lb
 		inertia = Vector3(iyaw * 0.92, iyaw, 0.15 * chassis_mass * track * track)
 	else:
-		inertia = Vector3.ZERO                # zero = Godot works it out from the collision box
+		# the solid lower box, turned about the CoM. Godot's own figure would count the roof and side
+		# shapes too, and change how the older cars turn in.
+		var b := body_size * body_size / 12.0
+		var o := Vector3(0.0, com_height, com_z)
+		inertia = chassis_mass * Vector3(b.y + b.z + o.y * o.y + o.z * o.z, b.x + b.z + o.z * o.z,
+			b.x + b.y + o.y * o.y)
 	var wf := TAU * maxf(ride_freq_front, 0.1)
 	var wr := TAU * maxf(ride_freq_rear, 0.1)
 	_mc_front = m_cf
@@ -1054,11 +1058,40 @@ func _apply_wrc97_profile() -> void:
 	if body_model_path == "res://assets/car/body.glb":
 		body_model_path = WRC97_FILES[car_model][0]
 
-func _build_body() -> void:
-	# Physics collision stays a single box; all the detail below is cosmetic (forward = -Z).
-	var col := CollisionShape3D.new()
+## What is solid on the car above its lower box, so that it rolls on its own sides and roof instead of
+## sinking to the seats. Measured off the body meshes, without mirrors and aerial. One convex shape per
+## part and each is a node with the part's name, so a hit can be traced to a panel (visual damage, later:
+## contact_monitor on, then shape_find_owner / shape_owner_get_owner on the local shape of the contact).
+## Each row is one outline of the part: [height, half width, front z, rear z] in the body frame, m.
+const SOLID_WRC97 := {
+	"Sides": [[0.20, 0.88, -2.03, 2.12], [0.42, 0.86, -1.72, 2.12], [0.60, 0.82, -0.86, 1.98]],
+	"Roof": [[0.55, 0.82, -1.00, 1.70], [0.75, 0.65, -0.62, 1.32], [0.92, 0.57, -0.28, 1.02], [0.97, 0.50, -0.12, 0.76]],
+	"Wing": [[0.70, 0.62, 1.80, 2.10], [0.78, 0.62, 1.80, 2.10]]}
+const SOLID_LEGACY := {
+	"Sides": [[0.22, 0.95, -2.03, 2.07], [0.40, 0.90, -1.55, 2.05], [0.60, 0.84, -0.82, 1.96]],
+	"Roof": [[0.55, 0.84, -0.92, 1.62], [0.80, 0.78, -0.55, 1.28], [1.00, 0.65, -0.24, 0.98], [1.06, 0.56, -0.10, 0.80]],
+	"Wing": [[0.74, 0.62, 1.72, 2.06], [0.82, 0.62, 1.72, 2.06]]}
+
+func _build_collision() -> void:
+	var low := CollisionShape3D.new()
 	var box := BoxShape3D.new(); box.size = body_size
-	col.shape = box; add_child(col)
+	low.name = "SolidLower"
+	low.shape = box; add_child(low)
+	var parts: Dictionary = SOLID_WRC97 if body_profile == 1 else SOLID_LEGACY
+	for part: String in parts:
+		var pts := PackedVector3Array()
+		for row: Array in parts[part]:
+			for z: float in [row[2], row[3]]:
+				pts.append(Vector3(-row[1], row[0], z))
+				pts.append(Vector3(row[1], row[0], z))
+		var hull := ConvexPolygonShape3D.new(); hull.points = pts
+		var col := CollisionShape3D.new()
+		col.name = "Solid" + part
+		col.shape = hull; add_child(col)
+
+func _build_body() -> void:
+	# All the detail below is cosmetic (forward = -Z); _build_collision is what the world touches.
+	_build_collision()
 	var imported: Node3D = CarImport.attach_body(self, body_model_path, body_size) if use_imported_body else null
 	if imported != null:
 		_livery_mat = CarImport.find_material(imported, "Livery")
