@@ -154,13 +154,12 @@ func _process(_delta: float) -> void:
 	_squeal.volume_db = lerpf(_squeal.volume_db, linear_to_db(clampf(squeal_level * squeal_gain, 0.001, 1.0)), 0.35)
 	_squeal.pitch_scale = 0.85 + 0.5 * tv
 
-	# flat tyre: low flap/rumble whenever a tyre is punctured, faster + louder with speed
-	var punctured := false
+	# flat tyre: low flap/rumble that comes in as the air goes out, faster + louder with speed
+	var flat := 0.0
 	for w in car.get_wheels():
-		if w.punctured:
-			punctured = true
-			break
-	var punc_level := (clampf(0.3 + speed / 22.0, 0.0, 0.95) if punctured else 0.0)
+		if w.punctured and w.contact:
+			flat = maxf(flat, 1.0 - car._air_share(w))
+	var punc_level := flat * clampf(0.3 + speed / 22.0, 0.0, 0.95)
 	_puncture.volume_db = lerpf(_puncture.volume_db, linear_to_db(clampf(punc_level, 0.001, 1.0)), 0.2)
 	_puncture.pitch_scale = 0.55 + clampf(speed / 11.0, 0.0, 2.2)   # flap faster as you speed up
 
