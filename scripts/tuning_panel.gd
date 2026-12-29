@@ -77,7 +77,11 @@ const HELP := {
 	"stage_elevation": "STAGE - SHAKEDOWN's elevation character. 0 keeps the road on the valley floor, 1 sends it climbing over ridges. Raising it also makes the road lean harder around high ground rather than climbing it.",
 	"stage_chunk_budget_ms": "STAGE - how much of each physics tick (8.33 ms at 120 Hz) SHAKEDOWN's ground may spend building itself. The stage is streamed in chunks now, and a chunk's cost is almost entirely working out where the road is at each vertex - so a chunk is built a slice at a time rather than all at once, and THIS is the size of the slice. Everything else derives from it: raise it and the ground is solid further ahead of you but the worst frame grows; lower it and frames are calmer while the ground is built closer. If you ever feel ground appear late at high speed, raise this.",
 	"stage_band_chunks": "STAGE, PERFORMANCE - how many 45 m chunks of ground SHAKEDOWN keeps either side of the road beyond the full-detail disc around the car. The roadside spruce forest hides everything behind it, so 2 (90 m of forest) is enough; 1 is cheaper but you may glimpse the edge from crests, 3-4 cost more chunks per metre of road. The chunk budget above now buys LENGTH of road ahead, not width.",
+	"stage_track_grip": "STAGE - extra grip in the two dark wheel tracks along SHAKEDOWN's driven line, compared with the loose gravel beside them. 0.25 is 25% more in the middle of a track. 0 is the road from before 2026-12-28: the tracks are then only drawn.",
 	"stage_forest": "STAGE - the roadside spruces on SHAKEDOWN. Takes effect when the stage is next rebuilt (change the seed, or restart). With it OFF the narrow road window can show its edge, so raise the road window if you turn it off.",
+	"gfx_ground_detail": "GRAPHICS, PERFORMANCE - stones on SHAKEDOWN's gravel and tufts in its grass, lit from pictures with a normal map. OFF is the plain ground from before 2026-12-28.",
+	"paint_flakes": "CAR PAINT, WRC97 V6 - how much of the blue comes off mica flakes under the lacquer. More: brighter toward the light and darker away from it. 0: flat, matt pigment.",
+	"paint_mirror": "CAR PAINT, WRC97 V6 - 1: the lacquer mirrors the ground, the trees and the car's own shadow. 0: it mirrors open sky everywhere, as before.",
 	"gfx_close_fog": "GRAPHICS, PERFORMANCE - thick fog close around the car, and nothing behind it is drawn: no far trees, hills or sky. [F] does the same.",
 	"gfx_fog_range_m": "GRAPHICS - close fog only: the distance at which everything is gone. The first 30% stays clear. Shorter draws less, but at 100 km/h you cover 28 m a second.",
 	"gfx_fog_height_m": "GRAPHICS - close fog only: how far below the car everything is gone; on a climb, how far above it instead.",
@@ -98,6 +102,7 @@ const HELP := {
 	"patch_amp": "SUSPENSION - height of the occasional tarmac patch-repair bumps.",
 	"camber_deg": "SUSPENSION - static wheel lean. Negative camber gives the loaded outside tyre a flatter contact patch mid-corner.",
 	# --- chassis / tyres ---
+	"livery": "LIVERY - the stickers on the WRC97 V6 car (the other cars have none). Traced from photos of the real works cars. Looks only. Start with one from the Terminal with -- --car=v6 --livery=works.",
 	"car_model": "CAR - which car you drive, switched live (the car stops and drops back onto its wheels). BOX CAR: the original primitive-built body. ASTRA STYLISED: Astra's first model on the same calibrated geometry - identical physics. ASTRA WRC97: the true-size '97 Impreza WRC body and interior (working pedals, shifter, handbrake, wheel) on the real geometry - wheelbase 2.52 m, track 1.51 m - so it handles differently: more roll, quicker rotation. The default car since 2026-12-22. WRC97 V6: body and interior fitted to photos of a real works car, with a closed cabin and a new roll cage. Same geometry and physics as ASTRA WRC97, so only the look differs. Start in it with -- --car=v6.",
 	"chassis_mass": "CHASSIS - the car's mass, and the one authority for it: moving this re-rates the springs, bars, tyre load reference and rolling resistance live.",
 	"fwd_bias": "CHASSIS - how far the centre of mass shifts FORWARD in FWD mode, loading the front axle for traction.",
@@ -228,8 +233,12 @@ var _specs := [
 	["Stage streaming budget", "stage_chunk_budget_ms", 0.25, 4.0,  0.25, func(v): return "%.2f ms/tick" % v],
 	["Stage chunks resident", "stage_max_chunks",      32.0,  1024.0, 32.0, func(v): return "%d chunks" % int(v)],
 	["Stage road window",     "stage_band_chunks",      1.0,     4.0,  1.0, func(v): return "%d chunks a side" % int(v)],
+	["Stage track grip",      "stage_track_grip",       0.0,     0.5,  0.05, func(v): return "+%.0f %%" % (v * 100.0)],
 	["Stage forest",          "stage_forest",           0.0,     1.0,  1.0, func(v): return "ON" if v else "OFF"],
 	["Graphics SSAO + glow",  "gfx_high",               0.0,     1.0,  1.0, func(v): return "HIGH" if v else "LOW"],
+	["Graphics ground detail", "gfx_ground_detail",     0.0,     1.0,  1.0, func(v): return "ON" if v else "OFF"],
+	["Paint flakes (v6)",     "paint_flakes",           0.0,     0.9, 0.05, func(v): return "%.2f" % v],
+	["Paint mirror (v6)",     "paint_mirror",           0.0,     1.0,  0.1, func(v): return "%.1f" % v],
 	["Close fog",             "gfx_close_fog",          0.0,     1.0,  1.0, func(v): return "ON" if v else "OFF"],
 	["Close fog distance",    "gfx_fog_range_m",       60.0,   400.0, 10.0, func(v): return "%d m" % int(v)],
 	["Close fog height",      "gfx_fog_height_m",      10.0,   100.0,  5.0, func(v): return "%d m" % int(v)],
@@ -338,6 +347,7 @@ func _ready() -> void:
 		row.add_child(lbl); row.add_child(pick)
 		_wire_help(lbl, "car_model"); _wire_help(pick, "car_model")
 		vbox.add_child(row)
+		_livery_row(vbox)
 		vbox.add_child(HSeparator.new())
 
 	# A-Z, because there are ~76 controls in one flat list and hunting for one by memory of the
@@ -464,6 +474,24 @@ func _wire_help(ctl: Control, prop: String) -> void:
 	ctl.mouse_exited.connect(func():
 		if _help_lbl.text == text:
 			_help_lbl.text = "Hover any control for an explanation.")
+
+## Livery picker under the car picker. Only the v6 car has liveries, so it is greyed out on the others.
+func _livery_row(vbox: VBoxContainer) -> void:
+	var row := HBoxContainer.new()
+	var lbl := Label.new()
+	lbl.text = "Livery"
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var pick := OptionButton.new()
+	pick.focus_mode = Control.FOCUS_NONE
+	for l in vehicle.LIVERIES:
+		pick.add_item(String(l[0]))
+	pick.select(int(vehicle.livery))
+	pick.disabled = not vehicle.has_livery()
+	pick.item_selected.connect(func(i: int): vehicle.set_livery(i))
+	vehicle.model_changed.connect(func(): pick.disabled = not vehicle.has_livery())
+	row.add_child(lbl); row.add_child(pick)
+	_wire_help(lbl, "livery"); _wire_help(pick, "livery")
+	vbox.add_child(row)
 
 ## The car model sets the CoM's place in the body frame (WRC97 sits 0.22 m lower on its wheels), so
 ## "Reset to launch values" must move the launch com_height by the same amount or it would put the

@@ -47,7 +47,15 @@ shader_type spatial;
 // neighbours do not move in lockstep. The mesh is built at UNIT height, so VERTEX.y is the fraction
 // of the tree's height and the sway scales with the instance.
 uniform float sway = 0.010;
+// LIGHT THROUGH THE NEEDLES. Looking toward a low sun, spruce tips glow: the light comes through them, and
+// most of it goes straight on. The engine's own version (BACKLIGHT) moves every tree pixel to a dearer
+// lighting path (see below), so this is a few multiplies instead: strong only toward the sun, on the light
+// bough tips, and in the upper crown, because the lower boughs stand in their neighbours' shade.
+uniform vec3 through_light = vec3(0.0);        // the sun's light, set by world.gd with the time of day
+uniform vec3 sun_toward = vec3(0.0, 1.0, 0.0);
+varying float crown;
 void vertex() {
+	crown = VERTEX.y;
 	vec3 wp = MODEL_MATRIX[3].xyz;
 	float ph = wp.x * 0.071 + wp.z * 0.053;
 	float h = VERTEX.y;
@@ -63,6 +71,10 @@ void fragment() {
 	ALBEDO = to_linear(clamp(COLOR.rgb, 0.0, 1.0));
 	ROUGHNESS = 0.92;
 	SPECULAR = 0.25;
+	float toward = clamp(-dot(VIEW, (VIEW_MATRIX * vec4(sun_toward, 0.0)).xyz), 0.0, 1.0);
+	toward *= toward;
+	float tips = smoothstep(0.16, 0.40, COLOR.g) * smoothstep(0.15, 0.7, crown);
+	EMISSION = ALBEDO * vec3(3.2, 2.8, 0.7) * through_light * (toward * toward * toward * tips);
 	// (No BACKLIGHT: it switches the material onto the translucency lighting path for every tree
 	// pixel, and the 2026-11-17 fullscreen drive was bound by per-pixel cost.)
 }
@@ -120,6 +132,13 @@ func _init(a) -> void:
 	mat_baked.shader = shb
 	mesh_near = _spruce_mesh(8, 7, true)
 	mesh_far = _spruce_mesh(3, 4, false)
+
+var lit_for := Vector3.ZERO              ## the sun direction set_sun() was last called for (world.gd)
+func set_sun(toward: Vector3, col: Color, energy: float) -> void:
+	var c := col.srgb_to_linear() * energy
+	for m in [_mat, mat_baked]:
+		m.set_shader_parameter("sun_toward", toward)
+		m.set_shader_parameter("through_light", Vector3(c.r, c.g, c.b))
 
 # ---------------------------------------------------------------- the tree meshes
 
