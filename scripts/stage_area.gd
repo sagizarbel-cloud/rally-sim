@@ -35,6 +35,12 @@ var def: StageDef
 @export var rut_depth := 0.11            ## groove worn along each edge of the used width (m)
 @export var rut_pos := 1.3               ## how far inside the road edge the groove sits (m)
 @export var rut_width := 1.2             ## groove width (m)
+# --- the two wheel tracks of the driven line (sagi, 2026-12-28) ------------------------------------
+# Colour, light and grip only: a tyre-wide groove is far below the 1.4 m ground grid, so the height the
+# car drives on does not change.
+@export var track_width := 0.42          ## how wide a track fades out, metres (a tyre plus its wander)
+@export var track_grip := 0.25           ## extra grip in the middle of a track, as a share: loose stones are
+                                         ## swept off and the base is packed. Same number as wear.gd's rally loop line
 @export var grass_color := Color(0.40, 0.42, 0.25)
 @export var road_color := Color(0.58, 0.51, 0.39)
 @export var seal_color := Color(0.26, 0.26, 0.28)   ## D6: the sealed stretches through settlements
@@ -338,6 +344,28 @@ func road_mix_at(x: float, z: float) -> float:
 	var np := _nearest(x, z)
 	return gen.surface_mix(float(np["s"]), float(np["lateral"]), float(np["curvature"]),
 			float(np["width"]))
+
+func line_offset_at(x: float, z: float) -> float:
+	## Metres from the DRIVEN LINE, signed. The chunk mesh carries it per vertex and the shader draws the two
+	## tracks from it, so the tracks you see are the tracks you grip on (see track_at).
+	if gen == null or gen.centreline == null or not gen.has_driven_line() or not near_road(x, z):
+		return OFF_CORRIDOR
+	var np := _nearest(x, z)
+	return float(np["lateral"]) - gen.driven_line_at(float(np["s"]))
+
+func track_at(x: float, z: float) -> float:
+	## 1 in the middle of a wheel track, fading to 0 beside it. The same formula is in EDGE_SHADER.
+	var d: float = (absf(line_offset_at(x, z)) - gen.line_half_car_m) / track_width
+	return exp(-d * d) if absf(d) < 4.0 else 0.0
+
+func line_gain_at(x: float, z: float) -> float:
+	## What the driven line multiplies the ground's grip by. 1 beside it, off the road and on sealed road.
+	if car != null:
+		track_grip = float(car.stage_track_grip)
+	if track_grip == 0.0:
+		return 1.0
+	var t: float = track_at(x, z)                # 0 off the road too: the line keeps clear of the edges
+	return 1.0 + track_grip * t * (1.0 - road_mix_at(x, z)) if t > 0.0 else 1.0
 
 func in_area(x: float, z: float) -> bool:
 	## Cheap bounding test. The ground map calls this FIRST on every classification query, so that

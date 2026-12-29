@@ -51,6 +51,94 @@ the mechanic also should be changed a bit, the tires should lose the pressure mo
 
 ---
 
+## 2026-12-28 (Pace notes on SHAKEDOWN: hairpin shown 1.5 km early, silence before it, grades too generous)
+
+Grep words: *hairpin called too early*, *no pace notes*, *co-driver silent*, *notes too generous*, *notes too fast*.
+
+sagi: "the pacenotes on shakedown might be a bit too generous now and there is a bug where the hairpin is called 1.5km before it is and no
+pacenotes until it arrives".
+
+- **Silence**: no note between 917 m and the hairpin at 2,522 m, nor over the last 850 m. A corner was only the metres tighter than R 90, and
+  those had to turn 0.20 rad by themselves; 16 bends of 12-30 degrees failed that. With a driven line a bend now starts at R 200
+  (`curv_min_stage`) and is judged on its whole turn (`turn_min_stage`). The call still comes where the corner bites.
+- **Too early**: the voice was on time, the SCREEN named the next corner at any distance. Now only within 250 m (`show_ahead`), on every road.
+  On an open road, corners behind the car no longer count as coming round again.
+- **Too generous**: grades came from an estimate (`line_radius`, half the spare width) that SHAKEDOWN's linked bends have no room for. Now they
+  come from the driven line itself (StageGen, the one the wheel tracks follow). The 12 m average also divided by 12 m when it had
+  summed as little as 9 m.
+- Hairpin/1/2/3/4/5/6: 1/0/0/1/16/12/10 before, 1/0/3/24/14/16/7 now. Longest stretch without a note 1,605 m -> 181 m.
+- Headless run of the whole stage at 60, 100 and 140 km/h with a restart half way: all 66 called once, 23-78 m ahead.
+- RALLY LOOP and ASPHALT RING lists are bit-identical. Roads without a driven line (Monte Carlo) keep their grading. Not driven yet.
+
+## 2026-12-28 (SHAKEDOWN: two worn wheel tracks along the driven line, with more grip)
+
+Grep words: *ruts*, *wheel tracks*, *driving line*, *more grip on the line*, *dark lines on the road*, *slow launch in the tracks*, *bogs*.
+
+sagi: "can we add ruts along the driving lines where the car would have more grip in? they dont have to be dynamic - could just be an
+area of the two tires - but i would like them to be visually represented by bit darker material".
+
+- **The line** (`stage_gen.gd _build_driven_line`): the straightest path the road has room for, solved from the road's own curvature,
+  so it runs outside, inside, outside. Median radius 145 m on the centreline, 237 m on the line; outer tyre never under 0.88 m from the
+  edge. 50 ms per generated road in the cloud.
+- **The tracks**: two bands 0.76 m either side of it (the WRC97's 1.51 m track), `StageArea.track_at()`. The shader draws them from the
+  same formula, so what is dark is what grips. Darker, fewer loose stones, and shaded as if 5 cm deep. The ground itself is NOT lower:
+  a tyre-wide groove is far below the 1.4 m grid.
+- **Grip** +25 % in the middle of a track (1.10 to 1.38; sealed road is 1.52), nothing beside it or on sealed road. Slider "Stage track grip".
+- The old dark lines 1.3 m inside each road EDGE are gone from the shader; they were 4.9 m apart, no car fits both. The shallow grooves
+  in the ground there are unchanged.
+- Measured headless: braking from 69 km/h 22.5 m -> 19.2 m. Flooring it from standstill is SLOWER in the tracks (46.9 -> 41.9 km/h
+  after 2 s): less wheelspin lugs the engine. With launch assist on it is faster instead (55.5 -> 57.9).
+- The main map, and SHAKEDOWN with the slider at 0, drive identically to before (same scripted drive). Rally loop keeps its own wear line
+  (`wear.gd`). Dust colour deliberately stays that of the loose gravel.
+- Cost: grip lookup 12.8 -> 16.6 us a wheel in the cloud, one more number per ground vertex. NOT measured on the M1. Not driven yet.
+
+## 2026-12-28 (Looks: car paint, stones on the road, flying gravel, light through the spruces)
+
+Grep words: *car looks flat*, *paint looks like plastic*, *car purple in the evening*, *normal map*, *road looks blurry*,
+*stones*, *gravel particles look like beads*, *stones fly the wrong way*, *spruce glow*, *Ground detail*.
+
+sagi: "maybe we can add sub-surface scattering or anything to improve looks? better normal maps? revise dirt particles?"
+
+- **Car paint (v6 only)**, `scripts/car_paint.gd` + `.gdshader`. The model file asked for a clear lacquer, but Godot 4.4's glTF
+  import drops it, so the paint was plain matt colour: that is why it looked flat. Now a lacquer over mica
+  flakes over pigment, and it mirrors what is there: sky above the tree tops, dark trees, the ground in its own colour, and
+  the car's own shadow on it. Before, the flanks mirrored open sky. The trees stand still in the world, so their
+  reflection runs along the body as the car drives. Works blue now `Color(0.01, 0.30, 0.60)`. Sliders "Paint flakes", "Paint mirror".
+- **SHAKEDOWN's ground had no normal map at all**, only soft noise. Now stones on the road and tufts in the grass, from two pictures
+  (`tools/ground_detail/make.py` makes them; slope, brightness and height from one height field). The wheel lines are swept
+  flatter, and the grass ends in tufts. Tab "Graphics ground detail" switches it off, and then the pictures are not read.
+  The rally loop, asphalt ring and dirt circle are unchanged.
+- **Dirt/gravel particles**: angular stones and pinches of grit instead of the dust plume's soft round puff at 7 cm. They leave the way
+  the TREAD slides over the ground (`_gravel_throw`: back under wheelspin, forward under locked brakes, sideways out of a slide)
+  at 0.55 of that speed, and fall at real gravity (9.81, was 19). `gravel_stones = false` brings the old sprites back.
+- **Light through needles**: sub-surface scattering does nothing for metal and paint, but spruce tips against a low sun do let light
+  through. A few multiplies in the tree shader; the engine's BACKLIGHT stays off for its per-pixel cost.
+- Physics did not move: the same 600 physics ticks of inputs (launch, handbrake turn) end at identical positions to 0.1 mm before and after,
+  on SHAKEDOWN and from the default start on the main map. **NOT measured: M1 frame time.** Bench row "GROUND DETAIL off" added
+  (`--bench "--bench-rows=baseline,GROUND"`). Not driven yet.
+
+## 2026-12-28 (Liveries for WRC97 v6, dark grey mudguards)
+
+Grep words: *livery*, *stickers*, *555*, *Monte Carlo door plate*, *mudguards blue*, *mud flaps*, *blue line round the
+yellow logo*, *lettering missing on the rear window*, *number plate text*, *--livery=*.
+
+sagi after driving v6: "the roll cage, insides and fps seem good", "add the liveries to the car and change the
+mudguards to black or grey".
+
+- **Two liveries and plain paint**, Tab panel row "Livery" or `-- --car=v6 --livery=works|555|plain`. `works` (default
+  on v6) = the 1998 works car with Monte Carlo plates, traced from photos of 98.021. `555` = the 1997 car with the
+  Portuguese plates and R19 WRC, traced from sagi's own photos. Looks only: no physics value is touched.
+- **How it works**: one clear-backed sheet per livery (4096 x 3600, 900 pixels per metre of body), laid over the paint as
+  the material's detail layer, so the drive-mode colour ([T]) still shows under it. Lettering on glass and number plates is
+  a thin cut-out skin in the body file (surface "Decals"). Under a livery the AWD blue is the darker works blue
+  (`WORKS_BLUE`); plain keeps the old one.
+- **Mudguards** dark grey instead of body blue; new small front number plate. Body 50,523 triangles (was 49,755).
+- Faults found and fixed on the way, in case they come back: a **thin blue line all round the yellow** (the logo's shadow
+  peeking out from under the yellow's soft edge: the shadow is now kept only where it stands clear), and **SUBARU on the
+  rear window missing its middle letters** (large triangles there were skipped by a centre-point test).
+- Import: BC7, 19.7 MB of video memory for the one livery in use, about 10 s for the first `--import`.
+- NOT measured: M1 frame time with a livery on. Compared with the photos by eye from the same camera places.
+
 ## 2026-12-28 (WRC97 v6: a fourth car, built from photos, with a closed cabin)
 
 Grep words: *back of the headlights visible in the cockpit*, *blue paint shows inside the car*, *gap between
