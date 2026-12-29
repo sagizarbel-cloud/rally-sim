@@ -86,6 +86,12 @@ var external_drive := false
 @export var fluid_gain := 1.75
 # --- DIRT/GRAVEL PARTICLES ----------------------------------------------------------------
 @export var gravel_d := 0.07           # m - stones are stones; they do not scale with the tyre
+# A stone leaves the way the TREAD moves over the ground: backwards under wheelspin, forwards under a
+# locked brake, sideways out of a slide. Speed and direction both come from that slip (_gravel_throw).
+@export var gravel_throw := 0.55       # share of the tread's sliding speed a stone leaves with
+@export var gravel_loft := 0.75        # how steeply it leaves: up speed as a share of the along-ground speed
+@export var gravel_shutter := 0.005    # s of flight smeared into one picture
+@export var gravel_stones := true      # false = the soft round ones from before 2026-12-28
 @export var gravel_speed_share := 0.22 # how much high speed alone flicks stones without sliding
 # --- ASPHALT SMOKE ------------------------------------------------------------------------
 # These two moved with the tyre model on 2026-12-29: only half of a slide's work heats the tyre on asphalt
@@ -163,8 +169,8 @@ const LAYERS := {
 	"smoke":  {"amount": 170, "life": 3.0, "gravity": -0.30, "rise": 3.0,
 			   "grow": [0.25, 0.50, 1.0, 0.60], "alpha": 0.36, "spread": 30.0, "damp": [1.4, 3.0],
 			   "box": Vector3(0.16, 0.10, 0.16), "prio": 2, "spin": 16.0, "turb": 0.30, "tint": false},
-	"gravel": {"amount": 70, "life": 0.55, "gravity": -19.0, "rise": 9.0,
-			   "grow": [1.0, 0.5, 1.0, 1.0], "alpha": 0.95, "spread": 24.0, "damp": [0.0, 0.4],
+	"gravel": {"amount": 170, "life": 0.95, "gravity": -9.81, "rise": 9.0,
+			   "grow": [1.0, 0.5, 1.0, 1.0], "alpha": 1.0, "spread": 17.0, "damp": [0.0, 0.4],
 			   "box": Vector3(0.05, 0.03, 0.05), "prio": 0, "spin": 90.0, "turb": 0.0, "tint": true},
 }
 
@@ -212,6 +218,7 @@ func _ready() -> void:
 		_rebuild_plume_curves()          # the big-plume test's wider cull box
 	_apply_plume_material()
 	_apply_smoke_material()
+	_apply_gravel_material()
 
 func _process(_dt: float) -> void:
 	# Keys are POLLED, not taken from _unhandled_input, and they are letters rather than F-keys.
@@ -876,6 +883,32 @@ func gravel_frac(v: float, slip_amt: float) -> float:
 	var from_speed: float = gravel_speed_share * clampf((sf - 0.45) / 0.55, 0.0, 1.0)
 	return clampf(from_slip + from_speed, 0.0, 1.0)
 
+## Where and how fast the tread throws stones, m/s in the world. The tread's speed over the ground is the
+## car's speed at that wheel less the rolling speed of the tyre; friction drags the stones along with it.
+func _gravel_throw(w, fwd: Vector3, travel: Vector3) -> Vector3:
+	var tread: Vector3 = travel - fwd * (float(w.omega) * tyre_d() * 0.5)
+	tread.y = 0.0
+	# rolling fast without sliding still flicks a few off the back of the tyre
+	var along: Vector3 = tread * gravel_throw - travel * 0.10
+	var s: float = clampf(along.length(), 1.5, 17.0)
+	return along.normalized() * s + Vector3.UP * s * gravel_loft if along.length() > 0.05 else Vector3.UP * s
+
+var _gravel_mat: ShaderMaterial
+
+func _apply_gravel_material() -> void:
+	if not gravel_stones:
+		return
+	_gravel_mat = ShaderMaterial.new()
+	_gravel_mat.shader = load("res://shaders/gravel_stone.gdshader")
+	_gravel_mat.render_priority = LAYERS["gravel"]["prio"]
+	for p in _em["gravel"]:
+		(p.draw_pass_1 as QuadMesh).material = _gravel_mat
+		p.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD_Y_TO_VELOCITY
+		p.fixed_fps = 0                    # few and fast: a stone needs every frame, dust does not
+		var pm: ParticleProcessMaterial = p.process_material
+		pm.color_ramp = null               # a stone does not fade in or out
+		pm.anim_offset_max = 0.999
+
 func smoke_build(prev: float, press: float, dt: float) -> float:
 	# Integrates pressure instead of tracking it: a long hot slide builds a column, a stab does not,
 	# and letting off drains it over smoke_decay_time rather than switching off.
@@ -1049,8 +1082,17 @@ func _physics_process(delta: float) -> void:
 			_emit(i, "plume", plume_t, delta, cp, kick, col, lit,
 					float(_sz["pd"]) * p_mult, float(_sz["pn"]), float(_sz["pr"]) * p_kick)
 			# DIRT/GRAVEL PARTICLES
-			_emit(i, "gravel", gravel_t, delta, cp, kick, col.darkened(0.14), lit,
-					gravel_d, 1.0, 1.0, release_gravel)
+			if gravel_stones:
+				var throw: Vector3 = _gravel_throw(w, fwd, travel)
+				if gravel_t > 0.0 and _gravel_mat != null:
+					_gravel_mat.set_shader_parameter("streak", throw.length() * 0.7 * gravel_shutter)
+					if _sun != null:
+						_gravel_mat.set_shader_parameter("sun_toward", _sun.global_transform.basis.z.normalized())
+				_emit(i, "gravel", gravel_t, delta, cp, throw.normalized(), col.darkened(0.14), lit,
+						gravel_d, 1.0, throw.length() / float(LAYERS["gravel"]["rise"]), release_gravel)
+			else:
+				_emit(i, "gravel", gravel_t, delta, cp, kick, col.darkened(0.14), lit,
+						gravel_d, 1.0, 1.0, release_gravel)
 
 func bench_drive(delta: float, v: float, contacts: Array, on: bool) -> void:
 	# The plume half of _physics_process for bench.gd: the same speed-driven size, density, rise and

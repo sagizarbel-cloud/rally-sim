@@ -1,8 +1,8 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-29, WRC97 weight, wing and tyre heat (test
-branch below, one new test, new Tab sliders). Before that WRC97 v6 (a fourth car, and
-`--car=` and `--map=` to start in it), after PR 15 (wired Xbox pad and sagi's button layout, listed at the bottom).
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-29, WRC97 weight, wing and tyre heat (PR 18: one new
+test, new Tab sliders), after PR 17: liveries for WRC97 v6 (`--livery=`), looks (Tab: Graphics ground detail, Paint flakes, Paint mirror;
+bench row `GROUND`), wheel tracks on SHAKEDOWN (Tab: Stage track grip), SHAKEDOWN pace notes regraded.
 
 All commands run in Terminal on the Mac. `G` below is shorthand for Godot:
 
@@ -25,8 +25,8 @@ Paste that line once per Terminal window, or type the full path each time.
 | Bring them back | `git stash pop` (`git stash list` shows what's parked) |
 | Undo the whitespace change `--import` leaves in vehicle_m2.gd | `git checkout scripts/vehicle_m2.gd` |
 
-To test drive: **`claude/project-thread-qxt22v`** (WRC97 weight, wing, tyre heat). The WRC97 v6 liveries and
-looks are on `claude/project-thread-dabmsg` (PR 17). Once their PRs are merged, play `main`.
+To test drive: **`claude/project-thread-qxt22v`** (WRC97 weight, wing, tyre heat, PR 18). Once it is
+merged, play `main`.
 
 ## Run the game
 
@@ -37,6 +37,7 @@ looks are on `claude/project-thread-dabmsg` (PR 17). Once their PRs are merged, 
 | Play, starting in a given car | `"$G" --path ~/rally-sim -- --car=v6` (or `astra`, `stylised`, `box`) |
 | Play, starting on a given map | `"$G" --path ~/rally-sim -- --map=shakedown` (or `rally-loop`, `asphalt-ring`, `dirt-circle`) |
 | Both at once: WRC97 v6 on SHAKEDOWN | `"$G" --path ~/rally-sim -- --map=shakedown --car=v6` |
+| WRC97 v6 in a given livery | `"$G" --path ~/rally-sim -- --car=v6 --livery=555` (or `works` = 1998 Monte Carlo, the default; `plain` = no stickers) |
 | Check the code compiles (prints nothing when fine) | `./check.sh` |
 | Test the WRC97's weight, wing and tyre heat (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_handling.gd` |
 | Test the WRC97 lights (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_lights.gd` |
@@ -82,7 +83,7 @@ python3 tools/framelog_report.py "$HOME/Library/Application Support/Godot/app_us
 | V | look back |
 | F | close fog on / off: past 100 m, or 20 m below you (above you on a climb), nothing is seen or drawn. Distance and height are in the Tab panel |
 | L | time of day: noon, morning, evening, night (the WRC97's headlights come on at night) |
-| Tab | tuning panel (first rows: map, then car model - Box car, Astra stylised, Astra WRC97, WRC97 v6; the game starts in Astra WRC97 unless `--car=` says otherwise) |
+| Tab | tuning panel (first rows: map, then car model - Box car, Astra stylised, Astra WRC97, WRC97 v6; the game starts in Astra WRC97 unless `--car=` says otherwise; then the livery, for WRC97 v6 only) |
 | H | menu: map, HUD, resolution, and the tuning panel (its key can be rebound inside it) |
 | + / - | HUD bigger / smaller |
 | P | debug: puncture a tyre |
