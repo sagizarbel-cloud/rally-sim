@@ -1,6 +1,8 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-29, the plume bench's chase view rows and the Tab panel's "Chase view dust trim", WRC97 weight, wing, tyre heat and sideways grip (PR 18: one new
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-29, dust trim in the chase view (PR 21: plume bench rows,
+Tab "Chase view dust trim"), after gradual punctures (PR 19: [P], one new test,
+Tab sliders "Puncture:"), after WRC97 weight, wing, tyre heat and sideways grip (PR 18: one new
 test, new Tab sliders), after PR 17: liveries for WRC97 v6 (`--livery=`), looks (Tab: Graphics ground detail, Paint flakes, Paint mirror;
 bench row `GROUND`), wheel tracks on SHAKEDOWN (Tab: Stage track grip), SHAKEDOWN pace notes regraded.
 
@@ -41,6 +43,7 @@ merged, play `main`.
 | Check the code compiles (prints nothing when fine) | `./check.sh` |
 | Test the WRC97's weight, wing and tyre heat (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_handling.gd` |
 | Test the WRC97 lights (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_lights.gd` |
+| Test the punctures (prints PASS) | `"$G" --headless --fixed-fps 120 --path ~/rally-sim --script res://tests/test_puncture.gd` |
 
 ## Benchmarks (measure frame cost, nobody driving)
 
@@ -87,7 +90,7 @@ python3 tools/framelog_report.py "$HOME/Library/Application Support/Godot/app_us
 | Tab | tuning panel (first rows: map, then car model - Box car, Astra stylised, Astra WRC97, WRC97 v6; the game starts in Astra WRC97 unless `--car=` says otherwise; then the livery, for WRC97 v6 only) |
 | H | menu: map, HUD, resolution, and the tuning panel (its key can be rebound inside it) |
 | + / - | HUD bigger / smaller |
-| P | debug: puncture a tyre |
+| P | debug: a slow puncture in the next tyre, flat in about 40 s ("Puncture: time to flat" in the Tab panel). R gives fresh tyres |
 | G | all surface effects off / on |
 | J | performance read-out (fps, frame ms, plume material and size) |
 | K | dust plume material: game shader, old material, Astra |

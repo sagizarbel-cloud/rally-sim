@@ -228,9 +228,16 @@ const WORKS_BLUE := Color(0.01, 0.30, 0.60)   # the works cars' darker blue, und
 @export var tyre_cool_rate := 0.05           # cooling toward ambient (1/s, scaled up by airflow/speed)
 @export var tyre_wear_rate := 0.002          # wear per unit tyre-work per second (hotter wears faster) - lowered: tyres last longer
 @export var worn_grip := 0.70                # grip multiplier at fully worn
-@export var puncture_grip := 0.35            # grip multiplier when punctured
-@export var puncture_flat := 0.62            # how much a punctured tyre visually squashes (deflated look)
-@export var puncture_shake := 2500.0         # vertical jitter force (N) at a punctured wheel - feels like bumps
+# PUNCTURES: a hole lets air out, and everything else follows from how much is left. The tyre's
+# vertical stiffness is air plus carcass; as the air goes the same load squashes it further, until the
+# rim rides on folded rubber. The corner sinks, the sidewall folds over (soft, late cornering), the
+# folding eats power on that side, and the car pulls toward it. No separate "punctured" handling mode.
+@export var puncture_leak_time := 40.0       # s from the hole to a flat tyre (5% pressure left). Fast at first, then slower
+@export var puncture_grip := 0.70            # grip multiplier with NO air left (was 0.35, all at once)
+@export var puncture_drag := 0.15            # rolling resistance coefficient with no air left (intact: roll_resist)
+@export var puncture_soft := 0.55            # cornering stiffness left with no air (1 = as sharp as an intact tyre)
+@export var puncture_shake := 2500.0         # vertical jitter force (N) at a FLAT wheel, fades in as it empties
+@export var tyre_pressure := 2.0             # bar over atmosphere in an intact tyre
 @export var engine_optimal_temp := 95.0      # engine's happy operating temperature (C) - for the component HUD
 # Engine thermal model: a real heat balance, C*dT/dt = Q_in - Q_out, not a rate toward a target.
 # Q_in is the share of the engine's OWN output that ends up in the coolant rather than at the
@@ -596,7 +603,11 @@ class Wheel:
 	var bottomed := false               # B3: a bump stop is engaged this frame (M7 puncture trigger)
 	var temp := 20.0                    # M7: tyre core temperature (C)
 	var tyre_wear := 0.0                # M7: wear 0 = new .. 1 = worn out
-	var punctured := false              # M7: blown / flat -> big grip loss
+	var punctured := false              # M7: has a hole (it may still hold most of its air - see pressure)
+	var pressure := 1.0                 # share of the intact tyre's pressure still in it, 1 .. 0
+	var leak := 0.0                     # size of the hole: 1 = flat in puncture_leak_time, 3 = a third of that
+	var drop := 0.0                     # m the wheel centre sits lower because of the lost air
+	var load := 0.0                     # N, what the tyre itself is carrying (lags Fz by a few ms)
 	var tyre_grip := 1.0                # M7: temp * wear * puncture grip multiplier (folds into mu)
 	var sgrip := 1.0                    # the GROUND's grip under this wheel, resolved once per tick
 	                                    # (see _surface_grip)
@@ -1252,6 +1263,7 @@ func _build_wheels() -> void:
 	var wheel_mesh: Mesh = CarImport.wheel_mesh(wheel_model_path, wheel_radius) if use_imported_body else null
 	if wheel_mesh == null:
 		wheel_mesh = _wheel_mesh()
+	_rubber_shader(wheel_mesh)
 	for d in defs:
 		var w := Wheel.new()
 		w.pos = d[0]; w.steer = d[1]; w.drive = d[2]
@@ -1260,6 +1272,22 @@ func _build_wheels() -> void:
 		add_child(vis); w.vis = vis
 		_wheels.append(w)
 
+func _rubber_shader(mesh: Mesh) -> void:
+	# The rubber gets the shader that can go flat, from the start and on all four wheels: an intact tyre
+	# is drawn as modelled, the four still draw as one, and nothing has to be compiled mid-stage.
+	for i in range(mesh.get_surface_count()):
+		var src := mesh.surface_get_material(i) as StandardMaterial3D
+		if src == null or src.resource_name != "Rubber":
+			continue
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/tyre.gdshader")
+		m.resource_name = "Rubber"
+		m.set_shader_parameter("tint", src.albedo_color)
+		m.set_shader_parameter("vertex_colour", src.vertex_color_use_as_albedo)
+		m.set_shader_parameter("roughness", src.roughness)
+		m.set_shader_parameter("radius", wheel_radius)
+		mesh.surface_set_material(i, m)
+
 func _wheel_mesh() -> Mesh:
 	var scratch := Node3D.new()
 	var parts: Array = []
@@ -1267,7 +1295,7 @@ func _wheel_mesh() -> Mesh:
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = wheel_radius; cyl.bottom_radius = wheel_radius; cyl.height = 0.26; cyl.radial_segments = 24
 	tyre.mesh = cyl
-	var tire := StandardMaterial3D.new(); tire.albedo_color = Color(0.05, 0.05, 0.06); tire.roughness = 0.9
+	var tire := StandardMaterial3D.new(); tire.albedo_color = Color(0.05, 0.05, 0.06); tire.roughness = 0.9; tire.resource_name = "Rubber"
 	tyre.material_override = tire
 	scratch.add_child(tyre); parts.append(tyre)
 	var gold := _mat(Color(0.85, 0.68, 0.22), false, 0.85, 0.25)              # iconic gold rim
@@ -1371,9 +1399,68 @@ func _update_tyre(w: Wheel, Fx: float, Fy: float, v_long: float, v_lat: float, d
 	w.tyre_wear = clampf(w.tyre_wear + tyre_wear_rate * work * hot * dt, 0.0, 1.0)
 	# puncture: blowout when fully worn; optional hard-hit puncture (off by default - Fz is ARB-inflated)
 	if w.tyre_wear >= 1.0 or (impact_punctures and w.Fz >= puncture_load):
-		w.punctured = true
+		_puncture(w, BIG_HOLE)
 	# resulting grip multiplier (used by next frame's mu)
-	w.tyre_grip = puncture_grip if w.punctured else _temp_grip(w.temp) * _wear_grip(w.tyre_wear)
+	w.tyre_grip = _temp_grip(w.temp) * _wear_grip(w.tyre_wear)
+	if w.punctured:
+		w.tyre_grip *= lerpf(puncture_grip, 1.0, _air_share(w))
+		# the carcass folds and unfolds every turn, and the power that takes heats the rubber
+		w.temp += tyre_heat_rate * _roll_coef(w) * w.Fz * absf(v_long) * dt
+
+# --- punctures ---
+const BIG_HOLE := 3.0            # a worn-through or cut tyre empties three times faster than a slow puncture
+const CARCASS_K := 0.10          # share of an intact tyre's vertical stiffness that is rubber, not air (a blow-out
+								 # leaves about 10% - EDC tyre blow-out study, edccorp.com EDC-0021)
+const TYRE_K := 200000.0         # N/m, vertical stiffness of an intact tyre
+const SIDEWALL_TRAVEL := 0.085   # m from round to the rim resting on folded rubber (0.109 m of sidewall, less two layers)
+const LEAK_NORM := 1.092         # makes puncture_leak_time the time to 5% pressure at 2.0 bar (integral of the law below)
+
+func _puncture(w: Wheel, hole: float) -> void:
+	w.punctured = true
+	w.leak = maxf(w.leak, hole)
+
+func _leak_air(w: Wheel, dt: float) -> void:
+	# Air through a hole. While the tyre holds more than ~1.9x atmospheric pressure the flow is choked
+	# (as fast as sound allows) and falls with the pressure behind it; below that it fades to nothing as
+	# the two sides even out. So a tyre loses its first half quickly and its last third slowly.
+	var inside := 1.0 + w.pressure * tyre_pressure           # bar, absolute
+	var x := maxf((1.0 / inside - 0.528) / 0.472, 0.0)
+	var flow := inside * sqrt(maxf(1.0 - x * x, 0.0))
+	inside -= LEAK_NORM * w.leak / maxf(puncture_leak_time, 0.1) * flow * dt
+	w.pressure = clampf((inside - 1.0) / maxf(tyre_pressure, 0.1), 0.0, 1.0)
+
+func _air_share(w: Wheel) -> float:
+	# How much of its job the tyre can still do: 1 intact, 0 empty. It is the share of the load the air
+	# still carries next to the bare carcass, so half the pressure costs little and the last of it a lot.
+	var c := CARCASS_K / (1.0 - CARCASS_K)
+	return w.pressure * (1.0 + c) / (w.pressure + c)
+
+func _roll_coef(w: Wheel) -> float:
+	if not w.punctured:
+		return roll_resist
+	# never more than half the grip it has, or a flat tyre on ice would lock itself
+	var cap := maxf(0.5 * mu_long * w.sgrip * w.tyre_grip, roll_resist)
+	return minf(lerpf(puncture_drag, roll_resist, _air_share(w)), cap)
+
+func _tyre_soft(w: Wheel) -> float:
+	return lerpf(puncture_soft, 1.0, _air_share(w)) if w.punctured else 1.0
+
+func _sag(w: Wheel, dt: float) -> void:
+	# How much lower the wheel centre rides: load over (air + carcass) stiffness, running out of travel
+	# softly at the rim, less what an intact tyre gives under the same load.
+	w.load += (w.Fz - w.load) * clampf(dt / 0.03, 0.0, 1.0)
+	var k := TYRE_K * (CARCASS_K + (1.0 - CARCASS_K) * w.pressure)
+	w.drop = SIDEWALL_TRAVEL * (tanh(w.load / k / SIDEWALL_TRAVEL) - tanh(w.load / TYRE_K / SIDEWALL_TRAVEL))
+
+func _press_tyre(w: Wheel, n: Vector3, height: float, side: float) -> void:
+	# hand the road to the rubber's shader in the wheel's own frame (shaders/tyre.gdshader)
+	var nl := (w.vis.global_transform.basis.inverse() * n).normalized()
+	w.vis.set_instance_shader_parameter("tyre_ground", Vector4(nl.x, nl.y, nl.z, height))
+	w.vis.set_instance_shader_parameter("tyre_shift", side)
+
+func _round_tyre(w: Wheel) -> void:
+	w.vis.set_instance_shader_parameter("tyre_ground", Vector4(0.0, 0.0, 0.0, 10.0))
+	w.vis.set_instance_shader_parameter("tyre_shift", 0.0)
 
 func _temp_grip(temp: float) -> float:
 	# grip peaks at optimal_temp; rises from cold_grip when cold, falls to overheat_grip when hot
@@ -1506,7 +1593,7 @@ func _lat_shape(w: Wheel) -> Vector2:
 	var t := clampf((sg - 1.15) / 0.25, 0.0, 1.0)
 	var c := lerpf(cy_gravel, Cy, t)
 	var a := lerpf(peak_alpha_gravel, peak_alpha_tarmac, t)
-	return Vector2(_mf_peak_u(c, Ey) / maxf(deg_to_rad(a), 0.01), c)
+	return Vector2(_mf_peak_u(c, Ey) / maxf(deg_to_rad(a), 0.01) * _tyre_soft(w), c)
 
 func _peak_alpha_rad(lat: Vector2) -> float:
 	# C2: the slip angle where THIS wheel's lateral curve actually peaks, recovered from the same
@@ -1618,10 +1705,10 @@ func _physics_process(delta: float) -> void:
 		_lamps.set_brake(_brake_pedal)
 	var brake := _brake_pedal
 	var handbrake := Input.get_action_strength("handbrake")   # raw - it's a lever, not a pedal
-	if Input.is_action_just_pressed("puncture_test"):     # [P] debug: puncture the next intact tyre (R resets)
+	if Input.is_action_just_pressed("puncture_test"):     # [P] debug: a slow puncture in the next intact tyre (R resets)
 		for w in _wheels:
 			if not w.punctured:
-				w.punctured = true
+				_puncture(w, 1.0)
 				break
 
 	# M8: impact damage - a crash-level HORIZONTAL deceleration (braking/cornering/landings stay below)
@@ -1702,7 +1789,12 @@ func _physics_process(delta: float) -> void:
 	var info := {}
 	for w in _wheels:
 		var mount_world := global_transform * w.pos
-		var q := PhysicsRayQueryParameters3D.create(mount_world, mount_world - up * (rest_length + wheel_radius))
+		var reach := rest_length + wheel_radius
+		if w.punctured and tyres_enabled:
+			_leak_air(w, delta)
+			_sag(w, delta)
+			reach -= w.drop                  # a flat tyre is a shorter leg: this corner of the car sinks
+		var q := PhysicsRayQueryParameters3D.create(mount_world, mount_world - up * reach)
 		q.exclude = [get_rid()]; q.collision_mask = 1
 		var hit := space.intersect_ray(q)
 		if hit.is_empty():
@@ -1710,6 +1802,8 @@ func _physics_process(delta: float) -> void:
 			var tb := Basis(Vector3(0, 0, 1), PI * 0.5)
 			if w.steer: tb = Basis(Vector3.UP, steer_angle) * tb
 			w.vis.global_transform = Transform3D(global_transform.basis * tb, mount_world - up * rest_length)
+			if w.punctured:
+				_round_tyre(w)
 			continue
 		w.contact = true
 		var hit_pos: Vector3 = hit.position
@@ -1738,7 +1832,7 @@ func _physics_process(delta: float) -> void:
 			if damper_reads_road:
 				rough_rate = prof.y * hspeed * roughness_gain
 		w.contact_point = hit_pos
-		var compression := clampf((rest_length + wheel_radius) - mount_world.distance_to(hit_pos), 0.0, max_travel)
+		var compression := clampf(reach - mount_world.distance_to(hit_pos), 0.0, max_travel)
 		var contact_off := hit_pos - global_position
 		var pv := linear_velocity + angular_velocity.cross(contact_off)
 		# compression rate = body falling toward the ground PLUS the ground rising toward the body
@@ -2141,9 +2235,10 @@ func _physics_process(delta: float) -> void:
 				# A4 stability assist: impulse-capped at the one-substep stopping impulse, so the
 				# correction can arrest this wheel but never spin it backwards (the A3 pattern)
 				t_brk += minf(_esc[i], absf(w.omega) * wheel_inertia / dt_sub)
-			var t_resist := (t_brk + roll_resist * Fz * wheel_radius) * dirf
+			var t_roll := _roll_coef(w) * Fz * wheel_radius
+			var t_resist := (t_brk + t_roll) * dirf
 			if absf(w.omega) < 0.6:
-				k_stiff += 2.0 * (t_brk + roll_resist * Fz * wheel_radius)    # slope of dirf near omega=0
+				k_stiff += 2.0 * (t_brk + t_roll)    # slope of dirf near omega=0
 			# with the clutch LOCKED the engine's reflected inertia loads the driven wheels (weighted
 			# by torque share so the total is one engine, not two); while it slips, the engine is
 			# decoupled - the clutch torque (and its k_stiff slope above) is the only link
@@ -2228,7 +2323,7 @@ func _physics_process(delta: float) -> void:
 		# of the frame rate or the speed: fast, the force arrives quickly; crawling, it barely
 		# lags at all. v is floored at slip_ref_speed so it cannot oscillate at parking speed.
 		var v_roll := maxf(absf(v_long), slip_ref_speed)
-		w.alpha_rel += (w.slip_angle - w.alpha_rel) * clampf(v_roll / maxf(sigma_lat, 0.01) * delta, 0.0, 1.0)
+		w.alpha_rel += (w.slip_angle - w.alpha_rel) * clampf(v_roll / maxf(sigma_lat / _tyre_soft(w), 0.01) * delta, 0.0, 1.0)
 		var lat: Vector2 = _lat_shape(w)
 		# a tyre nearly at rest cannot sustain a slip-angle force regardless of what alpha_rel says -
 		# it is a RATE quantity, and there is no rate left to give it meaning. Fades in over
@@ -2299,10 +2394,10 @@ func _physics_process(delta: float) -> void:
 			_sat_moment += Fy * (t_p + trail_mechanical)
 		apply_force(fwd_v * Fx + right_v * Fy, off_v)
 		_update_tyre(w, Fx, Fy, v_long, v_lat, delta)     # M7: heat / wear / puncture -> next frame's tyre_grip
-		if w.punctured:                                    # flat tyre -> thump synced to wheel rotation (the flat spot hits once per rev)
+		if w.punctured:                                    # the folded rubber thumps once per turn, harder the less air is left
 			var sf := clampf(linear_velocity.length() / 6.0, 0.0, 1.5)
 			var jit := sin(w.spin) * 0.8 + (randf() * 2.0 - 1.0) * 0.5
-			apply_force(up * (jit * puncture_shake * sf), off_v)
+			apply_force(up * (jit * puncture_shake * sf * (1.0 - _air_share(w))), off_v)
 		# visual: wheels roll at their ACTUAL omega, so real wheelspin now shows
 		w.spin += w.omega * delta
 		var cam_b := Basis(Vector3(0, 0, 1), deg_to_rad(camber_deg) * signf(w.pos.x))   # static negative camber
@@ -2310,11 +2405,12 @@ func _physics_process(delta: float) -> void:
 		var tip_b := Basis(Vector3(0, 0, 1), PI * 0.5)
 		var roll_b := Basis(Vector3(1, 0, 0), w.spin)
 		var wheel_b := global_transform.basis * (cam_b * steer_b * roll_b * tip_b)
-		var center_h := wheel_radius
-		if w.punctured:                                    # deflated: squash vertically (world Y) + sit lower on the rim
-			wheel_b = Basis(Vector3(1, 0, 0), Vector3(0, puncture_flat, 0), Vector3(0, 0, 1)) * wheel_b
-			center_h = wheel_radius * puncture_flat
-		w.vis.global_transform = Transform3D(wheel_b, hit_v + up * center_h)
+		w.vis.global_transform = Transform3D(wheel_b, hit_v + up * (wheel_radius - w.drop))
+		if w.punctured:
+			# cornering drags the tread sideways under the rim, further the softer the sidewall is
+			var lean := clampf(Fy / 60000.0 / maxf(_air_share(w), 0.1), -0.035, 0.035)
+			_press_tyre(w, w.contact_normal, (wheel_radius - w.drop) * up.dot(w.contact_normal),
+				lean * signf(right_v.dot(wheel_b.y)))
 
 	# C2: advance the steering-system lag once per physics tick (exponential, so the time constant
 	# means the same thing at any tick rate). tau = 0 hands back the raw per-tick moment for A/B.
@@ -2369,6 +2465,8 @@ func respawn() -> void:
 		w.temp = ambient_temp      # M7: fresh tyres on respawn
 		w.tyre_wear = 0.0
 		w.punctured = false
+		w.pressure = 1.0; w.leak = 0.0; w.drop = 0.0; w.load = 0.0
+		_round_tyre(w)
 		w.tyre_grip = 1.0
 
 func place_at(xf: Transform3D) -> void:
@@ -2379,7 +2477,7 @@ func place_at(xf: Transform3D) -> void:
 	var et := _engine_temp
 	var keep: Array = []
 	for w in _wheels:
-		keep.append([w.temp, w.tyre_wear, w.punctured, w.tyre_grip])
+		keep.append([w.temp, w.tyre_wear, w.punctured, w.tyre_grip, w.pressure, w.leak])
 	respawn()
 	global_transform = xf
 	_damage = dmg; _pull_dir = pull; _engine_temp = et
@@ -2389,6 +2487,8 @@ func place_at(xf: Transform3D) -> void:
 		_wheels[i].tyre_wear = k[1]
 		_wheels[i].punctured = k[2]
 		_wheels[i].tyre_grip = k[3]
+		_wheels[i].pressure = k[4]
+		_wheels[i].leak = k[5]
 
 func get_steer_torque() -> float:
 	# C2: torque at the steering rack (N*m). Sign follows the lateral force, so it reverses with
