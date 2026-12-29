@@ -81,6 +81,9 @@ var edge_tuck_drop := 0.30         ## and how far below it, so the two surfaces 
 var light_spacing := 60.0
 var light_range := 46.0
 
+var _wall_mat: ShaderMaterial
+var _road_mat: ShaderMaterial
+var _pad_mat: ShaderMaterial
 var _portals: Array = []
 var _current := Area.CALIBRATION
 var _prev_tube := -1                ## the tube the car was in last tick (-1: none)
@@ -91,8 +94,29 @@ var _transitions := 0
 # ---------------------------------------------------------------- build
 
 func build() -> void:
+	_wall_mat = _surface("concrete", 4.0, 0.35, Color(0.30, 0.30, 0.32), 0.95)
+	_wall_mat.set_shader_parameter("wide", 0.0)          # joints must stay square to the wall
+	_road_mat = _surface("asphalt", 2.5, 0.6, Color(0.40, 0.39, 0.37), 0.95)   # the roadway, not the walls
+	_pad_mat = _surface("asphalt", 2.5, 0.6, Color(0.46, 0.44, 0.40), 0.95)    # made road surface, not a hole in the map
 	_build_portals()
 	stage.ground_map.areas.append(self)
+
+func _surface(picture: String, metres: float, slope_max: float, col: Color, rough: float) -> ShaderMaterial:
+	## One of the tunnel's surfaces: its colour, with relief and light and dark from a tiling picture
+	## (tools/ground_detail/make.py) that covers `metres` of it. Made once and kept across rebuild().
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/built_surface.gdshader")
+	m.set_shader_parameter("tex", load("res://assets/ground/%s.png" % picture))
+	m.set_shader_parameter("per_metre", 1.0 / metres)
+	m.set_shader_parameter("slope_max", slope_max)
+	m.set_shader_parameter("col", col)
+	m.set_shader_parameter("rough", rough)
+	return m
+
+func set_detail(on: bool) -> void:
+	## Tab panel "Ground detail" (world.gd passes it on).
+	for m: ShaderMaterial in [_wall_mat, _road_mat, _pad_mat]:
+		m.set_shader_parameter("detail", 1.0 if on else 0.0)
 
 func rebuild() -> void:
 	## THE STAGE MOVED, SO THE PORTALS MUST MOVE. Every portal is placed FROM the road - its position
@@ -191,29 +215,19 @@ func _make_portal(edge_xz: Vector3, inward: Vector3, pname: String, height_fn: C
 	body.transform = Transform3D(Basis(), origin).looking_at(origin + inward, Vector3.UP)
 	add_child(body)
 
-	var wall_mat := StandardMaterial3D.new()
-	wall_mat.albedo_color = Color(0.30, 0.30, 0.32)
-	wall_mat.roughness = 0.95
-	var road_mat := StandardMaterial3D.new()
-	road_mat.albedo_color = Color(0.40, 0.39, 0.37)   # the roadway, not the walls
-	road_mat.roughness = 1.0
-	var pad_mat := StandardMaterial3D.new()
-	pad_mat.albedo_color = Color(0.46, 0.44, 0.40)      # made road surface, not a hole in the map
-	pad_mat.roughness = 1.0
-
 	# The tube: straight, flat, four boxes. It runs OUTWARD from the map edge into empty space, so
 	# past the first few tens of metres there is no terrain for it to argue with at all.
 	var half_w := tube_w * 0.5
-	_slab(body, Vector3(tube_w, 0.5, tube_len), Vector3(0.0, -0.25, -tube_len * 0.5), road_mat)
-	_slab(body, Vector3(tube_w, 0.5, tube_len), Vector3(0.0, tube_h, -tube_len * 0.5), wall_mat)
-	_slab(body, Vector3(0.6, tube_h, tube_len), Vector3(-half_w, tube_h * 0.5, -tube_len * 0.5), wall_mat)
-	_slab(body, Vector3(0.6, tube_h, tube_len), Vector3(half_w, tube_h * 0.5, -tube_len * 0.5), wall_mat)
-	_slab(body, Vector3(tube_w + 4.0, 1.4, 1.2), Vector3(0.0, tube_h + 0.7, -0.6), wall_mat)
+	_slab(body, Vector3(tube_w, 0.5, tube_len), Vector3(0.0, -0.25, -tube_len * 0.5), _road_mat)
+	_slab(body, Vector3(tube_w, 0.5, tube_len), Vector3(0.0, tube_h, -tube_len * 0.5), _wall_mat)
+	_slab(body, Vector3(0.6, tube_h, tube_len), Vector3(-half_w, tube_h * 0.5, -tube_len * 0.5), _wall_mat)
+	_slab(body, Vector3(0.6, tube_h, tube_len), Vector3(half_w, tube_h * 0.5, -tube_len * 0.5), _wall_mat)
+	_slab(body, Vector3(tube_w + 4.0, 1.4, 1.2), Vector3(0.0, tube_h + 0.7, -0.6), _wall_mat)
 
 	_light_tube(body)
 	# The pad's REAL reach and width, recorded rather than left to be guessed. A probe that assumed a
 	# generic footprint reported 245 m of road buried under a pad that had already been shortened.
-	var reach: float = _build_pad(body, origin, inward, height_fn, d_in, pad_mat)
+	var reach: float = _build_pad(body, origin, inward, height_fn, d_in, _pad_mat)
 	# THE PAD'S SIDES ARE THE EDGE OF THE WORLD. Off them there is nothing but the backdrop sheet,
 	# which has no collider. Measured 2026-11-22 on the Mac (VOID RESCUE log): two falls at 80 and
 	# 84 km/h from (-2068, -1750) and (-2025, -4277), i.e. off the finish pad and the start pad. So
@@ -274,7 +288,7 @@ func _light_tube(body: StaticBody3D) -> void:
 		body.add_child(lamp)
 
 func _build_pad(body: StaticBody3D, origin: Vector3, inward: Vector3, height_fn: Callable,
-		d_in: Callable, mat: StandardMaterial3D) -> float:
+		d_in: Callable, mat: Material) -> float:
 	## The bridge from the map edge to the tunnel mouth, and it lives ENTIRELY OFF THE MAP - which is
 	## the driver's original sentence for it: "the transition pad would start at the very edge and
 	## continue to it". Every version that put pad on the map had to answer "what height is the pad
@@ -403,7 +417,7 @@ func _build_pad(body: StaticBody3D, origin: Vector3, inward: Vector3, height_fn:
 	body.add_child(cs)
 	return far_max
 
-func _slab(body: StaticBody3D, size: Vector3, pos: Vector3, mat: StandardMaterial3D) -> void:
+func _slab(body: StaticBody3D, size: Vector3, pos: Vector3, mat: Material) -> void:
 	## The CollisionShape3D goes DIRECTLY on the StaticBody3D, never under an intermediate node.
 	## Godot only registers shapes that are direct children of the CollisionObject3D; nesting them
 	## once silently removed every collider in the tunnel and the car fell 15 m through the floor.

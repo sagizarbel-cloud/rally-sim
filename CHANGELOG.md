@@ -20,6 +20,25 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-29, night (normal maps on SHAKEDOWN's asphalt and the start tunnel)
+
+Grep words: *asphalt looks flat*, *asphalt looks like gravel*, *tunnel is plain grey*, *start area has no texture*, *normal map asphalt*,
+*asphalt ripples like water*, *slanted lines on the tunnel wall*.
+
+sagi: "also add normal maps to the asphlat at the shakedown and to the materials at the start area".
+
+- **SHAKEDOWN's asphalt** had no picture of its own: it was a flat grey with 15 % of the gravel's stones showing through. Now
+  `assets/ground/asphalt.png` (2.5 m of rolled chippings) gives it relief, light and dark, and worn chipping tops.
+  It is only read where the road is sealed, so gravel stretches read no extra picture.
+- **The start area** was read as the pad and the tunnel behind the SHAKEDOWN start: three single colours. The pad and the roadway use
+  the asphalt picture, the walls and roof `concrete.png` (casting joints, tie holes, bubbles). `shaders/built_surface.gdshader`.
+  The finish tunnel and the calibration map's tunnel are the same build, so they changed too. Base colours, shapes and grip are unchanged.
+- Tab "Graphics ground detail" OFF turns all of it back to the plain look.
+- Found in the pictures: road dents 2 mm high made the asphalt shine like rippled water at a low angle (now 0.5 mm), and a second,
+  turned reading of the concrete drew slanted joints on the walls (now asphalt only).
+- Checked with cloud screenshots at one time of day. **Not measured: frame time on the M1**
+  (`--map=shakedown --bench "--bench-rows=baseline,GROUND"`). No drive verdict yet.
+
 ## 2026-12-29, evening (solid roof and sides; 0.9 drag and 55/45 are the defaults)
 
 Grep words: *car sinks into the ground upside down*, *roof goes through the ground*, *car can't roll*, *stuck on its roof*,
