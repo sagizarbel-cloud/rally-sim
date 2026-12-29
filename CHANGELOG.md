@@ -45,6 +45,38 @@ Grep words: *fps drop chase camera*, *plumes drop the fps*, *cockpit camera fixe
 
 ---
 
+## 2026-12-29 (the car creeps or slides while standing still)
+
+Grep words: *car can't stop on ice*, *slides standing still*, *creeps with the brake on*, *slides sideways after a spin*,
+*rolls on flat ground*.
+
+sagi on the Monte Carlo ice: "the car cant even stop on it when standing still- it just slides".
+
+- **Cause:** not low grip. Both tyre curves are rate laws, so at zero speed they give zero force: slip ratio is divided
+  by at least 2 m/s (`slip_ref_speed`) and the sideways force fades out below 1.2 m/s (`LOW_SPEED_LAT_FLOOR`). The brake
+  itself also needed the wheel to turn before it resisted. The car crept on every slope, dry road included; ice made it
+  2 to 4 times faster.
+- **Fix** (`_hold_force`, `tyre_hold`): near zero speed the contact patch sticks and the carcass stretches like a spring,
+  up to the same friction limit as the moving tyre. Brakes and rolling resistance now hold a stopped wheel at exactly zero.
+  The fade that stops the car being shoved after a slide stays; the hold takes over as it fades.
+- **Measured**, metres moved in 10 s on the Monte Carlo build, before and after: foot brake 3.05 and 0.000 pointing down
+  an icy slope, 2.52 and 0.001 standing across it, handbrake across it 2.71 and 0.000. No pedals on nearly flat road
+  1.07 and 0.000. With no pedals it still rolls down a hill (22.0 and 22.2), as a car should.
+- **Unchanged:** 0-58 km/h 2.57 and 2.58 s, 2.87 and 2.86 s. A handbrake spin stops 0.2 s sooner.
+- **Caught in testing:** the first version shook a braked car on dry road (speed reversed every tick, up to 12.7 m/s2), because
+  the slip curve and the hold both damped the locked wheel. The curve now fades as the hold takes over: 0.01 m/s2 or less.
+- **sagi drove it:** "the car now doesnt move after stopping, but it also doesnt move at all when stopping on a steep grass
+  hill, and doesnt roll with no inputs in neutral". Grep words: *stuck on a hill*, *won't roll in neutral*, *car glued after stopping*.
+  A stopped wheel no longer felt the car's own weight, so rolling resistance alone held it on any slope. The weight along the
+  wheel now counts (`t_grade`). Metres rolled in 4 s after releasing the brake on grass: 3% slope 0.00 -> 2.33, 7% 0.00 -> 3.52,
+  20% 0.00 -> 11.34, the same in gear and in neutral. With the brake held 0.00 on all of them. Under 1.5% it stays put. My first
+  test missed this because it dropped the car on the hill instead of stopping there and letting go.
+- **Front wheels flick back and forth on the handbrake** (standing on dry road, +/-1.5 rad/s, 2.4 m/s2 on the body, 0.1 mm of
+  movement): one substep of a saturated tyre threw a nearly stopped free wheel past rolling speed and back. It now uses the
+  chord slope there. 0.000 m/s2 in 8 of 8 handbrake stops on the asphalt ring and dirt circle. Side effect against hold OFF, full
+  throttle on the rally loop: 15.5 -> 15.2 km/h after 1 s, 68.2 and 68.2 after 4 s. Braking from there 23.6 -> 23.9 m.
+- Tab panel: "Standstill hold (M2)" ON/OFF for comparing.
+
 ## 2026-12-29 (punctures: the tyre leaks, folds and sinks instead of being squashed)
 
 Grep words: *squished wheel*, *oval rim on a flat*, *puncture is instant*, *no grip after a puncture*, *car pulls to the
