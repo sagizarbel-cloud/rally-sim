@@ -347,6 +347,11 @@ const WRC97_FILES := {
 @export var wheel_inertia := 1.4             # kg*m^2 per wheel (tyre + rim)
 @export var engine_inertia := 0.18           # kg*m^2 crank/driveline inertia, reflected through the gearing
 @export var slip_ref_speed := 2.0            # m/s floor for the slip-ratio denominator (low-speed stability)
+# STANDSTILL HOLD. Slip curves are RATE laws: at zero speed they give zero force, so a stopped car
+# crept on any slope whatever the brakes did. Near zero speed the contact patch sticks and the
+# carcass stretches like a spring, up to the same friction limit the moving tyre has.
+@export var tyre_hold := true
+@export var tyre_hold_stiffness := 150000.0  # N/m per tyre, carcass stiffness at the contact patch
 # --- A3 differentials: selectable per-axle type + a centre coupling for AWD ---
 # Types: 0 = OPEN (tiny parasitic friction), 1 = VISCOUS (today's model: N*m per rad/s of
 # inter-wheel speed difference), 2 = CLUTCH-PACK (Salisbury: lock capacity = preload +
@@ -561,6 +566,7 @@ class Wheel:
 	var tyre_wear := 0.0                # M7: wear 0 = new .. 1 = worn out
 	var punctured := false              # M7: blown / flat -> big grip loss
 	var tyre_grip := 1.0                # M7: temp * wear * puncture grip multiplier (folds into mu)
+	var stick := Vector2.ZERO           # standstill hold: carcass stretch (m) along / across the wheel
 	var sgrip := 1.0                    # the GROUND's grip under this wheel, resolved once per tick
 	                                    # (see _surface_grip)
 
@@ -1354,6 +1360,31 @@ func _surface_grip(w: Wheel) -> float:
 		return surface_source.grip_at(w.contact_point.x, w.contact_point.z)
 	return 1.0
 
+func _hold_force(w: Wheel, v_long: float, v_lat: float, fx_max: float, fy_max: float, delta: float) -> Vector2:
+	# Static friction of a nearly stopped tyre, as (forward, sideways) newtons. `stick` is how far
+	# the carcass is stretched from where the patch grips the ground. It winds up with patch travel,
+	# is laid down again as the wheel rolls (one relaxation length, as in B4), and can never hold
+	# more than the friction limit. It takes over exactly where the slip curves fade out, so it adds
+	# nothing above LOW_SPEED_LAT_FLOOR. Along the wheel it only acts once the brakes (or rolling
+	# resistance) hold the wheel still: a wheel free to turn cannot anchor the car lengthwise.
+	var fade := clampf(1.0 - sqrt(v_long * v_long + v_lat * v_lat) / LOW_SPEED_LAT_FLOOR, 0.0, 1.0)
+	if fade <= 0.0 or fx_max < 1.0 or fy_max < 1.0:
+		w.stick = Vector2.ZERO
+		return Vector2.ZERO
+	var held := w.omega == 0.0
+	var k := maxf(tyre_hold_stiffness, 1.0)
+	var c := 2.0 * sqrt(k * w.Fz / 9.81)          # critical damping for the mass this tyre carries
+	c = minf(c, 0.5 * w.Fz / 9.81 / delta)        # and never enough to reverse the motion in one tick
+	w.stick.x = w.stick.x + v_long * delta if held else 0.0
+	w.stick.y += v_lat * delta
+	w.stick.y -= w.stick.y * clampf(absf(w.omega) * wheel_radius * delta / maxf(sigma_lat, 0.01), 0.0, 1.0)
+	var f := Vector2(-k * w.stick.x - (c * v_long if held else 0.0), -k * w.stick.y - c * v_lat)
+	var e := sqrt(pow(f.x / fx_max, 2.0) + pow(f.y / fy_max, 2.0))
+	if e > 1.0:
+		f /= e
+		w.stick /= e                               # past the limit the patch drags along
+	return f * fade
+
 func _lat_shape(w: Wheel) -> Vector2:
 	# (By, Cy) for the surface under this wheel. Both blend on the same grip factor the longitudinal
 	# Bx uses, so the lateral curve's peak LOCATION and its post-peak SHAPE are surface properties
@@ -1997,7 +2028,14 @@ func _physics_process(delta: float) -> void:
 				i_eff += engine_inertia * ratio * ratio * sh2 * 0.5
 			# semi-implicit update: dividing by (I + dt*k_stiff) keeps the stiff low-speed spin ODE
 			# stable for ANY tyre stiffness / wheel inertia (explicit Euler chattered on light wheels)
-			w.omega = clampf(w.omega + (t_wheel - Fx * wheel_radius - t_resist) * dt_sub / (i_eff + dt_sub * k_stiff), -400.0, 400.0)
+			# Dry friction HOLDS a stopped wheel: if pads + rolling resistance can absorb everything
+			# that would turn it this substep, it stays at zero. The smooth law above needs the wheel
+			# to turn before it resists, so on its own a braked wheel crept round for ever.
+			var t_hold := t_brk + roll_resist * Fz * wheel_radius
+			if tyre_hold and absf(w.omega) < 0.6 and absf(w.omega * i_eff / dt_sub + t_wheel - Fx * wheel_radius) <= t_hold:
+				w.omega = 0.0
+			else:
+				w.omega = clampf(w.omega + (t_wheel - Fx * wheel_radius - t_resist) * dt_sub / (i_eff + dt_sub * k_stiff), -400.0, 400.0)
 			fx_sum[w] += Fx
 	_engine_rpm = _omega_e * 60.0 / TAU
 
@@ -2053,6 +2091,7 @@ func _physics_process(delta: float) -> void:
 	_sat_moment = 0.0                        # C2: re-summed from the front wheels below
 	for w in _wheels:
 		if not w.contact:
+			w.stick = Vector2.ZERO
 			continue
 		var d = info[w]
 		var fwd_v: Vector3 = d["fwd"]
@@ -2081,6 +2120,10 @@ func _physics_process(delta: float) -> void:
 		var wheel_speed := sqrt(v_long * v_long + v_lat * v_lat)
 		var lat_speed_gate := clampf(wheel_speed / LOW_SPEED_LAT_FLOOR, 0.0, 1.0)
 		var Fy := -_mf(w.alpha_rel, lat.x, lat.y, Ey, muy * Fz) * lat_speed_gate
+		if tyre_hold:
+			var h := _hold_force(w, v_long, v_lat, mux * Fz, muy * Fz, delta)
+			Fx += h.x
+			Fy += h.y
 		# elliptical combined-slip limit
 		var nx := Fx / (mux * Fz + 0.001)
 		var ny := Fy / (muy * Fz + 0.001)
