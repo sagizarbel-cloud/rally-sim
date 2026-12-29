@@ -1,6 +1,6 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-28, WRC97 v6 (a fourth car, and
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-29, gradual punctures ([P]). Before that: WRC97 v6 (a fourth car, and
 `--car=` and `--map=` to start in it), after PR 15 (wired Xbox pad and sagi's button layout, listed at the bottom).
 
 All commands run in Terminal on the Mac. `G` below is shorthand for Godot:
@@ -38,6 +38,7 @@ test branch: play `main`.
 | Both at once: WRC97 v6 on SHAKEDOWN | `"$G" --path ~/rally-sim -- --map=shakedown --car=v6` |
 | Check the code compiles (prints nothing when fine) | `./check.sh` |
 | Test the WRC97 lights (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_lights.gd` |
+| Test the punctures (prints PASS) | `"$G" --headless --fixed-fps 120 --path ~/rally-sim --script res://tests/test_puncture.gd` |
 
 ## Benchmarks (measure frame cost, nobody driving)
 
@@ -83,7 +84,7 @@ python3 tools/framelog_report.py "$HOME/Library/Application Support/Godot/app_us
 | Tab | tuning panel (first rows: map, then car model - Box car, Astra stylised, Astra WRC97, WRC97 v6; the game starts in Astra WRC97 unless `--car=` says otherwise) |
 | H | menu: map, HUD, resolution, and the tuning panel (its key can be rebound inside it) |
 | + / - | HUD bigger / smaller |
-| P | debug: puncture a tyre |
+| P | debug: a slow puncture in the next tyre, flat in about 40 s ("Puncture: time to flat" in the Tab panel). R gives fresh tyres |
 | G | all surface effects off / on |
 | J | performance read-out (fps, frame ms, plume material and size) |
 | K | dust plume material: game shader, old material, Astra |

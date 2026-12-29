@@ -20,6 +20,37 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-29 (punctures: the tyre leaks, folds and sinks instead of being squashed)
+
+Grep words: *squished wheel*, *oval rim on a flat*, *puncture is instant*, *no grip after a puncture*, *car pulls to the
+flat side*, *flat tyre look*, *leaking tyre*.
+
+sagi: "the wheel punctures are outdated, just squishing the wheel doesn't hold up anymore, it should be looking better,
+the mechanic also should be changed a bit, the tires should lose the pressure more gradually and have a bit more grip".
+
+- **Pressure is now a quantity.** A hole lets air out by the law for gas through an orifice: half gone after 15 s, 5% left
+  at 40 s (`puncture_leak_time`), empty by 50 s. A worn-through tyre empties three times faster. Before, the tyre went
+  from fine to flat in one tick.
+- **Everything follows from the air left** (`_air_share`: the load the air still carries beside the bare carcass, which is
+  10% of the stiffness, from EDC's tyre blow-out study). Grip x0.97 at half pressure, x0.93 at a quarter, **x0.70 when flat
+  (was x0.35)**. The corner sinks up to ~64 mm so the car leans 1.4 degrees, steering goes soft, and rolling drag rises from
+  0.015 to 0.15 on that wheel, which is what now pulls the car toward the flat. Temperature and wear still count on a flat tyre
+  (they were skipped).
+- **Look**: `shaders/tyre.gdshader`. The rim stays round. The tread stops at the road plane and the sidewall bulges out by
+  the height it lost; the flat stays at the bottom while the wheel turns, and cornering drags the tread sideways.
+- **HUD**: the debug panel shows the bar left, then FLAT; the tyre lamp is amber while leaking and red under 35%; the car
+  schematic fades to red. The flap sound and the thump fade in with it.
+- Measured on a flat test plane, one tyre empty, from 19 m/s (gravel grip 1.0, brake 55%): stop with a flat front
+  28.1 -> 24.8 m, flat rear 24.7 -> 26.1 m, intact 22.6 m. Full-lock left turn with a flat front 0.48-0.51 -> 0.61-0.63 g,
+  intact 0.69 g. Hands off for 4 s with a flat front left: drifts 6.4 m left (was 3.9).
+- **Trap found on the way**: with flat grip 0.60-0.65 and drag 0.20, holding the brake until all four wheels lock with a flat REAR
+  spun the car 80-115 degrees. 0.70 with 0.15 does not. If the car starts swapping ends under braking on a flat, look here.
+- An intact car is unchanged: a 15 s driven run is identical and a still is pixel-identical to main.
+- When a tyre gets a hole is unchanged: worn through, or [P]. Hard hits still do not puncture (`impact_punctures` off).
+- New test `tests/test_puncture.gd`. **Not driven yet**; M1 frame cost not measured.
+
+---
+
 ## 2026-12-28 (WRC97 v6: a fourth car, built from photos, with a closed cabin)
 
 Grep words: *back of the headlights visible in the cockpit*, *blue paint shows inside the car*, *gap between
