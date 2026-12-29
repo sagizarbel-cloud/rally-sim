@@ -56,6 +56,8 @@ const HELP := {
 	"peak_alpha_tarmac": "TYRE, LATERAL (cornering) - slip ANGLE where lateral grip peaks on asphalt. Low = tarmac bite that arrives early and lets go sharply.",
 	"peak_alpha_gravel": "TYRE, LATERAL (cornering) - slip ANGLE where lateral grip peaks on gravel. Higher than tarmac: gravel slides deeper and more progressively before letting go. This gap IS the surface difference.",
 	"Cy": "TYRE - how sharply lateral grip falls off PAST the peak on TARMAC. Lower = flatter, more forgiving when you overshoot; the tail figure is the fraction of peak grip left at huge slip angles.",
+	"Ey": "TYRE, LATERAL (cornering) - how suddenly sideways grip arrives. 0 = it builds up gradually to the peak, so the car leans into a slide. Near 0.95 = nearly all of it in the first degree or two: rails, then ice (how the car was before 2026-12-29).",
+	"splitter_area": "AERO - downforce of the front bumper's splitter, pressing on the front tyres. 0.12 balances what the rear wing's leverage takes off the front; more = more front grip at high speed.",
 	"cy_gravel": "TYRE - the same falloff shape for GRAVEL. Lower it to make slides catchable without moving where grip peaks (that is Grip peak LAT gravel). This is the knob for 'the car lets go too easily once sideways'.",
 	"trail_pneumatic": "STEERING FEEL - pneumatic trail at zero slip: how far behind the contact centre the cornering force acts. Sets how heavy the wheel gets before it goes light. This is the trail that COLLAPSES at the grip peak.",
 	"trail_mechanical": "STEERING FEEL - fixed trail from caster geometry. Unlike pneumatic trail it does NOT collapse, so it sets how much weight is left in the wheel once the front is sliding.",
@@ -69,6 +71,11 @@ const HELP := {
 	"puncture_shake": "PUNCTURE - the thump of folded rubber once per wheel turn.",
 	"sigma_lat": "TYRE - relaxation length: how far the tyre must ROLL before its lateral force builds. Bigger = the car takes a set with a beat of delay you can time a flick against; near zero = darty and instant.",
 	"com_height": "CHASSIS - centre-of-mass height. Higher = more honest body roll and weight transfer (and more roll-over risk on berms); very low corners flat but feels dead.",
+	"com_forward": "CHASSIS - how far ahead of the middle the weight sits, shown as the share of the car resting on the front axle at a standstill. More front = steadier and more understeer, less = the tail swings more easily.",
+	"wing_angle": "AERO - angle of the rear wing's blade, adjustable 0-17 deg on the real 1997 car. More angle = more load on the rear tyres. It grows with speed squared, so it is small below 100 km/h.",
+	"wing_area": "AERO - size of the rear wing. 0.41 m2 is the real one; 0 switches it off. Try 1.5 to feel what an oversized wing does.",
+	"tyre_heat_share_gravel": "TYRE - how much of the sliding work heats the tyre on dirt and gravel. The rest goes into the ground and thrown stones.",
+	"tyre_heat_share_tarmac": "TYRE - how much of the sliding work heats the tyre on asphalt. The rest goes into the road.",
 	"zeta_bump": "SUSPENSION - damping ratio in COMPRESSION. Lower lets the wheel follow the ground over bumps; too low and the car floats and pogos.",
 	"zeta_rebound": "SUSPENSION - damping ratio in EXTENSION, normally FIRMER than bump. It pulls the wheel back down after a bump without levering the body up. Too low = double bounce after crests; too high = the car jacks down over successive bumps.",
 	"knee_speed": "SUSPENSION - damper velocity where the valve blows off. Below it the damper controls body roll and pitch at full rate; above it the rate collapses so sharp hits pass through instead of spiking into the chassis.",
@@ -160,6 +167,9 @@ var _specs := [
 	["Shift light @ (M2)",   "shift_light_frac",       0.75,     1.0,   0.01, func(v): return "%d%% redline" % int(v * 100.0)],
 	["Final drive (M2)",     "final_drive",            2.5,      5.5,   0.05, func(v): return "%.2f" % v],
 	["AWD split (M2)",       "torque_split",           0.3,      0.9,   0.05, func(v): return "%d%% rear" % int(v * 100.0)],
+	["Wing angle (M2)",      "wing_angle",             0.0,     17.0,   1.0,  func(v): return "%d deg" % int(v)],
+	["Splitter (M2)",        "splitter_area",          0.0,      1.0,   0.01, func(v): return "%.2f m2" % v],
+	["Wing size (M2)",       "wing_area",              0.0,      1.5,   0.01, func(v): return "%.2f m2" % v],
 	["Aero drag (M2)",       "drag_k",                 0.05,     2.5,   0.05, func(v): return "%.2f" % v],
 	# slip-ratio drivetrain feel (M2)
 	# A3 differentials: type per axle + its parameters + the AWD centre coupling
@@ -206,6 +216,7 @@ var _specs := [
 	["Grip peak LAT tarmac (M2)","peak_alpha_tarmac", 4.0,     16.0,  0.5,  func(v): return "%.1f deg" % v],
 	["Grip peak LAT gravel (M2)","peak_alpha_gravel", 6.0,     24.0,  0.5,  func(v): return "%.1f deg" % v],
 	["Lat curve shape tarmac (M2)","Cy",           1.05,     1.70, 0.05, func(v): return "C %.2f (tail %.2f)" % [v, sin(v * PI * 0.5)]],
+	["Lat grip build-up (M2)","Ey",                -1.0,     0.95, 0.05, func(v): return "%.2f" % v],
 	["Lat curve shape gravel (M2)","cy_gravel",    1.05,     1.70, 0.05, func(v): return "C %.2f (tail %.2f)" % [v, sin(v * PI * 0.5)]],
 	["Relaxation length (M2)","sigma_lat",              0.10,     1.20, 0.05, func(v): return "%.2f m" % v],
 	["Trail pneumatic (M2)", "trail_pneumatic",        0.0,      0.08, 0.005, func(v): return "%.1f cm" % (v * 100.0)],
@@ -213,7 +224,8 @@ var _specs := [
 	["Steering ratio (M2)",  "steer_ratio",            8.0,     24.0,  0.5,  func(v): return "%.1f:1" % v],
 	["Steer response (M2)",  "steer_filter_tau",       0.0,      0.20, 0.005, func(v): return ("RAW" if v < 0.0001 else "%.3f s" % v)],
 	["Steer torque gain (M2)","sat_gain",              0.0,      2.0,  0.1,  func(v): return "%.1fx" % v],
-	["CoM height (M2)",      "com_height",             -0.60,    -0.10, 0.01, func(v): return "%.2f m" % v],
+	["CoM height (M2)",      "com_height",             -0.60,     0.20, 0.01, func(v): return "%.2f m" % v],
+	["CoM forward (M2)",     "com_forward",            -0.30,     0.30, 0.01, func(v): return "%d%% front" % roundi(50.0 + 100.0 * v / vehicle.wheelbase)],
 	["Damping bump (M2)",    "zeta_bump",              0.15,     1.30, 0.05, func(v): return "%.2f zeta" % v],
 	["Damping rebound (M2)", "zeta_rebound",           0.15,     1.60, 0.05, func(v): return "%.2f zeta" % v],
 	["Damper knee (M2)",     "knee_speed",             0.02,     0.40, 0.01, func(v): return "%.2f m/s" % v],
@@ -268,12 +280,14 @@ var _specs := [
 	# drives chassis_mass, NOT the RigidBody's `mass`: chassis_mass is the single authority the
 	# suspension, roll gradient, tyre load reference and rolling resistance all read (the body's
 	# mass follows it in _derive_setup). Pointing this row at `mass` desynced the two.
-	["Car weight",           "chassis_mass",         700.0,   2500.0,   25.0, func(v): return "%d kg" % int(v)],
+	["Car weight",           "chassis_mass",         700.0,   2500.0,   10.0, func(v): return "%d kg" % int(v)],
 	["Grip - lateral",       "mu_lat",                 0.6,      2.2,   0.05, func(v): return "%.2f" % v],
 	["Grip - longitudinal",  "mu_long",                0.6,      2.6,   0.05, func(v): return "%.2f" % v],
 	# tyre thermal + wear + puncture (M7)
 	["Optimal tyre temp",    "optimal_temp",          50.0,    120.0,   5.0,   func(v): return "%d C" % int(v)],
 	["Tyre heat rate",       "tyre_heat_rate",     0.00005,  0.0015, 0.00005, func(v): return "%.5f" % v],
+	["Tyre heat share gravel", "tyre_heat_share_gravel", 0.0,   1.0,   0.05,  func(v): return "%d%%" % roundi(v * 100.0)],
+	["Tyre heat share tarmac", "tyre_heat_share_tarmac", 0.0,   1.0,   0.05,  func(v): return "%d%%" % roundi(v * 100.0)],
 	["Tyre cool rate",       "tyre_cool_rate",       0.01,     0.20,   0.01,  func(v): return "%.2f" % v],
 	["Tyre wear rate",       "tyre_wear_rate",        0.0,     0.02,   0.001, func(v): return "%.3f" % v],
 	["Worn grip",            "worn_grip",             0.40,     1.0,    0.05,  func(v): return "%.2f" % v],
@@ -506,7 +520,12 @@ func _livery_row(vbox: VBoxContainer) -> void:
 ## CoM back where the OTHER model's ground was.
 func _on_car_model(idx: int) -> void:
 	var c0: float = vehicle.com_height
+	var was: int = vehicle.body_profile
 	vehicle.set_car_model(idx)
+	if vehicle.body_profile != was:            # a different car: Reset goes to ITS weight, wing and diff
+		for k in vehicle.WRC97_LIVE:
+			if _defaults.has(k):
+				_defaults[k] = vehicle.get(k)
 	if _defaults.has("com_height"):
 		_defaults["com_height"] = float(_defaults["com_height"]) + (float(vehicle.com_height) - c0)
 

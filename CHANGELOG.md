@@ -40,14 +40,99 @@ the mechanic also should be changed a bit, the tires should lose the pressure mo
   the height it lost; the flat stays at the bottom while the wheel turns, and cornering drags the tread sideways.
 - **HUD**: the debug panel shows the bar left, then FLAT; the tyre lamp is amber while leaking and red under 35%; the car
   schematic fades to red. The flap sound and the thump fade in with it.
-- Measured on a flat test plane, one tyre empty, from 19 m/s (gravel grip 1.0, brake 55%): stop with a flat front
-  28.1 -> 24.8 m, flat rear 24.7 -> 26.1 m, intact 22.6 m. Full-lock left turn with a flat front 0.48-0.51 -> 0.61-0.63 g,
-  intact 0.69 g. Hands off for 4 s with a flat front left: drifts 6.4 m left (was 3.9).
-- **Trap found on the way**: with flat grip 0.60-0.65 and drag 0.20, holding the brake until all four wheels lock with a flat REAR
-  spun the car 80-115 degrees. 0.70 with 0.15 does not. If the car starts swapping ends under braking on a flat, look here.
+- Measured on a flat test plane with PR 18's car, one tyre empty, a scripted driver keeping it straight, stop from 19 m/s (gravel
+  grip 1.0, brake 55%): flat front 30.8 -> 27.3 m, flat rear 26.8 -> 22.4 m, intact 23.0 m. The steering it needs is under 1% of
+  lock at a steady 19 m/s and up to 11% under braking. With NO steering at all the pull builds up: 13 m (front) to 41 m (rear)
+  sideways after 4 s.
+- **Trap found on the way** (on the car before PR 18): with flat grip 0.60-0.65 and drag 0.20, locking all four wheels with a flat REAR
+  spun the car 80-115 degrees. If the car swaps ends under braking on a flat, look at those two first.
 - An intact car is unchanged: a 15 s driven run is identical and a still is pixel-identical to main.
 - When a tyre gets a hole is unchanged: worn through, or [P]. Hard hits still do not puncture (`impact_punctures` off).
 - New test `tests/test_puncture.gd`. **Not driven yet**; M1 frame cost not measured.
+
+## 2026-12-29, later (understeer at speed, sudden rear slides, no Scandinavian flick: the sideways grip curve)
+
+Grep words: *very understeery*, *understeers at high speed*, *back breaks loose and slides so much*, *cannot control the
+slide*, *Scandinavian flick only with the handbrake*, *FWD impossible to turn*, *steering does not have the full range*.
+
+sagi's drive: "it felt very understeery and when the back broke loose it would slide so much i couldnt control it", "specially
+on FWD its almost impossible to swing the car or turn at speed". 55/45 and drag 0.9 felt better. That was most likely the car
+from BEFORE the entry below (the Monte Carlo play folder never had it); it measures the same fault with and without that entry.
+
+- **Cause: `Ey` 0.97.** The curve peaked at 16 deg on gravel only on paper: 86% of all sideways grip was there at ONE degree.
+  So the front was used up with a touch of steering (more lock did nothing: understeer), the rear ran at 1 deg as if on rails, and
+  past that there was nothing left to warn or hold: a sudden slide. There since B4 (2026-08-13), under every car.
+  Now `Ey` 0: 18% at 1 deg, 62% at 4, 90% at 8, same peak, same total grip. Slider "Lat grip build-up", 0.95 is about the old car.
+- **Opposite lock was cut with speed** (28 of 34 deg at 80 km/h) exactly when a slide needs it. The range is now measured from the
+  direction of travel, so steering into a slide reaches the rack's stop. Steering into a corner is unchanged.
+- **Centre diff softer**, 120/60 to 20/20. The first value cured the rear heat but dragged slides on. Rear tyre at 90/10 is
+  still only 28 C after 8 s on gravel (139 C with no coupling and the old heat).
+- **FWD mode carried 70% on the front** after the entry below (66% before it), now 63%.
+- **Splitter** added: it cancels what the wing's leverage takes off the front. Only 7 kg at 100 km/h. Front aero was NOT the cause.
+
+Scripted keyboard driver on gravel, no handbrake:
+
+| | before both entries | the entry below | now |
+|---|---|---|---|
+| flick at 90 km/h, biggest slide, AWD | 1 deg | 4 deg | 23 deg |
+| same, FWD | 8 deg | 5 deg | 22 deg |
+| same, RWD | 0 deg | 0 deg | 20 deg |
+| AWD, catching a 40 deg slide at 80 km/h | 2.1 s | 4.0 s | 2.2 s |
+| steady cornering at 130 km/h, full lock | 0.7 g | 0.7 g | 0.7 g |
+
+(The flick: steer away 0.6 s, lift, turn in with a dab of brake, then power and catch. All were caught.) So a deep slide is no EASIER to
+catch than on the old car; what changed is that it builds up and can be started on purpose. Total grip in long fast corners is
+unchanged. Every car gets the new curve, box car included, so old cornering baselines no longer compare. **Not driven yet.**
+
+---
+
+## 2026-12-29 (the WRC97 gets a real car's weight, a working wing, a centre diff and honest tyre heat)
+
+Grep words: *rear tyres heat up very fast*, *90/10 split*, *back tyres overheating*, *tyres lose grip too often*,
+*throwing it around feels lacking*, *wing does nothing*, *weight not pressing the rear*, *car rolls over*.
+
+sagi's drive: "the feel of throwing it around is a bit lacking", "when putting all the power to the back diff
+90/10 the back just heats up very fast", and asked how accurate the weight ratios are. They were not:
+
+| | was | now | real 1997 car |
+|---|---|---|---|
+| weight | 1250 kg | 1380 kg | 1230 kg minimum + ~150 kg crew |
+| centre of mass above the road | **0.20 m** (below the wheel centres) | 0.45 m | not published, 0.45 is an estimate |
+| front / rear at rest | 50 / 50 | 54 / 46 | not published; a road WRX weighs 58 / 42 |
+| yaw inertia | 2288 kg m2 (a box filled evenly to both bumpers) | 2177 | not published |
+| front share in full braking, measured | 56% | 66% | |
+| rear wing | **none**: M13 was never built, the wing was only a model | 22 kg at 100 km/h, 89 kg at 200 | 0-17 deg blade, no figures published |
+| centre diff in AWD | nothing tying the axles | coupled, 120 N.m per rad/s + 60 | electro-hydraulic, often locked (evo) |
+| engine | 500 N.m, about 380 hp at the limiter | **not changed** | 470 N.m, 300-310 hp |
+
+**Why the rear cooked.** Full throttle, part lock, 90/10, 8 s from 40 km/h, hottest rear tyre (headless):
+
+| only this changed | gravel | asphalt |
+|---|---|---|
+| nothing (the old car) | 139 C | 124 C |
+| weight | 149 C | 106 C |
+| wing | 141 C | 125 C |
+| centre diff | 61 C | 30 C |
+| tyre heat share | 56 C | 70 C |
+| all of them | 23 C | 22 C |
+
+So it was NOT mainly weight or the wing. Held for 20 s the old car reached 346 C and passed 85 C after 4.7 s.
+Two real faults: a 90% split with no coupling sends the torque to spinning tyres whatever they do with it, and
+the tyre took 100% of the sliding work as heat, where about half goes into the road (gravel share 0.3, an estimate).
+
+- `WRC97_LIVE` in `vehicle_m2.gd` holds the profile. It is applied when the car TYPE changes, so slider edits survive
+  a body swap (Astra to v6). **Box car and Astra stylised keep the old values**; a box-car run is identical to
+  the previous build with the tyre model off. The heat share applies to every car.
+- **The wing** (`_apply_aero`) pushes at the wing itself, behind the rear axle, and uses only the air that meets the
+  blade square on, so at 45 deg of slide it has half its load. The body's own rear lift (7 kg at 100 km/h) works
+  against it. Honest size: it matters on fast stretches, not in hairpins.
+- **Asphalt smoke** thresholds moved with the heat (110/165 C to 65/92.5 C), so the same slide smokes at the same moment.
+- **The grip curves were checked and left alone**: past the peak they keep 90-98% of full grip on gravel.
+- **It can roll over now.** On the test driver it happened once, off the road: over a bank at 125 km/h beside the
+  asphalt ring. With the old 0.20 m centre of mass that was nearly impossible.
+- Slower off the line because it is heavier: 0-100 km/h 5.2 s to 5.7 s, speed after 45 s 235 to 233 km/h.
+- New Tab sliders: CoM forward, Wing angle, Wing size, Tyre heat share gravel / tarmac. `tests/test_wrc97_handling.gd`.
+- **Not driven yet**: feel is sagi's to judge.
 
 ---
 

@@ -1,7 +1,9 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-29, gradual punctures ([P]). Before that: liveries for WRC97 v6
-(`--livery=`), looks (Tab: Graphics ground detail, Paint flakes, Paint mirror; bench row `GROUND`), wheel tracks on SHAKEDOWN (Tab: Stage track grip), SHAKEDOWN pace notes regraded, after PR 16 (WRC97 v6, `--car=` and `--map=`) and PR 15 (wired Xbox pad and sagi's button layout, listed at the bottom).
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-29, gradual punctures (PR 19: [P], one new test,
+Tab sliders "Puncture:"), after WRC97 weight, wing, tyre heat and sideways grip (PR 18: one new
+test, new Tab sliders), after PR 17: liveries for WRC97 v6 (`--livery=`), looks (Tab: Graphics ground detail, Paint flakes, Paint mirror;
+bench row `GROUND`), wheel tracks on SHAKEDOWN (Tab: Stage track grip), SHAKEDOWN pace notes regraded.
 
 All commands run in Terminal on the Mac. `G` below is shorthand for Godot:
 
@@ -24,8 +26,8 @@ Paste that line once per Terminal window, or type the full path each time.
 | Bring them back | `git stash pop` (`git stash list` shows what's parked) |
 | Undo the whitespace change `--import` leaves in vehicle_m2.gd | `git checkout scripts/vehicle_m2.gd` |
 
-The current test branch is **`claude/project-thread-dabmsg`** (WRC97 v6). Once its PR is merged there is no
-test branch: play `main`.
+To test drive: **`claude/project-thread-qxt22v`** (WRC97 weight, wing, tyre heat, PR 18). Once it is
+merged, play `main`.
 
 ## Run the game
 
@@ -38,6 +40,7 @@ test branch: play `main`.
 | Both at once: WRC97 v6 on SHAKEDOWN | `"$G" --path ~/rally-sim -- --map=shakedown --car=v6` |
 | WRC97 v6 in a given livery | `"$G" --path ~/rally-sim -- --car=v6 --livery=555` (or `works` = 1998 Monte Carlo, the default; `plain` = no stickers) |
 | Check the code compiles (prints nothing when fine) | `./check.sh` |
+| Test the WRC97's weight, wing and tyre heat (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_handling.gd` |
 | Test the WRC97 lights (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_lights.gd` |
 | Test the punctures (prints PASS) | `"$G" --headless --fixed-fps 120 --path ~/rally-sim --script res://tests/test_puncture.gd` |
 
@@ -75,7 +78,7 @@ python3 tools/framelog_report.py "$HOME/Library/Application Support/Godot/app_us
 | Shift | clutch (manual-clutch mode) |
 | I | ignition (restart a stalled engine) |
 | T | drive mode |
-| 1 / 2 / 3 | diff presets: open / viscous / rally |
+| 1 / 2 / 3 | diff presets: open / viscous / rally. The WRC97 starts with its centre diff coupled; 1 and 2 let the axles run free, 3 couples them again |
 | R | restart from the start line (fresh tyres). On a stage, going 12 m off the road puts you back on it by itself |
 | B | next circuit / stage: dirt circle, rally loop, asphalt ring, SHAKEDOWN |
 | C | camera: chase, cockpit, dash, hood |
