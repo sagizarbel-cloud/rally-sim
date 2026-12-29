@@ -265,14 +265,19 @@ func colour_at(x: float, z: float) -> Color:
 	for a in areas:
 		if a.in_area(x, z) and a.has_method("colour_at"):
 			return a.colour_at(x, z) as Color
-	var c: Color = Color(stage.grass_color).lerp(Color(stage.road_color), stage._road_t(x, z))
-	c = c.lerp(Color(stage.patch_color), 1.0 - patch_factor(x, z))
+	var b := blend_at(x, z)
+	var c: Color = Color(stage.grass_color).lerp(Color(stage.road_color), b.x)
+	c = c.lerp(Color(stage.patch_color), b.y)
+	return c.lerp(Color(stage.asphalt_color), b.z)
+
+func blend_at(x: float, z: float) -> Vector3:
+	# The starting map's blend, each laid over the last: rally loop dirt over grass, the centre patch's dirt
+	# over that, asphalt over all. The ground's colour and its stones, tufts and chippings both come from it.
 	var ad: float = stage._asphalt_dist(x, z)
 	var w := float(stage.asphalt_width) * 0.5
 	var ta := 1.0 - smoothstep(w, w + 1.5, ad)                # crisp asphalt edge
-	c = c.lerp(Color(stage.asphalt_color), ta)
 	if x >= float(stage.strip_x0) and x <= float(stage.strip_x1):
 		var hw := float(stage.strip_hw)
 		var ts := 1.0 - smoothstep(hw, hw + 3.5, absf(z))
-		c = c.lerp(Color(stage.asphalt_color), ts)
-	return c
+		ta = 1.0 - (1.0 - ta) * (1.0 - ts)
+	return Vector3(stage._road_t(x, z), 1.0 - patch_factor(x, z), ta)

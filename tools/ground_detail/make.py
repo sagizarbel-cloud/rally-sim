@@ -7,7 +7,8 @@ Each picture tiles without a seam and holds four numbers per pixel, all from one
   B     how light or dark the surface is there (0.5 = the ground's own colour)
   A     height (0 = lowest)
 gravel.png is 4 m of packed gravel road, verge.png 4 m of short grass and needles, asphalt.png 2.5 m of rolled
-chippings, concrete.png 4 m of cast wall. All 1024 pixels. In concrete.png the slopes run along and up the wall."""
+chippings, concrete.png 4 m of cast wall, bark.png 1 m of trunk. All 1024 pixels. In concrete.png and
+bark.png the slopes run along and up."""
 import sys
 import numpy as np, cv2
 N, M = 1024, 4.0                     # pixels, metres
@@ -162,8 +163,31 @@ def concrete():
     save("assets/ground/concrete.png", wrap_blur(h, .7), tone, .35)
 
 
+def bark():
+    """1 m of trunk: long plates with deep cracks between them, running up the picture"""
+    scale(1.0)
+    up = lambda s, along: cv2.resize(wrap_blur(rng.standard_normal((N // along, N)).astype(np.float32), s), (N, N))
+    tall = lambda s, along: blend_ends(up(s, along))
+    a, b = tall(14, 8), tall(5, 6)
+    a, b = a / a.std(), b / b.std()
+    plate = np.clip(np.abs(a + b * .35) * 1.5, 0, 1) ** .6                  # cracks where the noise crosses zero
+    h = plate * .016 + noise(5) * .0012 + b * .0010
+    tone = (plate - plate.mean()) * .30 + noise(3) * .03
+    save("assets/ground/bark.png", h.astype(np.float32), tone.astype(np.float32), 1.5)
+
+
+def blend_ends(a):
+    """makes a picture that was stretched upward tile again, by fading its last fifth into what comes before its start"""
+    k = N // 5
+    t = np.linspace(0, 1, k, dtype=np.float32)[:, None]
+    out = a.copy()
+    out[-k:] = a[-k:] * np.sqrt(1 - t) + np.flipud(a[:k]) * np.sqrt(t)
+    return out
+
+
 if __name__ == "__main__":
     gravel()
     verge()
     asphalt()
     concrete()
+    bark()

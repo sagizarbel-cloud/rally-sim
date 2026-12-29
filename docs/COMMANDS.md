@@ -1,7 +1,8 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-29, normal maps on SHAKEDOWN's
-asphalt and start tunnel (PR 26: Tab "Graphics ground detail" covers them too),
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-29, normal maps on the
+whole starting map (Tab "Graphics ground detail" turns them off too), after normal maps on SHAKEDOWN's asphalt and
+start tunnel (PR 26),
 after cockpit steering wheel
 turns 544 deg each way (one new test, Tab "Steering ratio" now also turns the wheel), after pace notes on stages
 (PR 22: what each word means is at the bottom of this file, one new test), after solid roof and sides,
@@ -32,7 +33,7 @@ Paste that line once per Terminal window, or type the full path each time.
 | Bring them back | `git stash pop` (`git stash list` shows what's parked) |
 | Undo the whitespace change `--import` leaves in vehicle_m2.gd | `git checkout scripts/vehicle_m2.gd` |
 
-To test: `claude/project-thread-vwpjg0` (PR 26, asphalt and tunnel normal maps). Once it is merged, play `main`.
+To test: `claude/project-thread-vwpjg0` (normal maps on the whole starting map; run the import once first). Once it is merged, play `main`.
 
 ## Run the game
 

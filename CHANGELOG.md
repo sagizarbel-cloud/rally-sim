@@ -20,6 +20,25 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-29, night (normal maps on the whole starting map)
+
+Grep words: *starting map looks flat*, *rally loop has no stones*, *dirt circle flat colour*, *grass is one colour*, *drag strip plain*,
+*guard rail flat*, *ground darker with a custom shader*.
+
+sagi, about the SHAKEDOWN entry below: "i meant the starting map where the dirt loop is, all of it should have normal maps also".
+
+- **Ground:** the rally loop and dirt circle show stones, the grass tufts, the asphalt ring and drag strip chippings. Same pictures as SHAKEDOWN.
+  `shaders/stage_ground.gdshader` reads only the pictures of the surfaces a pixel shows; how much of each comes from `GroundMap.blend_at()`,
+  which the ground's colour now comes from too. The dirt circle's ruts still darken, and their stones are pressed flat.
+- **The worn line** on the rally loop keeps its colour and shows the road's stones at a third of their height.
+- **Props:** bark on the trunks (`bark.png`, new), leaves on the crowns, light relief on posts, poles and gates, and the guard rail is lit as a W beam.
+  `scripts/surfaces.gd` makes these materials.
+- Shapes, grip and base colours are unchanged. Tab "Graphics ground detail" OFF gives the old picture: compared pixel by pixel on the rally loop,
+  the grove and the drag strip, at most 2 of 255 levels apart. It is a global shader value now, `ground_detail` in `project.godot`.
+- **Trap:** a custom shader lights with Lambert unless it says `diffuse_burley`, which StandardMaterial3D uses. Without it the sunlit ground came
+  out up to 18 levels darker at low angles. The tunnel shader from PR 26 had the same fault, and less sheen than before; both fixed here.
+- **Not measured: frame time on the M1.** `--bench` only drives SHAKEDOWN, so compare fps on this map with Ground detail ON and OFF. No drive verdict yet.
+
 ## 2026-12-29, night (normal maps on SHAKEDOWN's asphalt and the start tunnel)
 
 Grep words: *asphalt looks flat*, *asphalt looks like gravel*, *tunnel is plain grey*, *start area has no texture*, *normal map asphalt*,

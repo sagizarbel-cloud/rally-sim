@@ -239,16 +239,14 @@ func _build_visual() -> void:
 	_mm = MultiMeshInstance3D.new()
 	_mm.name = "WearOverlay"
 	_mm.multimesh = mm
-	var mat := StandardMaterial3D.new()
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.vertex_color_use_as_albedo = true
 	# SHADED, not unshaded: the terrain underneath is lit by the sun and the time-of-day cycle, so
 	# an unshaded overlay drifts out of step with it - the worn line keeps its noon brightness at
 	# dusk and reads as a glowing stripe at night, instead of darkening with the ground it is
 	# painted on. It also has to match the dust thrown off it, which is shaded for the same reason.
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/worn_line.gdshader")
+	mat.set_shader_parameter("gravel_tex", load("res://assets/ground/gravel.png"))
 	mat.render_priority = -1              # under the effect particles, so neither flickers over the other
-	mat.albedo_color = Color.WHITE
 	_mm.material_override = mat
 	_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_mm)
