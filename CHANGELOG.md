@@ -40,7 +40,13 @@ sagi on the Monte Carlo ice: "the car cant even stop on it when standing still- 
 - **Unchanged:** 0-58 km/h 2.57 and 2.58 s, 2.87 and 2.86 s. A handbrake spin stops 0.2 s sooner.
 - **Caught in testing:** the first version shook a braked car on dry road (speed reversed every tick, up to 12.7 m/s2), because
   the slip curve and the hold both damped the locked wheel. The curve now fades as the hold takes over: 0.01 m/s2 or less.
-- Tab panel: "Standstill hold (M2)" ON/OFF for comparing. Feel not yet driven.
+- **sagi drove it:** "the car now doesnt move after stopping, but it also doesnt move at all when stopping on a steep grass
+  hill, and doesnt roll with no inputs in neutral". Grep words: *stuck on a hill*, *won't roll in neutral*, *car glued after stopping*.
+  A stopped wheel no longer felt the car's own weight, so rolling resistance alone held it on any slope. The weight along the
+  wheel now counts (`t_grade`). Metres rolled in 4 s after releasing the brake on grass: 3% slope 0.00 -> 2.33, 7% 0.00 -> 3.52,
+  20% 0.00 -> 11.34, the same in gear and in neutral. With the brake held 0.00 on all of them. Under 1.5% it stays put. My first
+  test missed this because it dropped the car on the hill instead of stopping there and letting go.
+- Tab panel: "Standstill hold (M2)" ON/OFF for comparing.
 
 ## 2026-12-28 (Pace notes on SHAKEDOWN: hairpin shown 1.5 km early, silence before it, grades too generous)
 

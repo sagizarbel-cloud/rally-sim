@@ -2089,7 +2089,14 @@ func _physics_process(delta: float) -> void:
 			# that would turn it this substep, it stays at zero. The smooth law above needs the wheel
 			# to turn before it resists, so on its own a braked wheel crept round for ever.
 			var t_hold := t_brk + roll_resist * Fz * wheel_radius
-			if tyre_hold and absf(w.omega) < 0.6 and absf(w.omega * i_eff / dt_sub + t_wheel - Fx * wheel_radius) <= t_hold:
+			# On a hill the car's own weight tries to roll the wheel. Counting it here is what lets a
+			# stopped car roll away as soon as the pedals are released: rolling resistance alone only
+			# holds slopes gentler than roll_resist (1.5%).
+			var t_grade := 0.0
+			if info.has(w):
+				var fw: Vector3 = info[w]["fwd"]
+				t_grade = -fw.y / maxf(w.contact_normal.y, 0.1) * Fz * wheel_radius
+			if tyre_hold and absf(w.omega) < 0.6 and absf(w.omega * i_eff / dt_sub + t_wheel + t_grade - Fx * wheel_radius) <= t_hold:
 				w.omega = 0.0
 			else:
 				w.omega = clampf(w.omega + (t_wheel - Fx * wheel_radius - t_resist) * dt_sub / (i_eff + dt_sub * k_stiff), -400.0, 400.0)
