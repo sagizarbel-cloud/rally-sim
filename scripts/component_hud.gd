@@ -1,7 +1,7 @@
 extends Control
 ## Player-facing component overlay (top-right): a clean top-down schematic of the drivetrain.
 ## Wheels + engine are coloured by temperature (blue cold -> green -> yellow -> orange -> red hot;
-## RED = punctured tyre), tyres darken from the bottom with wear. Axle lines + a spine + diff marks
+## fading to RED as a punctured tyre empties), tyres darken from the bottom with wear. Axle lines + a spine + diff marks
 ## show the drivetrain, with the DRIVEN axles/diffs highlighted for the current mode (AWD/RWD/FWD).
 ## No panel background / title / body outline - kept minimal. Separate from the debug/tuning text HUD.
 
@@ -22,9 +22,7 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	queue_redraw()
 
-func _temp_color(temp: float, punctured: bool) -> Color:
-	if punctured:
-		return Color(0.92, 0.12, 0.12)
+func _temp_color(temp: float) -> Color:
 	var first: float = STOPS[0][0]
 	if temp <= first:
 		return STOPS[0][1]
@@ -85,7 +83,7 @@ func _draw() -> void:
 	# engine square at the nose
 	var es := 18.0
 	var er := Rect2(cx - es * 0.5, topY - 4.0, es, es)
-	draw_rect(er, _temp_color(etemp, false))
+	draw_rect(er, _temp_color(etemp))
 	draw_rect(er, Color(0, 0, 0, 0.45), false, 1.0)
 
 	# four wheels, centred on the axle ends
@@ -93,7 +91,10 @@ func _draw() -> void:
 	for i in range(4):
 		var w = wheels[i]
 		var r := Rect2(wc[i] - Vector2(ww * 0.5, wl * 0.5), Vector2(ww, wl))
-		draw_rect(r, _temp_color(w.temp, w.punctured))
+		var col := _temp_color(w.temp)
+		if w.punctured:                          # clearly marked from the first second, full red when flat
+			col = col.lerp(Color(0.92, 0.12, 0.12), lerpf(1.0, 0.45, w.pressure))
+		draw_rect(r, col)
 		var wf: float = clampf(w.tyre_wear, 0.0, 1.0)
 		if wf > 0.01:
 			draw_rect(Rect2(r.position + Vector2(0, wl * (1.0 - wf)), Vector2(ww, wl * wf)), Color(0.03, 0.03, 0.03, 0.5))
