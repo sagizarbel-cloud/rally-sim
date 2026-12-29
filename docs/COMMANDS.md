@@ -1,7 +1,9 @@
 # Commands you should know
 
 **Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-29, normal maps on SHAKEDOWN's
-asphalt and start tunnel (PR 26: Tab "Graphics ground detail" covers them too), after pace notes on stages
+asphalt and start tunnel (PR 26: Tab "Graphics ground detail" covers them too),
+after cockpit steering wheel
+turns 544 deg each way (one new test, Tab "Steering ratio" now also turns the wheel), after pace notes on stages
 (PR 22: what each word means is at the bottom of this file, one new test), after solid roof and sides,
 0.9 drag and 55/45 as defaults (one new test), after dust trim in the chase view (PR 21: plume bench rows,
 Tab "Chase view dust trim"), after gradual punctures (PR 19: [P], one new test,
@@ -46,6 +48,7 @@ To test: `claude/project-thread-vwpjg0` (PR 26, asphalt and tunnel normal maps).
 | Test the pace notes on roads of known shape (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_pace_notes.gd` |
 | Test the WRC97's weight, wing and tyre heat (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_handling.gd` |
 | Test that every car lands on its roof and sides (prints PASS) | `"$G" --headless --path ~/rally-sim --fixed-fps 120 --script res://tests/test_car_collision.gd` |
+| Test how far the cockpit steering wheel turns (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_steering_wheel.gd` |
 | Test the WRC97 lights (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_lights.gd` |
 | Test the punctures (prints PASS) | `"$G" --headless --fixed-fps 120 --path ~/rally-sim --script res://tests/test_puncture.gd` |
 

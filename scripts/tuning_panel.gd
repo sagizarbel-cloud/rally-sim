@@ -61,7 +61,7 @@ const HELP := {
 	"cy_gravel": "TYRE - the same falloff shape for GRAVEL. Lower it to make slides catchable without moving where grip peaks (that is Grip peak LAT gravel). This is the knob for 'the car lets go too easily once sideways'.",
 	"trail_pneumatic": "STEERING FEEL - pneumatic trail at zero slip: how far behind the contact centre the cornering force acts. Sets how heavy the wheel gets before it goes light. This is the trail that COLLAPSES at the grip peak.",
 	"trail_mechanical": "STEERING FEEL - fixed trail from caster geometry. Unlike pneumatic trail it does NOT collapse, so it sets how much weight is left in the wheel once the front is sliding.",
-	"steer_ratio": "STEERING FEEL - steering ratio (wheel turns : road-wheel turns). Higher = slower rack and a lighter reported torque.",
+	"steer_ratio": "STEERING FEEL - steering ratio (wheel turns : road-wheel turns). Higher = the cockpit wheel turns further for the same lock, and a lighter reported torque. The car itself steers the same.",
 	"steer_filter_tau": "STEERING FEEL - how fast the steering system itself can respond (seconds). A real column, rack and pair of arms cannot follow an 8 ms load spike, so this filters impulses out while leaving steady cornering torque untouched. 0 = raw per-tick moment, for A/B.",
 	"sat_gain": "STEERING FEEL - output scaling on the reported steering torque. 0 = signal off; this is display/rumble scaling only and does not change how the car drives.",
 	"puncture_leak_time": "PUNCTURE - seconds from the hole to a flat tyre. It loses the first half quickly and the last third slowly. A worn-through tyre goes three times faster.",

@@ -295,7 +295,7 @@ const WORKS_BLUE := Color(0.01, 0.30, 0.60)   # the works cars' darker blue, und
 # A signal that only rises with cornering load carries no warning at all.
 @export var trail_pneumatic := 0.03         # m, trail at zero slip (collapses toward 0 at the peak)
 @export var trail_mechanical := 0.02        # m, fixed trail from caster geometry
-@export var steer_ratio := 15.0             # steering ratio (wheel:road-wheel), divides wheel torque into rack torque
+@export var steer_ratio := 16.0             # steering ratio (wheel:road-wheel): divides wheel torque into rack torque, and turns the cockpit wheel
 @export var sat_gain := 1.0                 # output scaling for the reported signal (0 = off)
 # C2 REVISION: a steering system cannot transmit a one-tick impulse to the driver's hands. The
 # column, rack and the driver's arms all have rotational inertia, so an 8 ms load spike is a tiny
@@ -441,6 +441,9 @@ const WORKS_BLUE := Color(0.01, 0.30, 0.60)   # the works cars' darker blue, und
 @export var steer_return_rate := 4.5
 @export var steer_analog_rate := 12.0        # gamepad stick: near-direct mapping (the stick's own motion smooths it)         # centering speed when no steer key is held
 @export var steer_speed_falloff := 0.35
+# How fast hands can spin the cockpit wheel. Visual only: the tyres never wait for it. It matters on a
+# stick, which goes lock to lock in 0.17 s and would turn the rim too far per frame to look like turning.
+@export var steer_wheel_max_rate := 1500.0   # deg/s
 
 # --- Virtual pedals (input shaping): a binary key ramps like a real foot; an analog trigger bypasses it ---
 @export var throttle_rise_time := 0.18       # s for the throttle pedal to travel 0->1 on a held key
@@ -486,7 +489,8 @@ var _prev_vel := Vector3.ZERO       # M8: last frame's velocity, for impact dete
 var _steer := 0.0                 # smoothed steering (-1..1); keyboard ramps toward the key target
 var _throttle_pedal := 0.0        # virtual throttle pedal (0..1), shaped from the binary key
 var _brake_pedal := 0.0           # virtual brake pedal (0..1)
-var _steer_wheel: Node3D          # cockpit steering wheel (spins with steering input)
+var _steer_wheel: Node3D          # cockpit steering wheel (geared to the front wheels by steer_ratio)
+var _steer_wheel_angle := 0.0     # rad from straight ahead, + = left; goes past a full turn, which rotation.z read back may not
 const MeshMerge := preload("res://scripts/mesh_merge.gd")
 const CarImport := preload("res://scripts/car_model_import.gd")
 var _static_parts: Array = []     # opaque shell + cockpit pieces, merged into one mesh once built
@@ -1818,8 +1822,11 @@ func _physics_process(delta: float) -> void:
 			var travel := atan2(-front.dot(global_transform.basis.x), front.dot(nose))   # + = to the left, as steer_in
 			steer_range = minf(steer_range + maxf(travel * signf(steer_in), 0.0), lock)
 	var steer_angle := steer_range * steer_in
+	# The cockpit wheel is geared to the front wheels like a real rack, so it shows the lock they really have:
+	# 544 deg each way at a standstill, less at speed, more again on opposite lock in a slide.
+	_steer_wheel_angle = move_toward(_steer_wheel_angle, steer_angle * steer_ratio, deg_to_rad(steer_wheel_max_rate) * delta)
 	if _steer_wheel != null:
-		_steer_wheel.rotation.z = steer_in * 2.4     # cosmetic: spin the cockpit wheel
+		_steer_wheel.rotation.z = _steer_wheel_angle
 	# cabin rev bar: light segments up to the current rpm; shift light flashes near the shift point
 	if not _rev_segs.is_empty():
 		var frac := clampf(_engine_rpm / maxf(redline_rpm, 1.0), 0.0, 1.0)
