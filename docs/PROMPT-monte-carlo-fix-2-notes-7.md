@@ -9,8 +9,13 @@ numbers = km.
 at 40 km/h with no resets.
 
 ## Fix, in this order
-1. **Speed.** Your own table for 4561e55 has MC1 16.1, MC2 16.1, MC3 15.2, MC4 15.3, MC6 15.7 and
-   MC8 14.3 ms in the slowest stretch. The limit is 14.2. d783fa0 and later are not timed yet.
+1. **Speed.** d783fa0 was timed on 2026-12-29 on power at 2880x1800. Median ms in the slowest
+   stretch, limit 14.2: MC1 16.3 (km 1.45), MC2 16.6 (0.55), MC3 15.5 (3.85), MC4 15.5 (3.95),
+   MC5 14.3 (5.35), MC6 15.5 (1.35), MC7 14.5 (2.55), MC8 14.5 (1.75), MC9 14.0 (5.05). The MC6
+   opening is 14.6. It is not faster than 4561e55. For MC1 and MC2, find out which part of the
+   picture costs the most by switching one part off at a time at the slowest place, and fix that.
+   MC5, MC7 and MC9 rose by 0.7 to 1.1 ms and also got the most new barrier; that is not proven to
+   be the cause, because other work ran during part of the test.
 2. **MC9 4.04-4.06 R.** Cars that leave at 4.04 still get past the barrier start; one fell 4.2 m.
 3. **Rebounds.** 611 of 700 test cars were held, 637 before. 71 bounced off a barrier and left on
    the other side, 40 before. All of them ended on level ground. Worst: MC8 2.96-2.98 L and
