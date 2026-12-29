@@ -1,6 +1,7 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-29, WRC97 weight, wing, tyre heat and sideways grip (PR 18: one new
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-29, solid roof and sides,
+0.9 drag and 55/45 as defaults (one new test), after WRC97 weight, wing, tyre heat and sideways grip (PR 18: one new
 test, new Tab sliders), after PR 17: liveries for WRC97 v6 (`--livery=`), looks (Tab: Graphics ground detail, Paint flakes, Paint mirror;
 bench row `GROUND`), wheel tracks on SHAKEDOWN (Tab: Stage track grip), SHAKEDOWN pace notes regraded.
 
@@ -25,7 +26,7 @@ Paste that line once per Terminal window, or type the full path each time.
 | Bring them back | `git stash pop` (`git stash list` shows what's parked) |
 | Undo the whitespace change `--import` leaves in vehicle_m2.gd | `git checkout scripts/vehicle_m2.gd` |
 
-To test drive: **`claude/project-thread-qxt22v`** (WRC97 weight, wing, tyre heat, PR 18). Once it is
+To test drive: **`claude/project-thread-qxt22v`** (solid roof and sides, 0.9 drag, 55/45). Once it is
 merged, play `main`.
 
 ## Run the game
@@ -40,6 +41,7 @@ merged, play `main`.
 | WRC97 v6 in a given livery | `"$G" --path ~/rally-sim -- --car=v6 --livery=555` (or `works` = 1998 Monte Carlo, the default; `plain` = no stickers) |
 | Check the code compiles (prints nothing when fine) | `./check.sh` |
 | Test the WRC97's weight, wing and tyre heat (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_handling.gd` |
+| Test that every car lands on its roof and sides (prints PASS) | `"$G" --headless --path ~/rally-sim --fixed-fps 120 --script res://tests/test_car_collision.gd` |
 | Test the WRC97 lights (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_lights.gd` |
 
 ## Benchmarks (measure frame cost, nobody driving)

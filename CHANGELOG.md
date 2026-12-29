@@ -20,6 +20,28 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-29, evening (solid roof and sides; 0.9 drag and 55/45 are the defaults)
+
+Grep words: *car sinks into the ground upside down*, *roof goes through the ground*, *car can't roll*, *stuck on its roof*,
+*collision roof sides*, *visual damage panels*, *top speed lower than before*.
+
+sagi: "i want added colissions for the roof and sides of the car- for the future where we might add visual damage and so the
+car could roll", "make the default values for the car 0.9 drag and 55/45 diff (back front)".
+
+- **Cause: only one flat box was solid**, 0.50 m tall, up to about the wheel arches. Upside down the car sank 0.73 to 0.83 m into the
+  ground and stayed there on the box's flat top. Now `_build_collision()` adds sides, roof and rear wing, measured off the body meshes
+  (WRC97 cars and the two older cars have their own). At rest on its roof at most 0.06 m of any car is in the ground.
+- **Rolls carry on.** Thrown through the air at 54 km/h and turning over: every car tumbles across its roof and ends on its wheels, where all
+  four ended upside down and sunk in before. WRC97 v6 sideways into a 1.5 m bank at 100 km/h: full 360 deg roll (before: 182 and stuck).
+  It still takes a real trip to roll it; sliding on flat ground does not. The tyres' sidewalls are not solid, so a low kerb trips it less than a real one.
+- **For visual damage later:** each part is its own node (`SolidLower`, `SolidSides`, `SolidRoof`, `SolidWing`), and a contact can be traced
+  to it by name; the new test does that. The damage model itself is unchanged and still counts only horizontal hits.
+- **Driving is unchanged by the shapes.** The older cars' turning inertia used to come from the box, so the same figure is now written out
+  (2122 / 2175 / 622 kg m2, identical). 60 s on the RALLY LOOP with the old settings: box car 1149.17 m both ways, v6 1140.8 m both ways.
+- **Defaults**, all cars: `drag_k` 0.7 to 0.9, `torque_split` 0.5 to 0.55 rear. v6 after 60 s flat out: 217 km/h (was 236); 0 to 100
+  5.72 s (5.68). Flick 22 deg (23). A 40 deg slide at 100 km/h takes 3.1 s to catch at half throttle (2.8).
+- New test `tests/test_car_collision.gd`. Not driven yet; the cost on the M1 is not measured (3 more simple shapes).
+
 ## 2026-12-29, later (understeer at speed, sudden rear slides, no Scandinavian flick: the sideways grip curve)
 
 Grep words: *very understeery*, *understeers at high speed*, *back breaks loose and slides so much*, *cannot control the
