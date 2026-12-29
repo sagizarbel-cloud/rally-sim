@@ -1,6 +1,7 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-28, liveries for WRC97 v6
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-29, pace notes on
+stages (what each word means: bottom of this file; `tests/test_pace_notes.gd`), before that liveries for WRC97 v6
 (`--livery=`), looks (Tab: Graphics ground detail, Paint flakes, Paint mirror; bench row `GROUND`), wheel tracks on SHAKEDOWN (Tab: Stage track grip), SHAKEDOWN pace notes regraded, after PR 16 (WRC97 v6, `--car=` and `--map=`) and PR 15 (wired Xbox pad and sagi's button layout, listed at the bottom).
 
 All commands run in Terminal on the Mac. `G` below is shorthand for Godot:
@@ -24,8 +25,8 @@ Paste that line once per Terminal window, or type the full path each time.
 | Bring them back | `git stash pop` (`git stash list` shows what's parked) |
 | Undo the whitespace change `--import` leaves in vehicle_m2.gd | `git checkout scripts/vehicle_m2.gd` |
 
-The current test branch is **`claude/project-thread-dabmsg`** (WRC97 v6). Once its PR is merged there is no
-test branch: play `main`.
+The current test branches are **`claude/project-thread-dabmsg`** (WRC97 v6 looks) and **`claude/project-thread-m2ud0a`**
+(the same plus the new pace notes). Once their PRs are merged there is no test branch: play `main`.
 
 ## Run the game
 
@@ -38,6 +39,7 @@ test branch: play `main`.
 | Both at once: WRC97 v6 on SHAKEDOWN | `"$G" --path ~/rally-sim -- --map=shakedown --car=v6` |
 | WRC97 v6 in a given livery | `"$G" --path ~/rally-sim -- --car=v6 --livery=555` (or `works` = 1998 Monte Carlo, the default; `plain` = no stickers) |
 | Check the code compiles (prints nothing when fine) | `./check.sh` |
+| Test the pace notes on roads of known shape (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_pace_notes.gd` |
 | Test the WRC97 lights (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_lights.gd` |
 
 ## Benchmarks (measure frame cost, nobody driving)
@@ -117,3 +119,17 @@ A PS4 pad or a wired Xbox One / Series pad. Plug it in before or after starting 
 **While a menu is open:** d-pad up / down moves, left / right changes the value, A selects, B goes
 back. Hold the d-pad to run through a long list. The first row picks the map. The tuning panel is inside the menu, under "Car
 model and tuning". The game keeps running behind it, but these buttons no longer reach the car.
+
+## What the co-driver says on a stage
+
+| Word | Means |
+|---|---|
+| 1 to 6, hairpin | how fast the bend is, 6 fastest |
+| tightens to 3 / opens to 4 | the bend changes grade on the way round |
+| closes / opens | it changes, but stays in its grade |
+| crest, over crest | the road behind it is hidden, or the car goes light. "jump" = the wheels leave the ground |
+| into | the next bend follows directly, no real braking |
+| slowing | get on the brakes before this note is over |
+| immediate | the bend you are slowing for, less than 50 m on |
+| brake | a straight, then a bend that needs a lot of speed off |
+| 50, 100 ... | metres of road to the next note |
