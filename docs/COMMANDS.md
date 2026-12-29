@@ -1,7 +1,7 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-28, WRC97 v6 (a fourth car, and
-`--car=` and `--map=` to start in it), after PR 15 (wired Xbox pad and sagi's button layout, listed at the bottom).
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-29, the plume bench's
+chase view rows and the Tab panel's "Chase view dust trim", after PR 15 (wired Xbox pad and sagi's button layout, listed at the bottom).
 
 All commands run in Terminal on the Mac. `G` below is shorthand for Godot:
 
@@ -49,6 +49,7 @@ Run them plugged in, on a cool Mac. Each goes fullscreen and quits by itself, an
 | Rendering systems (shadows, trees, sky, fog, SSAO, glow, resolution) | `"$G" --path ~/rally-sim -- --bench` | ~7 min |
 | Close fog only, off against on | `"$G" --path ~/rally-sim -- --bench "--bench-rows=baseline,CLOSE"` | ~2 min |
 | Dust plumes (old material, Astra, game shader, square vs 8-sided, big vs normal) | `"$G" --path ~/rally-sim -- --bench --bench-plumes` | ~3 min |
+| Dust in the forward chase view only, trim off against on | `"$G" --path ~/rally-sim -- --bench --bench-plumes "--bench-rows=baseline,BIG: chase"` | ~1.5 min |
 | Asphalt smoke at a ~20 km/h slide (old material vs plume shader) | `"$G" --path ~/rally-sim -- --bench --bench-smoke` | ~2 min |
 | Only some rows (names starting with these, comma-separated) | add `--bench-rows=baseline,BIG` | |
 | Shorter version of either | add `--bench-quick` | about half |
