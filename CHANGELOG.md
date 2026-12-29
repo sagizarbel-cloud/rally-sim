@@ -215,6 +215,34 @@ the tyre took 100% of the sliding work as heat, where about half goes into the r
 
 ---
 
+## 2026-12-29 (Pace notes on stages: crests, braking words, tightens / opens)
+
+Grep words: *no crests in the notes*, *no braking zone*, *hairpin straight after a six*, *slowing*, *immediate*, *into*, *tightens*,
+*closes*, *opens*, *co-driver talks too much*, *cuts himself off*, *phantom hairpin at the end of the road*.
+
+sagi: "the notes on shakedown dont include many crests and dont include braking zones- so after a six straight there is less then 50m to
+break into a hairpin- in that case it should have a connecting word like- slowing and/or immediate and/or into", "also adding
+open/closes, 5 tightens... 3 open to 4".
+
+- **Where the words come from**: a speed profile of the road (`_speed_profile`), worked out once when it is built: grip from the ground map,
+  engine power, braking, the driven line. No list of distances. 17 ms per road in the cloud.
+- **Crests**: only bumps inside a bend were looked at, so SHAKEDOWN called 3 of its 26. Now a crest is called when a car (1 m) could stand
+  unseen within stopping distance at the speed you arrive with, or when it takes 35 % of the car's weight. 18 on SHAKEDOWN. The ones
+  left out hide 0.2-1 m. "jump" when the road drops away faster than the car falls (none on SHAKEDOWN).
+- **Braking**: `brake` = after a straight of 50 m or more. `slowing` = brake before you are clear of this note, and the bend it is for is
+  `immediate`. `into` = the next bend within 1.2 s, no real braking. Said for 25 km/h or more coming off, and not between equal bends.
+  Before SHAKEDOWN's hairpin: "right five, slowing, into left six, immediate right hairpin".
+- **Shape**: "left five tightens to 4", "right three, opens to 4", "closes" / "opens" when it stays in its grade. 10 on SHAKEDOWN; its
+  generated bends are mostly even, Monte Carlo's are not (32 on MC2).
+- **Voice**: "slowing" and its bend are one sentence. A call starts early enough that the next few notes are all finished in time, and waits
+  for the sentence before instead of cutting it off. Simulated drive at the grip limit on 5 seeds: every note called once, talking
+  45-50 % of the time (31 % at 70 % pace), braking words over 0-6 s before the braking point, 0.3 s after it at worst (1.2 s when
+  driven 20 % beyond the limit).
+- **Screen**: the second line also names what follows ("62 m then immediate RIGHT HAIRPIN").
+- Fixed on the way: an open road could end in a phantom hairpin (heading of a segment that does not exist).
+- RALLY LOOP and ASPHALT RING notes are bit-identical. Same code reads the Monte Carlo sections (checked by list, not driven).
+- `tests/test_pace_notes.gd`: twelve roads of known shape. The voice timing assumes 0.33 s a word (one measured note). **Not driven yet.**
+
 ## 2026-12-28 (Pace notes on SHAKEDOWN: hairpin shown 1.5 km early, silence before it, grades too generous)
 
 Grep words: *hairpin called too early*, *no pace notes*, *co-driver silent*, *notes too generous*, *notes too fast*.

@@ -38,6 +38,21 @@ const CAR_HALF_W := 0.9
 @export var curv_min_stage := 0.005   # roads with a driven line: a bend starts counting at R 200 m...
 @export var turn_min_stage := 0.17    # ...and is called when ALL of it turns at least this far (rad, ~10 deg)
 @export var show_ahead := 250.0       # the screen names the next corner only within this many metres
+# THE ROAD BOOK (stages only): what joins one note to the next. Everything here is asked of a speed profile of
+# the road - how fast the car can be going at each metre - and not of fixed distances; see _speed_profile.
+@export var g_per_grip := 0.75        # g of tyre force per unit of ground grip. Measured: 69 km/h to 0 in 22.5 m at grip 1.10
+@export var brake_use := 0.8          # share of that grip a driver really brakes with
+@export var power_use := 0.7          # share of the engine's peak power that reaches the road on average
+@export var brake_call_kmh := 25.0    # a corner that takes at least this much speed off gets a braking word
+@export var brake_room := 50.0        # closer to the corner before than this, the braking corner is "immediate"
+@export var brake_step_kmh := 10.0    # ...and only if it is this much slower than the bend before: 3 after 3 is rhythm, not braking
+@export var link_time := 1.2          # s from leaving one note to the next bend: closer than this is "into"
+@export var say_dist_min := 40.0      # m of road between two notes before the distance is worth saying
+@export var react_time := 0.7         # s between hearing a word and acting on it
+@export var eye_height := 1.15        # m, driver's eyes above the road: what a crest hides is worked out from here
+@export var crest_hides := 1.0        # m: a crest is called when it hides something this tall inside stopping distance
+@export var crest_light := 0.35       # a crest that takes at least this share of the car's weight is called even if you see over it
+@export var shape_min_m := 14.0       # the gentle end of a bend must last this long to be worth "tightens" / "opens"
 @export var debug_print := false      # print detected notes per circuit on startup (headless validation)
 
 const _NUMW := ["", "one", "two", "three", "four", "five", "six"]
@@ -265,7 +280,10 @@ func _build_route(cl: Centreline, rname: String, cmin: float, sev_scale: float, 
 	var kline := PackedFloat32Array()
 	if by_line and line.is_valid():
 		kline = _line_curvature(pts, arc, line)
-	var corners := _detect(pts, arc, elev, s, cmin, sev_scale, hw, kline)
+	var kg := PackedFloat32Array()         # stages: |curvature| of the path the car takes, filled in by _detect
+	if by_line:
+		kg.resize(count)
+	var corners := _detect(pts, arc, elev, s, cmin, sev_scale, hw, kline, kg)
 	if not _rloop:
 		# A road book ends by calling the FINISH. On a closed circuit there is nothing to call - you
 		# just come round again - but on a point-to-point stage the co-driver telling you the finish
@@ -285,6 +303,8 @@ func _build_route(cl: Centreline, rname: String, cmin: float, sev_scale: float, 
 			"s0": s_fin, "s1": s_fin,
 			"dir": 0, "sev": 0, "mods": [], "link": false, "spoken": false,
 			"display": "FINISH", "speech_base": "finish"})
+	if by_line:
+		corners = _road_book(corners, pts, arc, elev, kg)
 	# `loop` and `n` travel WITH the route. They used to live only in the members _rloop/_rn, which
 	# are per-build scratch: the last route built wins, and _process then read another road's
 	# topology through _idx. See _process for the measured damage that did.
@@ -295,7 +315,7 @@ func _build_route(cl: Centreline, rname: String, cmin: float, sev_scale: float, 
 	for k in range(corners.size()):
 		s0s[k] = float(corners[k]["s0"])
 	return {"name": rname, "pts": pts, "arc": arc, "elev": elev, "total": s, "corners": corners,
-		"s0s": s0s, "loop": _rloop, "n": count}
+		"s0s": s0s, "loop": _rloop, "n": count, "book": by_line}
 
 func _index_at_s(arc: PackedFloat32Array, s_target: float) -> int:
 	## Nearest sample to an arc length. The gate is a distance along the road, not a sample index,
@@ -327,10 +347,12 @@ func _seg_len_at(pts: PackedVector3Array, i: int) -> float:
 	return Vector2(b.x - a.x, b.z - a.z).length()
 
 func _detect(pts: PackedVector3Array, arc: PackedFloat32Array, elev: PackedFloat32Array, total: float, cmin: float, sev_scale: float,
-		hw := PackedFloat32Array(), kline := PackedFloat32Array()) -> Array:
+		hw := PackedFloat32Array(), kline := PackedFloat32Array(), kg := PackedFloat32Array()) -> Array:
 	var kappa := PackedFloat32Array(); kappa.resize(_rn)   # signed curvature rad/m
 	var turn := PackedFloat32Array(); turn.resize(_rn)     # signed heading change rad (+ = left)
 	for i in range(_rn):
+		if not _rloop and i >= _rn - 2:
+			break                          # no segment after the last: its zero heading read as a 180 degree turn
 		var h0 := _heading_at(pts, i)
 		var h1 := _heading_at(pts, _idx(i + 1))
 		var cross := h0.y * h1.x - h0.x * h1.y
@@ -341,6 +363,8 @@ func _detect(pts: PackedVector3Array, arc: PackedFloat32Array, elev: PackedFloat
 	var by_line := not hw.is_empty()
 	if by_line:
 		kappa = _curvature_over(turn, arc, curve_window_m, not kline.is_empty())
+		for k in range(_rn):
+			kg[k] = absf(kappa[k] if kline.is_empty() else kline[k])
 
 	# WITH A DRIVEN LINE a bend is found by its gentle ends and judged on everything it turns. Testing only the
 	# metres tighter than `cmin` lost whole bends: 16 of SHAKEDOWN's, 12 to 30 degrees each, had a tight part
@@ -376,6 +400,8 @@ func _detect(pts: PackedVector3Array, arc: PackedFloat32Array, elev: PackedFloat
 		var seg: Dictionary = merged[mi]
 		var a: int = seg["a"]
 		var b: int = seg["b"]
+		var a_all := a                    # the whole bend, before the call is moved to where it bites
+		var b_all := b
 		var total_turn := 0.0
 		var peak := 0.0
 		for k in range(a, b + 1):
@@ -408,10 +434,18 @@ func _detect(pts: PackedVector3Array, arc: PackedFloat32Array, elev: PackedFloat
 					kl = maxf(kl, kline[k] * float(dir))
 				lr = 1.0 / maxf(kl, 1e-4)
 				sev = maxi(_severity(lr), 1)
+			else:
+				# the bend was found by its tight metres only: look at its gentle ends as well
+				while a_all > 0 and kappa[a_all - 1] * float(dir) >= curv_min_stage:
+					a_all -= 1
+				while b_all < _rn - 1 and kappa[b_all + 1] * float(dir) >= curv_min_stage:
+					b_all += 1
+				for k in range(a_all, b_all + 1):
+					kg[k] *= rmin / maxf(lr, 0.1)     # no line to read: straighten the bend by what the grade assumes
 			if absf(total_turn) >= hairpin_sweep and lr < hairpin_line_r:
 				sev = 0                       # turns back on itself, tightly: a hairpin
 		var mods: Array = []
-		if length > 60.0:
+		if length > 60.0 and not by_line:
 			mods.append("long")
 		var third := maxi((b - a) / 3, 1)
 		var k_in := 0.0; var k_out := 0.0
@@ -419,11 +453,19 @@ func _detect(pts: PackedVector3Array, arc: PackedFloat32Array, elev: PackedFloat
 			k_in = maxf(k_in, absf(kappa[k]))
 		for k in range(b - third + 1, b + 1):
 			k_out = maxf(k_out, absf(kappa[k]))
-		if k_out > k_in * 1.35:
+		if by_line:
+			var shape := _bend_shape(kg, arc, a_all, b_all, sev)
+			mods.append_array(shape["mods"])
+			if shape["entry"] > 0:            # "5 tightens to 3": the call belongs where the 5 begins
+				sev = shape["entry"]
+				a = shape["a"]
+			if length > 60.0:
+				mods.append("long")
+		elif k_out > k_in * 1.35:
 			mods.append("tightens")
 		elif k_in > k_out * 1.35:
 			mods.append("opens")
-		if _crest(elev, a, b):
+		if not by_line and _crest(elev, a, b):     # stages: _road_book finds every crest, in a bend or not
 			mods.append("crest")
 		corners.append({"a": a, "b": b, "s0": arc[a], "s1": arc[b], "dir": dir, "sev": sev, "mods": mods, "link": false, "spoken": false})
 
@@ -435,6 +477,273 @@ func _detect(pts: PackedVector3Array, arc: PackedFloat32Array, elev: PackedFloat
 		cur["display"] = _display_text(cur)
 		cur["speech_base"] = _speech_base(cur)
 	return corners
+
+func _bend_shape(kg: PackedFloat32Array, arc: PackedFloat32Array, a: int, b: int, sev: int) -> Dictionary:
+	## Does the bend change on the way round? Its tight part is where the curvature is within 20 % of the
+	## peak; what lies before and after it is compared. Every bend eases in and out, so an end only counts
+	## when it lasts (`shape_min_m`) and is clearly longer than the other one.
+	##   a gentler GRADE first      -> "5 tightens to 3" (the note starts with the 5: that is what you see)
+	##   the same grade, but closing -> "closes"
+	##   easing into a gentler grade -> "opens to 4", the same grade -> "opens"
+	var out := {"mods": [], "entry": 0, "a": a}
+	var peak := 0.0
+	for k in range(a, b + 1):
+		peak = maxf(peak, kg[k])
+	var p0 := a
+	while p0 < b and kg[p0] < peak * 0.8:
+		p0 += 1
+	var p1 := b
+	while p1 > p0 and kg[p1] < peak * 0.8:
+		p1 -= 1
+	# an end begins where the car is really turning, a third of the peak, not where the road first leans over
+	var e0 := a
+	while e0 < p0 and kg[e0] < peak * 0.33:
+		e0 += 1
+	var e1 := b
+	while e1 > p1 and kg[e1] < peak * 0.33:
+		e1 -= 1
+	var l_in: float = arc[p0] - arc[e0]
+	var l_out: float = arc[e1] - arc[p1]
+	if sev == 6:
+		return out                             # flat out is flat out, whatever it does on the way
+	if l_in >= shape_min_m and l_in > l_out * 1.5:
+		var g_in := _mean_grade(kg, e0, p0)
+		if g_in > maxi(sev, 1):
+			out["entry"] = g_in
+			out["a"] = e0
+			out["mods"].append("tightens to " + ("hairpin" if sev == 0 else str(sev)))
+		else:
+			out["mods"].append("closes")
+	elif l_out >= shape_min_m and l_out > l_in * 1.5:
+		var g_out := _mean_grade(kg, p1, e1)
+		out["mods"].append("opens to %d" % g_out if g_out > maxi(sev, 1) else "opens")
+	return out
+
+func _mean_grade(kg: PackedFloat32Array, a: int, b: int) -> int:
+	## Grade of a stretch by its average curvature, weighted by how much it turns: a plain average counts the
+	## metres where the bend is only easing in, and reads a 5 as a 6.
+	var sum := 0.0
+	var sum2 := 0.0
+	for k in range(a, b + 1):
+		sum += kg[k]
+		sum2 += kg[k] * kg[k]
+	return maxi(_severity(sum / maxf(sum2, 1e-8)), 1)
+
+# ---------------------------------------------------------------- the road book: crests, braking, link words
+
+func _speed_profile(pts: PackedVector3Array, arc: PackedFloat32Array, kg: PackedFloat32Array) -> Dictionary:
+	## How fast the car can be at every metre of the road, the standard two-sweep lap estimate: the grip sets
+	## the speed each bend allows, a forward sweep limits what the engine can add, a backward sweep makes sure
+	## the brakes can get it off again. `free` is the forward sweep alone - the speed you would arrive with if
+	## you did not brake - so the road where v < free is exactly where you are braking.
+	## Grip comes from the ground map, so ice or a sealed stretch moves the braking points by itself.
+	var acc := PackedFloat32Array(); acc.resize(_rn)       # m/s^2 the tyres give here
+	var cap := PackedFloat32Array(); cap.resize(_rn)
+	var gm = stage.ground_map if stage != null and "ground_map" in stage else null
+	for i in range(_rn):
+		var grip: float = float(gm.grip_at(pts[i].x, pts[i].z)) if gm != null else 1.1
+		acc[i] = maxf(grip * g_per_grip * 9.81, 0.5)
+		cap[i] = sqrt(acc[i] / maxf(kg[i], 1e-4))
+	var mass := 1250.0
+	var power := 225000.0
+	if car != null and "peak_torque" in car:
+		mass = float(car.mass)
+		power = float(car.peak_torque) * float(car.peak_torque_rpm) * TAU / 60.0
+	power *= power_use
+	var free := PackedFloat32Array(); free.resize(_rn)
+	var v := PackedFloat32Array(); v.resize(_rn)
+	# both sweeps feed each other: you leave a bend at the speed the BRAKED car had in it
+	free[0] = minf(cap[0], 5.0)
+	for i in range(1, _rn):
+		var ds: float = arc[i] - arc[i - 1]
+		var u: float = maxf(minf(free[i - 1], cap[i - 1]), 3.0)
+		free[i] = sqrt(u * u + 2.0 * minf(acc[i], power / (mass * u)) * ds)
+	for i in range(_rn - 1, -1, -1):
+		v[i] = minf(free[i], cap[i])
+		if i < _rn - 1:
+			v[i] = minf(v[i], sqrt(v[i + 1] * v[i + 1] + 2.0 * acc[i] * brake_use * (arc[i + 1] - arc[i])))
+	return {"v": v, "acc": acc, "cap": cap}
+
+func _brake_zone(v: PackedFloat32Array, cap: PackedFloat32Array, a: int, b: int) -> Dictionary:
+	## The braking that ends in the bend a..b: from the slowest point back to where the speed stops rising.
+	## `drop` is 0 when the bend is not what you brake FOR (it is driven slowly only because of a later one).
+	var lo := a
+	for k in range(a, b + 1):
+		if v[k] < v[lo]:
+			lo = k
+	# inside the bend the speed wobbles by a few percent with the survey of the road; before it, the braking is
+	# one unbroken fall, and the first metre that is not part of it is where the braking starts
+	var top := lo
+	for k in range(a, lo):
+		if v[k] > v[top]:
+			top = k
+	var t := a
+	while t > 0 and v[t - 1] >= v[t]:
+		t -= 1
+	if v[t] >= v[top]:
+		top = t
+	return {"from": top, "top": v[top], "drop": v[top] - v[lo] if v[lo] > cap[lo] * 0.97 else 0.0, "v": v[lo]}
+
+func _find_crests(arc: PackedFloat32Array, elev: PackedFloat32Array, v: PackedFloat32Array, acc: PackedFloat32Array) -> Array:
+	## Every place the road curves over, kept when it matters AT THE SPEED THE CAR ARRIVES WITH:
+	##   blind - somewhere within the distance it takes to stop, a car (`crest_hides`) could stand unseen, or
+	##   light - following the road over it takes `crest_light` of the car's weight off the tyres.
+	## A hump with neither is not worth a word; the same hump on a faster road is.
+	var kv := PackedFloat32Array(); kv.resize(_rn)         # 1/m, + = curving over, taken 10 m either way
+	for i in range(_rn):
+		var a := i
+		while a > 0 and arc[i] - arc[a] < 10.0:
+			a -= 1
+		var b := i
+		while b < _rn - 1 and arc[b] - arc[i] < 10.0:
+			b += 1
+		if a == i or b == i:
+			continue
+		var g_in: float = (elev[i] - elev[a]) / (arc[i] - arc[a])
+		var g_out: float = (elev[b] - elev[i]) / (arc[b] - arc[i])
+		kv[i] = (g_in - g_out) / ((arc[b] - arc[a]) * 0.5)
+	var out: Array = []
+	var i := 0
+	while i < _rn:
+		if kv[i] <= 0.0005:
+			i += 1
+			continue
+		var j := i
+		var top := i
+		while j + 1 < _rn and kv[j + 1] > 0.0005:
+			j += 1
+			if kv[j] > kv[top]:
+				top = j
+		var light: float = v[top] * v[top] * kv[top] / 9.81
+		var hides := 0.0
+		var k := top
+		while k >= 0 and arc[top] - arc[k] < 60.0 and hides < crest_hides and light < crest_light:
+			var stop: float = v[k] * react_time + v[k] * v[k] / (2.0 * acc[k] * brake_use)
+			hides = maxf(hides, _hidden(arc, elev, k, stop))
+			k -= 1
+		if hides >= crest_hides or light >= crest_light:
+			out.append({"i": top, "light": light})
+		i = j + 1
+	return out
+
+func _hidden(arc: PackedFloat32Array, elev: PackedFloat32Array, i: int, want: float) -> float:
+	## How far below the driver's line of sight the road drops, at worst, in the next `want` metres (0 = all
+	## in view). The line of sight is the steepest one so far from the eye down to the road.
+	var eye: float = elev[i] + eye_height
+	var best := -1e9
+	var h := 0.0
+	for k in range(i + 1, _rn):
+		var d: float = arc[k] - arc[i]
+		if d >= want:
+			break
+		best = maxf(best, (elev[k] - eye) / maxf(d, 0.1))
+		h = maxf(h, eye + best * d - elev[k])
+	return h
+
+func _road_book(corners: Array, pts: PackedVector3Array, arc: PackedFloat32Array, elev: PackedFloat32Array,
+		kg: PackedFloat32Array) -> Array:
+	## Turns the list of bends into a road book: crests get their place, and every note knows how it follows
+	## from the one before.
+	##   into       the next bend starts within about a second, with no braking to speak of
+	##   slowing    you have to be on the brakes before you are clear of THIS note
+	##   immediate  ...and this is the bend you were braking for, less than `brake_room` further on
+	##   brake      a straight, then a bend that takes a lot of speed off
+	var prof := _speed_profile(pts, arc, kg)
+	var v: PackedFloat32Array = prof["v"]
+	var notes: Array = corners.duplicate()
+	for cr in _find_crests(arc, elev, v, prof["acc"]):
+		var ci: int = cr["i"]
+		var s: float = arc[ci]
+		var word := "jump" if float(cr["light"]) >= 1.0 else "crest"
+		var inside := false
+		for c in corners:
+			if int(c["dir"]) != 0 and s >= float(c["s0"]) and s <= float(c["s1"]):
+				if not c["mods"].has("over " + word):
+					c["mods"].append("over " + word)
+				inside = true
+		if not inside:
+			notes.append({"a": ci, "b": ci, "s0": s, "s1": s, "dir": 0, "sev": 0, "mods": [], "link": false,
+				"spoken": false, "word": word})
+	notes.sort_custom(func(x, y): return float(x["s0"]) < float(y["s0"]))
+	for c in notes:
+		c["v"] = v[int(c["a"])]
+		c["free"] = 1e9                     # the speed this bend by itself allows
+		for k in range(int(c["a"]), int(c["b"]) + 1):
+			c["free"] = minf(c["free"], prof["cap"][k])
+		c["acc"] = float(prof["acc"][int(c["a"])]) * brake_use
+		c["brake"] = false
+		c["stop"] = false                   # a bend with a braking word, whichever word it is
+		c["slowing"] = false
+		c["join"] = ""
+	for ni in range(notes.size()):
+		var c: Dictionary = notes[ni]
+		var prev: Dictionary = notes[ni - 1] if ni > 0 else {"s1": -brake_room, "v": 0.0}     # a clear road before the first
+		var gap: float = maxf(float(c["s0"]) - float(prev["s1"]), 0.0)
+		var braking := false
+		var clear_from := -brake_room         # braking room counts from the last BEND: a crest does not shorten a straight
+		var room: float = float(c["s0"]) + brake_room
+		if int(c["dir"]) != 0:
+			var z := _brake_zone(v, prof["cap"], c["a"], c["b"])
+			c["v"] = z["v"]
+			c["v_top"] = z["top"]
+			var last := _bend_before(notes, ni)
+			if not last.is_empty():
+				clear_from = float(last["s1"])
+				room = maxf(float(c["s0"]) - clear_from, 0.0)
+			var step: float = 1e9 if last.is_empty() or room >= brake_room else float(last["free"]) - float(z["v"])
+			if float(z["drop"]) * 3.6 >= brake_call_kmh and step * 3.6 >= brake_step_kmh:
+				braking = true
+				c["stop"] = true
+				var s_from: float = arc[int(z["from"])]
+				if s_from >= clear_from and room >= brake_room:
+					c["brake"] = true
+				else:
+					# the word goes on the last note begun before the braking starts, which can be two back
+					var at := maxi(ni - 1, 0)
+					while at > 0 and float(notes[at]["s0"]) > s_from:
+						at -= 1
+					# ...unless a straight follows that note: then you brake on it, for the first bend of the two
+					if at < ni - 1 and int(notes[at + 1]["dir"]) != 0 and s_from >= float(notes[at]["s1"]) \
+							and float(notes[at + 1]["s0"]) - float(notes[at]["s1"]) >= brake_room:
+						at += 1
+						notes[at]["brake"] = true
+					notes[at]["slowing"] = true
+		if braking and room < brake_room:
+			c["join"] = "immediate"
+		elif String(c.get("word", "")) != "" or c.get("speech_base", "") == "finish":
+			c["join"] = ""                      # "into crest" is not something a co-driver says
+		elif gap < maxf(float(prev["v"]), 5.0) * link_time:
+			c["join"] = "into"
+		c["link"] = c["join"] != ""
+	for ci2 in range(notes.size()):
+		var c: Dictionary = notes[ci2]
+		if c.has("word"):
+			c["display"] = String(c["word"]).to_upper()
+			c["speech_base"] = String(c["word"])
+		elif int(c["dir"]) != 0:
+			c["display"] = _display_text(c)
+			c["speech_base"] = _speech_base(c)
+		if c["slowing"]:
+			c["display"] += " slowing"
+			c["speech_base"] += ", slowing"
+		if c["brake"]:
+			c["display"] = "BRAKE  " + c["display"]
+			c["speech_base"] = "brake, " + c["speech_base"]
+		var gap_in: float = float(c["s0"]) - (float(notes[ci2 - 1]["s1"]) if ci2 > 0 else 0.0)
+		c["dur"] = _spoken_time(String(c["join"]) + (" 60 " if not c["link"] and gap_in >= say_dist_min else " ") + String(c["speech_base"]))
+	for ni in range(notes.size() - 1):
+		var c2: Dictionary = notes[ni + 1]
+		var gap2: float = float(c2["s0"]) - float(notes[ni]["s1"])
+		if gap2 < 100.0:
+			notes[ni]["after"] = (String(c2["join"]) if c2["link"] else "%d m" % int(round(gap2 / 10.0) * 10.0)) \
+				+ "  " + String(c2["display"])
+	return notes
+
+func _bend_before(notes: Array, ni: int) -> Dictionary:
+	for k in range(ni - 1, -1, -1):
+		if int(notes[k]["dir"]) != 0:
+			return notes[k]
+	return {}
 
 func _curvature_over(turn: PackedFloat32Array, arc: PackedFloat32Array, window: float,
 		by_length := false) -> PackedFloat32Array:
@@ -532,7 +841,7 @@ func _display_text(c: Dictionary) -> String:
 func _speech_base(c: Dictionary) -> String:
 	var t := _dir_word(c["dir"], false) + " " + _sev_word(c["sev"], false)
 	for m in c["mods"]:
-		t += ", " + str(m)
+		t += (" " if str(m).begins_with("tightens to") else ", ") + str(m)
 	return t
 
 func _round_dist(m: float) -> String:
@@ -616,8 +925,12 @@ func _process(delta: float) -> void:
 	if nxt_k >= 0:
 		nxt = corners[nxt_k]
 
+	_t += delta
 	var driving := on_route and fwd > 0.25 and speed > 2.5
-	if not nxt.is_empty() and driving:
+	if bool(route["book"]):
+		if driving and nxt_k >= 0:
+			_call_from_book(corners, nxt_k, s_car, speed)
+	elif not nxt.is_empty() and driving:
 		var lead := lead_base + speed * lead_time
 		if nxt_rem <= lead and not nxt["spoken"]:
 			nxt["spoken"] = true
@@ -631,6 +944,72 @@ func _process(delta: float) -> void:
 
 	_update_ui(nxt, nxt_rem, driving)
 
+var _t := 0.0                           # s, this node's own clock
+var _speak_until := 0.0                 # when the call being read should be finished
+
+func _spoken_time(text: String) -> float:
+	## Seconds the voice needs. From a frame log: a three-word note takes 0.99 s at rate 1.18.
+	var words := 0.0
+	for w in text.split(" ", false):
+		var n := w.to_int()
+		words += 1.0 if n < 20 or (n < 100 and n % 10 == 0) else (2.0 if n <= 100 else 4.0)
+	return words * 0.33 * 1.18 / maxf(speech_rate, 0.1)
+
+func _call_from_book(notes: Array, k0: int, s_car: float, speed: float) -> void:
+	## Reads the first unread note ahead. It is due at the usual lead, or EARLIER when the notes behind it need
+	## the time: read back to back from now, every one of the next few has to be over before its bend begins,
+	## or, for a bend you brake for, before the braking point at the speed you are doing NOW.
+	## From "slowing" up to the bend it is for is one sentence: hearing "slowing" without the hairpin is no
+	## help, and hearing the hairpin after the six is too late to brake for it.
+	var k := k0
+	while k < notes.size() and notes[k]["spoken"]:
+		k += 1
+	if k >= notes.size():
+		return
+	var rem: float = float(notes[k]["s0"]) - s_car
+	if rem > 500.0:
+		return
+	var due := rem <= lead_base + speed * lead_time
+	var last := k                          # the end of this sentence
+	var open: bool = notes[k]["slowing"]
+	var talk := 0.0
+	for i in range(k, mini(k + 6, notes.size())):
+		var c: Dictionary = notes[i]
+		if open and i > last:
+			last = i
+			# braking bend after braking bend would never end: after three notes the next sentence takes over
+			open = not c["stop"] or (c["slowing"] and i - k < 2)
+		talk += float(c["dur"])
+		var need: float = speed * (talk + 0.2)
+		if c["stop"] or c["brake"]:
+			# you may still be accelerating towards it: allow for the speed the road lets you reach, within reason
+			var vt: float = c["v"]
+			var vb: float = maxf(speed, minf(float(c["v_top"]), speed * 1.25))
+			need = 0.5 * (speed + vb) * (talk + react_time) + maxf(vb * vb - vt * vt, 0.0) / (2.0 * float(c["acc"]))
+		if float(c["s0"]) - s_car <= need:
+			due = true
+	# let the co-driver finish the sentence, unless this one cannot wait
+	if not due or (_t < _speak_until and rem > speed * 1.0):
+		return
+	var speech := ""
+	for i in range(k, last + 1):
+		var c: Dictionary = notes[i]
+		c["spoken"] = true
+		if i > k:
+			speech += ", "
+		var from: float = float(notes[i - 1]["s1"]) if i > 0 else 0.0
+		if c["link"]:
+			speech += String(c["join"]) + " "
+		elif float(c["s0"]) - from >= say_dist_min:
+			# road left to it: from the car, or from the end of the note before when that is still to come
+			var left: float = float(c["s0"]) - maxf(from, s_car)
+			if left >= 25.0:
+				speech += _round_dist(left) + ", "
+		speech += String(c["speech_base"])
+	_hold = 3.0
+	_speak_until = _t + _spoken_time(speech)
+	_say(speech)
+
 # ---------------------------------------------------------------- TTS + UI
 
 func _init_tts() -> void:
@@ -640,6 +1019,8 @@ func _init_tts() -> void:
 		_tts = true
 
 func _say(text: String) -> void:
+	if debug_print:
+		print("[PACE] t=%.2f say: %s" % [_t, text])
 	if _tts:
 		DisplayServer.tts_speak(text, _voice, 60, 1.0, speech_rate, 0, true)   # interrupt any prior call
 
@@ -660,6 +1041,7 @@ func _build_ui() -> void:
 	var box := VBoxContainer.new()
 	box.anchor_left = 0.5; box.anchor_right = 0.5
 	box.offset_left = -260; box.offset_right = 260
+	box.grow_horizontal = Control.GROW_DIRECTION_BOTH     # a long note stays centred
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(box)
 	_box = box
@@ -702,3 +1084,5 @@ func _update_ui(nxt: Dictionary, rem: float, driving: bool) -> void:
 	else:
 		_cur_label.text = (arrow if d > 0 else "") + String(nxt["display"]) + ("" if d > 0 else arrow)
 	_next_label.text = "%d m" % int(round(rem))
+	if nxt.has("after"):
+		_next_label.text += "    then  " + String(nxt["after"])

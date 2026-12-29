@@ -1,6 +1,7 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-29, solid roof and sides,
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-29, pace notes on stages
+(PR 22: what each word means is at the bottom of this file, one new test), after solid roof and sides,
 0.9 drag and 55/45 as defaults (one new test), after dust trim in the chase view (PR 21: plume bench rows,
 Tab "Chase view dust trim"), after gradual punctures (PR 19: [P], one new test,
 Tab sliders "Puncture:"), after WRC97 weight, wing, tyre heat and sideways grip (PR 18: one new
@@ -28,8 +29,7 @@ Paste that line once per Terminal window, or type the full path each time.
 | Bring them back | `git stash pop` (`git stash list` shows what's parked) |
 | Undo the whitespace change `--import` leaves in vehicle_m2.gd | `git checkout scripts/vehicle_m2.gd` |
 
-To test drive: **`claude/project-thread-qxt22v`** (solid roof and sides, 0.9 drag, 55/45). Once it is
-merged, play `main`.
+No test branch at the moment: play `main`.
 
 ## Run the game
 
@@ -42,6 +42,7 @@ merged, play `main`.
 | Both at once: WRC97 v6 on SHAKEDOWN | `"$G" --path ~/rally-sim -- --map=shakedown --car=v6` |
 | WRC97 v6 in a given livery | `"$G" --path ~/rally-sim -- --car=v6 --livery=555` (or `works` = 1998 Monte Carlo, the default; `plain` = no stickers) |
 | Check the code compiles (prints nothing when fine) | `./check.sh` |
+| Test the pace notes on roads of known shape (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_pace_notes.gd` |
 | Test the WRC97's weight, wing and tyre heat (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_handling.gd` |
 | Test that every car lands on its roof and sides (prints PASS) | `"$G" --headless --path ~/rally-sim --fixed-fps 120 --script res://tests/test_car_collision.gd` |
 | Test the WRC97 lights (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_lights.gd` |
@@ -125,3 +126,17 @@ A PS4 pad or a wired Xbox One / Series pad. Plug it in before or after starting 
 **While a menu is open:** d-pad up / down moves, left / right changes the value, A selects, B goes
 back. Hold the d-pad to run through a long list. The first row picks the map. The tuning panel is inside the menu, under "Car
 model and tuning". The game keeps running behind it, but these buttons no longer reach the car.
+
+## What the co-driver says on a stage
+
+| Word | Means |
+|---|---|
+| 1 to 6, hairpin | how fast the bend is, 6 fastest |
+| tightens to 3 / opens to 4 | the bend changes grade on the way round |
+| closes / opens | it changes, but stays in its grade |
+| crest, over crest | the road behind it is hidden, or the car goes light. "jump" = the wheels leave the ground |
+| into | the next bend follows directly, no real braking |
+| slowing | get on the brakes before this note is over |
+| immediate | the bend you are slowing for, less than 50 m on |
+| brake | a straight, then a bend that needs a lot of speed off |
+| 50, 100 ... | metres of road to the next note |
