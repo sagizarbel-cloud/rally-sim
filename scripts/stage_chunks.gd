@@ -196,6 +196,7 @@ uniform float track_depth = 0.05;    // metres a track LOOKS pressed in; light o
 // dark, A height. One height field makes all four, so a stone is lit, coloured and shaded as one thing.
 uniform sampler2D gravel_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform sampler2D verge_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D asphalt_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;   // 2.5 m
 uniform float detail = 1.0;          // Tab panel "Ground detail": 0 = the plain ground from before 2026-12-28
 varying float edge_d;
 varying float mix_t;
@@ -229,12 +230,23 @@ void fragment() {
 	vec4 gr = vec4(0.5);
 	vec4 gr2 = vec4(0.5);
 	vec4 ve = vec4(0.5);
+	vec4 as1 = vec4(0.5);
+	vec4 as2 = vec4(0.5);
+	vec2 px = dFdx(p);
+	vec2 py = dFdy(p);
 	float n_fine;                                    // ~0.4 m: individual stones / tufts
 	if (detail > 0.5) {
 		gr = texture(gravel_tex, p * 0.25);
 		gr2 = texture(gravel_tex, vec2(p.y - p.x * 0.31, -p.x - p.y * 0.31) * 0.079);
 		ve = texture(verge_tex, p * 0.25);
 		n_fine = 0.5 + (gr2.b - 0.5) * 2.2;
+		// Asphalt is a few short stretches, so its two readings are only paid for where it is. textureGrad,
+		// because a plain texture() has no defined mip level inside a branch that differs between pixels.
+		if (mix_t > 0.0) {
+			as1 = textureGrad(asphalt_tex, p * 0.4, px * 0.4, py * 0.4);
+			mat2 turn = mat2(vec2(-0.31, -1.0), vec2(1.0, -0.31)) * 0.115;     // turned, 8.3 m: dents and dull patches
+			as2 = textureGrad(asphalt_tex, turn * p, turn * px, turn * py);
+		}
 	} else {
 		n_fine = vnoise(p * 2.7 + 1.9);
 	}
@@ -257,6 +269,7 @@ void fragment() {
 	gravel *= 1.0 - vec3(0.94, 1.0, 1.06) * track_dark * pressed * mix(0.75, 1.0, n_mid);
 	gravel = mix(gravel, gravel * 1.08, smoothstep(-0.6, 0.0, edge_d) * (1.0 - lines));
 	vec3 seal = seal_col * mix(0.9, 1.06, n_big) * mix(0.94, 1.04, n_fine);
+	seal *= 1.0 + (as1.b - 0.5) * 2.2 + (as2.b - 0.5) * 1.4;
 	// loose stones lie on the crown and along the edges; the wheel lines are swept and pressed flat
 	float loose = mix(1.0, 0.35, lines) * (1.0 - mix_t * 0.85);
 	gravel *= 1.0 + (gr.b - 0.5) * 1.9 * loose;
@@ -269,17 +282,18 @@ void fragment() {
 	vec2 s2 = (gr2.rg - 0.5) * 1.5;
 	vec2 turned = vec2(-s2.x * 0.31 - s2.y, s2.x - s2.y * 0.31);     // back out of the turned tile
 	vec2 slope = mix((ve.rg - 0.5) * 6.0 * 0.55, (gr.rg - 0.5) * 2.4 * 1.15 * loose + turned * loose, t);
+	// the asphalt's chippings, and the dents of the wider reading turned back out of its tile
+	vec2 a2 = as2.rg - 0.5;
+	slope += ((as1.rg - 0.5) * 1.9 + vec2(-a2.x * 0.31 - a2.y, a2.x - a2.y * 0.31) * 0.35) * mix_t * t;
 	// The tracks are pressed in: the slope of a groove track_depth deep, across the road. Which way is across
 	// comes from how line_d changes on the ground, so it needs no direction from the mesh.
-	vec2 px = dFdx(p);
-	vec2 py = dFdy(p);
 	vec2 across = vec2(dFdx(line_d) * py.y - dFdy(line_d) * px.y, dFdy(line_d) * px.x - dFdx(line_d) * py.x)
 			* sign(px.x * py.y - px.y * py.x);
 	across /= max(length(across), 1e-9);
 	slope += across * sign(line_d) * 2.0 * td / track_w * track_depth * lines * t * (1.0 - mix_t);
 	NORMAL = normalize(NORMAL - (VIEW_MATRIX * vec4(slope.x, 0.0, slope.y, 0.0)).xyz);
 	// Sealed road is a smoother surface than gravel, and only where it IS road.
-	ROUGHNESS = mix(mix(0.95, 0.88, lines * t), 0.62, mix_t * t);
+	ROUGHNESS = mix(mix(0.95, 0.88, lines * t), 0.62 + (0.5 - as1.a) * 0.25, mix_t * t);   // chipping tops are worn smoother
 	SPECULAR = 0.35;
 }
 """
@@ -533,6 +547,7 @@ func configure() -> void:
 	_set_u("track_w", area.track_width)
 	_set_u("gravel_tex", load("res://assets/ground/gravel.png"))
 	_set_u("verge_tex", load("res://assets/ground/verge.png"))
+	_set_u("asphalt_tex", load("res://assets/ground/asphalt.png"))
 	if _backdrop == null:
 		_build_backdrop()
 	if car != null and car.has_method("top_speed_kmh"):

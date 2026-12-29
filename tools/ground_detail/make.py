@@ -1,4 +1,4 @@
-"""Makes the ground's detail pictures: assets/ground/gravel.png and verge.png (needs numpy and opencv).
+"""Makes the ground's detail pictures in assets/ground: gravel, verge, asphalt and concrete .png (needs numpy and opencv).
 
     python3 tools/ground_detail/make.py
 
@@ -6,7 +6,8 @@ Each picture tiles without a seam and holds four numbers per pixel, all from one
   R, G  slope of the surface along world x and z (0.5 = flat), the ground's normal map
   B     how light or dark the surface is there (0.5 = the ground's own colour)
   A     height (0 = lowest)
-gravel.png is 4 m of packed gravel road, verge.png 4 m of short grass and needles, both 1024 pixels."""
+gravel.png is 4 m of packed gravel road, verge.png 4 m of short grass and needles, asphalt.png 2.5 m of rolled
+chippings, concrete.png 4 m of cast wall. All 1024 pixels. In concrete.png the slopes run along and up the wall."""
 import sys
 import numpy as np, cv2
 N, M = 1024, 4.0                     # pixels, metres
@@ -107,6 +108,62 @@ def verge():
     save("assets/ground/verge.png", h, tone, 3.0)
 
 
+def scale(m):
+    """the next picture covers m metres"""
+    global M, PX
+    M, PX = m, N / m
+
+
+def asphalt():
+    scale(2.5)
+    # the road's own unevenness: wheel dents and roller waves, then binder, then the chippings pressed into it
+    dents = noise(90) * .0005 + noise(34) * .0005
+    h = (noise(5) * .0004 + noise(1.3) * .0003).astype(np.float32)
+    tone = (noise(1.0) * .03 - .06).astype(np.float32)                      # bare binder is darker than stone
+    stones(h, tone, 42000, .007, .016, .30)
+    top = np.percentile(h, 72)                                              # the roller leaves the tops level
+    h = np.where(h > top, top + (h - top) * .25, h)
+    # patches where the binder has come up and drowned the chippings: smoother and darker
+    drowned = np.clip(noise(70) * .6 - .35, 0, .75).astype(np.float32)
+    h = h * (1 - drowned) + top * drowned * .8 + dents
+    tone = tone * (1 - drowned * .6) - drowned * .07
+    save("assets/ground/asphalt.png", h.astype(np.float32), tone.astype(np.float32), .6)
+
+
+def concrete():
+    scale(4.0)
+    h = (noise(80) * .0030 + noise(22) * .0008 + noise(2.0) * .00022).astype(np.float32)
+    tone = (noise(50) * .045 + noise(9) * .02 + noise(1.0) * .012).astype(np.float32)
+    streak = rng.standard_normal((N, N)).astype(np.float32)                 # water stains run down the wall
+    streak = wrap_blur(cv2.blur(np.pad(streak, ((400, 400), (0, 0)), mode="wrap"), (1, 401))[400:-400], 3)
+    tone += streak / streak.std() * .025
+    yy, xx = np.mgrid[0:N, 0:N].astype(np.float32) / PX
+    ring = lambda a, at: np.abs((a - at + M / 2) % M - M / 2)               # distance round the tile
+    for at in np.arange(0, 4, .5):                                          # faint edges between formwork boards
+        d = ring(yy, at)
+        h += (.0012 * np.exp(-(d / .006) ** 2)).astype(np.float32)
+        h += ((d < .25) * rng.normal(0, .0005)).astype(np.float32)
+    for d in (ring(xx, 0), ring(yy, 0), ring(yy, 2)):                       # the joints between castings
+        g = np.exp(-(d / .014) ** 4)
+        h -= (.010 * g).astype(np.float32)
+        tone -= (.16 * g).astype(np.float32)
+    for x in (1.0, 3.0):                                                    # the plugged holes of the form ties
+        for y in (1.0, 3.0):
+            g = np.clip((.031 - np.hypot(ring(xx, x), ring(yy, y))) / .006, 0, 1)
+            h -= (.008 * g).astype(np.float32)
+            tone -= (.10 * g).astype(np.float32)
+    for _ in range(900):                                                    # air bubbles in the cast face
+        r = .003 + .007 * rng.random() ** 3
+        k = int(r * PX) + 3
+        v, u = np.mgrid[-k:k + 1, -k:k + 1] / PX
+        dip = np.clip(1 - (u * u + v * v) / (r * r), 0, 1).astype(np.float32) ** .5
+        x, y = rng.integers(0, N, 2)
+        put([h, tone], [dip, dip], x, y, lambda old, q: (old[0] - q[0] * r * .7, old[1] - q[1] * .12))
+    save("assets/ground/concrete.png", wrap_blur(h, .7), tone, .35)
+
+
 if __name__ == "__main__":
     gravel()
     verge()
+    asphalt()
+    concrete()
