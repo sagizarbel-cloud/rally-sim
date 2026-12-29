@@ -192,12 +192,14 @@ func _draw() -> void:
 	draw_string(font, Vector2(c.x - 16.0, c.y + 27.0), "KM/H", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, C_DIM)
 
 	# --- telltales, from the systems already modelled ---
+	var air := 1.0                                     # the emptiest tyre
 	var punctured := false
 	var worn := 0.0
 	var tyre_hot := 0.0
 	for w in wheels:
 		if w.punctured:
 			punctured = true
+			air = minf(air, w.pressure)
 		worn = maxf(worn, w.tyre_wear)
 		tyre_hot = maxf(tyre_hot, w.temp)
 	var dmg: float = float(eng.get("damage", 0.0))
@@ -216,10 +218,10 @@ func _draw() -> void:
 		s_eng = 2
 	elif dmg > 0.05:
 		s_eng = 1
-	var s_tyre := 0                                    # TPMS: a puncture is an emergency
-	if punctured:
+	var s_tyre := 0                                    # TPMS: amber while a tyre is losing air, red once it is nearly flat
+	if punctured and air < 0.35:
 		s_tyre = 2
-	elif worn > 0.75 or tyre_hot > topt + twin * 0.6:
+	elif punctured or worn > 0.75 or tyre_hot > topt + twin * 0.6:
 		s_tyre = 1
 	var s_dmg := 0                                     # general warning: chassis damage
 	if dmg > 0.35:

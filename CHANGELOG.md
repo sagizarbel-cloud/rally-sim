@@ -20,6 +20,201 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-29, evening (solid roof and sides; 0.9 drag and 55/45 are the defaults)
+
+Grep words: *car sinks into the ground upside down*, *roof goes through the ground*, *car can't roll*, *stuck on its roof*,
+*collision roof sides*, *visual damage panels*, *top speed lower than before*.
+
+sagi: "i want added colissions for the roof and sides of the car- for the future where we might add visual damage and so the
+car could roll", "make the default values for the car 0.9 drag and 55/45 diff (back front)".
+
+- **Cause: only one flat box was solid**, 0.50 m tall, up to about the wheel arches. Upside down the car sank 0.73 to 0.83 m into the
+  ground and stayed there on the box's flat top. Now `_build_collision()` adds sides, roof and rear wing, measured off the body meshes
+  (WRC97 cars and the two older cars have their own). At rest on its roof at most 0.06 m of any car is in the ground.
+- **Rolls carry on.** Thrown through the air at 54 km/h and turning over: every car tumbles across its roof and ends on its wheels, where all
+  four ended upside down and sunk in before. WRC97 v6 sideways into a 1.5 m bank at 100 km/h: full 360 deg roll (before: 182 and stuck).
+  It still takes a real trip to roll it; sliding on flat ground does not. The tyres' sidewalls are not solid, so a low kerb trips it less than a real one.
+- **For visual damage later:** each part is its own node (`SolidLower`, `SolidSides`, `SolidRoof`, `SolidWing`), and a contact can be traced
+  to it by name; the new test does that. The damage model itself is unchanged and still counts only horizontal hits.
+- **Driving is unchanged by the shapes.** The older cars' turning inertia used to come from the box, so the same figure is now written out
+  (2122 / 2175 / 622 kg m2, identical). 60 s on the RALLY LOOP with the old settings: box car 1149.17 m both ways, v6 1140.8 m both ways.
+- **Defaults**, all cars: `drag_k` 0.7 to 0.9, `torque_split` 0.5 to 0.55 rear. v6 after 60 s flat out: 217 km/h (was 236); 0 to 100
+  5.72 s (5.68). Flick 22 deg (23). A 40 deg slide at 100 km/h takes 3.1 s to catch at half throttle (2.8).
+- New test `tests/test_car_collision.gd`. Not driven yet; the cost on the M1 is not measured (3 more simple shapes).
+
+## 2026-12-29 (FPS drops hard on SHAKEDOWN when the DIRT/DUST PLUMES kick up, chase camera only)
+
+Grep words: *fps drop chase camera*, *plumes drop the fps*, *cockpit camera fixes it*, *dust covers the car*,
+*dust fills the screen*.
+
+- **Symptom**, user: *"the fps drop hard when having the plumes kick up during the shakedown with the
+  chase camera - having cockpit camera fixes it"*.
+- **Cause, counted**: the chase camera sits 4 m behind the car, so it flies through its own dust. The big
+  plumes are up to ~13 m wide a fraction of a second after birth, so each puff between car and camera fills the
+  screen. Full screens of dust blended per frame (cloud probe, four wheels emitting, average / peak; the count
+  does not depend on the GPU): 36 km/h 1.1 / 2.4, 65 km/h 2.5 / 5.1, 90 km/h 4.1 / 7.2, 137 km/h 9.0 / 11.4.
+  Cockpit ~0.2 at every speed, which is also what the probe reads with next to no dust. The 22 Dec M1 bench
+  had +4.9 ms for the 90 km/h case.
+- **Fix, the user's idea**: only while the chase camera looks forward, a puff is drawn no wider than
+  `plume_near_share` 1.4 x its distance from the camera (`chase_trim` in `dust_plume.gdshader`). Dust stays at
+  the wheels and rear bumper, the full cloud starts behind the camera. Same count, life and colour. After:
+  36 km/h 0.15, 90 km/h 0.6 / 1.1, 137 km/h 1.2 / 1.8, so about 85% less. Looking back (4.2 against 4.3),
+  cockpit, dash, hood and mirror are not trimmed.
+- 0.5 and 0.9 were tried first: no dust was visible at the wheels at all. If the car looks too clean raise
+  `plume_near_share`; cost grows with its square.
+- Tab panel "Chase view dust trim" ON/OFF; `--bench-plumes` has two new rows, trim off and on. **Not done yet:
+  the M1 frame time and the drive.** ASPHALT SMOKE uses the same shader but is not trimmed.
+
+---
+
+## 2026-12-29 (the car creeps or slides while standing still)
+
+Grep words: *car can't stop on ice*, *slides standing still*, *creeps with the brake on*, *slides sideways after a spin*,
+*rolls on flat ground*.
+
+sagi on the Monte Carlo ice: "the car cant even stop on it when standing still- it just slides".
+
+- **Cause:** not low grip. Both tyre curves are rate laws, so at zero speed they give zero force: slip ratio is divided
+  by at least 2 m/s (`slip_ref_speed`) and the sideways force fades out below 1.2 m/s (`LOW_SPEED_LAT_FLOOR`). The brake
+  itself also needed the wheel to turn before it resisted. The car crept on every slope, dry road included; ice made it
+  2 to 4 times faster.
+- **Fix** (`_hold_force`, `tyre_hold`): near zero speed the contact patch sticks and the carcass stretches like a spring,
+  up to the same friction limit as the moving tyre. Brakes and rolling resistance now hold a stopped wheel at exactly zero.
+  The fade that stops the car being shoved after a slide stays; the hold takes over as it fades.
+- **Measured**, metres moved in 10 s on the Monte Carlo build, before and after: foot brake 3.05 and 0.000 pointing down
+  an icy slope, 2.52 and 0.001 standing across it, handbrake across it 2.71 and 0.000. No pedals on nearly flat road
+  1.07 and 0.000. With no pedals it still rolls down a hill (22.0 and 22.2), as a car should.
+- **Unchanged:** 0-58 km/h 2.57 and 2.58 s, 2.87 and 2.86 s. A handbrake spin stops 0.2 s sooner.
+- **Caught in testing:** the first version shook a braked car on dry road (speed reversed every tick, up to 12.7 m/s2), because
+  the slip curve and the hold both damped the locked wheel. The curve now fades as the hold takes over: 0.01 m/s2 or less.
+- **sagi drove it:** "the car now doesnt move after stopping, but it also doesnt move at all when stopping on a steep grass
+  hill, and doesnt roll with no inputs in neutral". Grep words: *stuck on a hill*, *won't roll in neutral*, *car glued after stopping*.
+  A stopped wheel no longer felt the car's own weight, so rolling resistance alone held it on any slope. The weight along the
+  wheel now counts (`t_grade`). Metres rolled in 4 s after releasing the brake on grass: 3% slope 0.00 -> 2.33, 7% 0.00 -> 3.52,
+  20% 0.00 -> 11.34, the same in gear and in neutral. With the brake held 0.00 on all of them. Under 1.5% it stays put. My first
+  test missed this because it dropped the car on the hill instead of stopping there and letting go.
+- **Front wheels flick back and forth on the handbrake** (standing on dry road, +/-1.5 rad/s, 2.4 m/s2 on the body, 0.1 mm of
+  movement): one substep of a saturated tyre threw a nearly stopped free wheel past rolling speed and back. It now uses the
+  chord slope there. 0.000 m/s2 in 8 of 8 handbrake stops on the asphalt ring and dirt circle. Side effect against hold OFF, full
+  throttle on the rally loop: 15.5 -> 15.2 km/h after 1 s, 68.2 and 68.2 after 4 s. Braking from there 23.6 -> 23.9 m.
+- Tab panel: "Standstill hold (M2)" ON/OFF for comparing.
+
+## 2026-12-29 (punctures: the tyre leaks, folds and sinks instead of being squashed)
+
+Grep words: *squished wheel*, *oval rim on a flat*, *puncture is instant*, *no grip after a puncture*, *car pulls to the
+flat side*, *flat tyre look*, *leaking tyre*.
+
+sagi: "the wheel punctures are outdated, just squishing the wheel doesn't hold up anymore, it should be looking better,
+the mechanic also should be changed a bit, the tires should lose the pressure more gradually and have a bit more grip".
+
+- **Pressure is now a quantity.** A hole lets air out by the law for gas through an orifice: half gone after 15 s, 5% left
+  at 40 s (`puncture_leak_time`), empty by 50 s. A worn-through tyre empties three times faster. Before, the tyre went
+  from fine to flat in one tick.
+- **Everything follows from the air left** (`_air_share`: the load the air still carries beside the bare carcass, which is
+  10% of the stiffness, from EDC's tyre blow-out study). Grip x0.97 at half pressure, x0.93 at a quarter, **x0.70 when flat
+  (was x0.35)**. The corner sinks up to ~64 mm so the car leans 1.4 degrees, steering goes soft, and rolling drag rises from
+  0.015 to 0.15 on that wheel, which is what now pulls the car toward the flat. Temperature and wear still count on a flat tyre
+  (they were skipped).
+- **Look**: `shaders/tyre.gdshader`. The rim stays round. The tread stops at the road plane and the sidewall bulges out by
+  the height it lost; the flat stays at the bottom while the wheel turns, and cornering drags the tread sideways.
+- **HUD**: the debug panel shows the bar left, then FLAT; the tyre lamp is amber while leaking and red under 35%; the car
+  schematic fades to red. The flap sound and the thump fade in with it.
+- Measured on a flat test plane with PR 18's car, one tyre empty, a scripted driver keeping it straight, stop from 19 m/s (gravel
+  grip 1.0, brake 55%): flat front 30.8 -> 27.3 m, flat rear 26.8 -> 22.4 m, intact 23.0 m. The steering it needs is under 1% of
+  lock at a steady 19 m/s and up to 11% under braking. With NO steering at all the pull builds up: 13 m (front) to 41 m (rear)
+  sideways after 4 s.
+- **Trap found on the way** (on the car before PR 18): with flat grip 0.60-0.65 and drag 0.20, locking all four wheels with a flat REAR
+  spun the car 80-115 degrees. If the car swaps ends under braking on a flat, look at those two first.
+- An intact car is unchanged: a 15 s driven run is identical and a still is pixel-identical to main.
+- When a tyre gets a hole is unchanged: worn through, or [P]. Hard hits still do not puncture (`impact_punctures` off).
+- New test `tests/test_puncture.gd`. **Not driven yet**; M1 frame cost not measured.
+
+## 2026-12-29, later (understeer at speed, sudden rear slides, no Scandinavian flick: the sideways grip curve)
+
+Grep words: *very understeery*, *understeers at high speed*, *back breaks loose and slides so much*, *cannot control the
+slide*, *Scandinavian flick only with the handbrake*, *FWD impossible to turn*, *steering does not have the full range*.
+
+sagi's drive: "it felt very understeery and when the back broke loose it would slide so much i couldnt control it", "specially
+on FWD its almost impossible to swing the car or turn at speed". 55/45 and drag 0.9 felt better. That was most likely the car
+from BEFORE the entry below (the Monte Carlo play folder never had it); it measures the same fault with and without that entry.
+
+- **Cause: `Ey` 0.97.** The curve peaked at 16 deg on gravel only on paper: 86% of all sideways grip was there at ONE degree.
+  So the front was used up with a touch of steering (more lock did nothing: understeer), the rear ran at 1 deg as if on rails, and
+  past that there was nothing left to warn or hold: a sudden slide. There since B4 (2026-08-13), under every car.
+  Now `Ey` 0: 18% at 1 deg, 62% at 4, 90% at 8, same peak, same total grip. Slider "Lat grip build-up", 0.95 is about the old car.
+- **Opposite lock was cut with speed** (28 of 34 deg at 80 km/h) exactly when a slide needs it. The range is now measured from the
+  direction of travel, so steering into a slide reaches the rack's stop. Steering into a corner is unchanged.
+- **Centre diff softer**, 120/60 to 20/20. The first value cured the rear heat but dragged slides on. Rear tyre at 90/10 is
+  still only 28 C after 8 s on gravel (139 C with no coupling and the old heat).
+- **FWD mode carried 70% on the front** after the entry below (66% before it), now 63%.
+- **Splitter** added: it cancels what the wing's leverage takes off the front. Only 7 kg at 100 km/h. Front aero was NOT the cause.
+
+Scripted keyboard driver on gravel, no handbrake:
+
+| | before both entries | the entry below | now |
+|---|---|---|---|
+| flick at 90 km/h, biggest slide, AWD | 1 deg | 4 deg | 23 deg |
+| same, FWD | 8 deg | 5 deg | 22 deg |
+| same, RWD | 0 deg | 0 deg | 20 deg |
+| AWD, catching a 40 deg slide at 80 km/h | 2.1 s | 4.0 s | 2.2 s |
+| steady cornering at 130 km/h, full lock | 0.7 g | 0.7 g | 0.7 g |
+
+(The flick: steer away 0.6 s, lift, turn in with a dab of brake, then power and catch. All were caught.) So a deep slide is no EASIER to
+catch than on the old car; what changed is that it builds up and can be started on purpose. Total grip in long fast corners is
+unchanged. Every car gets the new curve, box car included, so old cornering baselines no longer compare. **Not driven yet.**
+
+---
+
+## 2026-12-29 (the WRC97 gets a real car's weight, a working wing, a centre diff and honest tyre heat)
+
+Grep words: *rear tyres heat up very fast*, *90/10 split*, *back tyres overheating*, *tyres lose grip too often*,
+*throwing it around feels lacking*, *wing does nothing*, *weight not pressing the rear*, *car rolls over*.
+
+sagi's drive: "the feel of throwing it around is a bit lacking", "when putting all the power to the back diff
+90/10 the back just heats up very fast", and asked how accurate the weight ratios are. They were not:
+
+| | was | now | real 1997 car |
+|---|---|---|---|
+| weight | 1250 kg | 1380 kg | 1230 kg minimum + ~150 kg crew |
+| centre of mass above the road | **0.20 m** (below the wheel centres) | 0.45 m | not published, 0.45 is an estimate |
+| front / rear at rest | 50 / 50 | 54 / 46 | not published; a road WRX weighs 58 / 42 |
+| yaw inertia | 2288 kg m2 (a box filled evenly to both bumpers) | 2177 | not published |
+| front share in full braking, measured | 56% | 66% | |
+| rear wing | **none**: M13 was never built, the wing was only a model | 22 kg at 100 km/h, 89 kg at 200 | 0-17 deg blade, no figures published |
+| centre diff in AWD | nothing tying the axles | coupled, 120 N.m per rad/s + 60 | electro-hydraulic, often locked (evo) |
+| engine | 500 N.m, about 380 hp at the limiter | **not changed** | 470 N.m, 300-310 hp |
+
+**Why the rear cooked.** Full throttle, part lock, 90/10, 8 s from 40 km/h, hottest rear tyre (headless):
+
+| only this changed | gravel | asphalt |
+|---|---|---|
+| nothing (the old car) | 139 C | 124 C |
+| weight | 149 C | 106 C |
+| wing | 141 C | 125 C |
+| centre diff | 61 C | 30 C |
+| tyre heat share | 56 C | 70 C |
+| all of them | 23 C | 22 C |
+
+So it was NOT mainly weight or the wing. Held for 20 s the old car reached 346 C and passed 85 C after 4.7 s.
+Two real faults: a 90% split with no coupling sends the torque to spinning tyres whatever they do with it, and
+the tyre took 100% of the sliding work as heat, where about half goes into the road (gravel share 0.3, an estimate).
+
+- `WRC97_LIVE` in `vehicle_m2.gd` holds the profile. It is applied when the car TYPE changes, so slider edits survive
+  a body swap (Astra to v6). **Box car and Astra stylised keep the old values**; a box-car run is identical to
+  the previous build with the tyre model off. The heat share applies to every car.
+- **The wing** (`_apply_aero`) pushes at the wing itself, behind the rear axle, and uses only the air that meets the
+  blade square on, so at 45 deg of slide it has half its load. The body's own rear lift (7 kg at 100 km/h) works
+  against it. Honest size: it matters on fast stretches, not in hairpins.
+- **Asphalt smoke** thresholds moved with the heat (110/165 C to 65/92.5 C), so the same slide smokes at the same moment.
+- **The grip curves were checked and left alone**: past the peak they keep 90-98% of full grip on gravel.
+- **It can roll over now.** On the test driver it happened once, off the road: over a bank at 125 km/h beside the
+  asphalt ring. With the old 0.20 m centre of mass that was nearly impossible.
+- Slower off the line because it is heavier: 0-100 km/h 5.2 s to 5.7 s, speed after 45 s 235 to 233 km/h.
+- New Tab sliders: CoM forward, Wing angle, Wing size, Tyre heat share gravel / tarmac. `tests/test_wrc97_handling.gd`.
+- **Not driven yet**: feel is sagi's to judge.
+
+---
+
 ## 2026-12-29 (Pace notes on stages: crests, braking words, tightens / opens)
 
 Grep words: *no crests in the notes*, *no braking zone*, *hairpin straight after a six*, *slowing*, *immediate*, *into*, *tightens*,

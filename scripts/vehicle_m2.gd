@@ -133,6 +133,11 @@ const WORKS_BLUE := Color(0.01, 0.30, 0.60)   # the works cars' darker blue, und
 # than the bottoming falls, which is the "crashy" the plan warns against - so 3g it is.
 @export var com_height := -0.45              # B4: CoM height (m, body frame). Higher = more honest
 											# roll and load transfer, tamed by real ARBs/dampers.
+# Where the weight sits lengthways, and how hard the car is to spin. Both are 0 / OFF on the legacy
+# car (its CoM is midway between the axles and its inertia is that of the collision BOX, which spreads
+# the mass evenly to both bumpers). The WRC97 profile fills them in: see WRC97_LIVE.
+@export var com_forward := 0.0                  # m the CoM sits ahead of the wheelbase's middle
+@export var real_inertia := false               # yaw/pitch/roll inertia from the axle positions, not the box
 @export var camber_deg := 1.5                   # static negative camber (visual + a small grip cue)
 # C1: the roughness field (scripts/roughness.gd) offsets the suspension raycast's measured ground
 # distance, so texture the collision mesh cannot resolve still reaches the springs/dampers/bump
@@ -184,6 +189,7 @@ const WORKS_BLUE := Color(0.01, 0.30, 0.60)   # the works cars' darker blue, und
 @export var gfx_close_fog := false       # GRAPHICS: close fog ON / OFF
 @export var gfx_fog_range_m := 100.0     # GRAPHICS: close fog - nothing is visible past this distance (m)
 @export var gfx_fog_height_m := 20.0     # GRAPHICS: close fog - nor this far below the car, or above it on a climb (m)
+@export var gfx_plume_trim := true       # GRAPHICS: smaller dust plumes right in front of the forward chase camera (effects.gd)
 @export var gfx_shadow_mode := 0         # GRAPHICS: sun shadows 0 LIVE / 1 HYBRID (live near, baked far) / 2 BAKED
 @export var gfx_shadow_live_m := 40.0    # GRAPHICS: HYBRID - how far the live shadows reach before the baked ones take over
 @export var tyre_audio_surface := true   # AUDIO A/B: tyre audio takes its surface from the ground
@@ -213,12 +219,25 @@ const WORKS_BLUE := Color(0.01, 0.30, 0.60)   # the works cars' darker blue, und
 @export var cold_grip := 0.95                # grip multiplier when stone cold (gentle - cold tyres shouldn't strand you, esp. on grass)
 @export var overheat_grip := 0.85            # grip multiplier when fully overheated (gentler - overheating shouldn't gut dirt grip)
 @export var tyre_heat_rate := 0.00016        # C gained per watt of friction power per second (lowered - dirt slides were overheating tyres too fast)
+# Rubbing makes heat on BOTH sides of the contact, and only the tyre's share warms the tyre. The rate
+# above is what ALL of it would do. Half goes into the road on a hard surface (0.5: Stanford's drifting
+# tyre model, arXiv 2407.12989). On gravel much of the work moves stones instead, so the share is lower;
+# 0.3 is an estimate, no measured figure was found.
+@export var tyre_heat_share_tarmac := 0.5    # share of the friction work that heats the tyre, asphalt
+@export var tyre_heat_share_gravel := 0.3    # same on dirt, gravel and grass
 @export var tyre_cool_rate := 0.05           # cooling toward ambient (1/s, scaled up by airflow/speed)
 @export var tyre_wear_rate := 0.002          # wear per unit tyre-work per second (hotter wears faster) - lowered: tyres last longer
 @export var worn_grip := 0.70                # grip multiplier at fully worn
-@export var puncture_grip := 0.35            # grip multiplier when punctured
-@export var puncture_flat := 0.62            # how much a punctured tyre visually squashes (deflated look)
-@export var puncture_shake := 2500.0         # vertical jitter force (N) at a punctured wheel - feels like bumps
+# PUNCTURES: a hole lets air out, and everything else follows from how much is left. The tyre's
+# vertical stiffness is air plus carcass; as the air goes the same load squashes it further, until the
+# rim rides on folded rubber. The corner sinks, the sidewall folds over (soft, late cornering), the
+# folding eats power on that side, and the car pulls toward it. No separate "punctured" handling mode.
+@export var puncture_leak_time := 40.0       # s from the hole to a flat tyre (5% pressure left). Fast at first, then slower
+@export var puncture_grip := 0.70            # grip multiplier with NO air left (was 0.35, all at once)
+@export var puncture_drag := 0.15            # rolling resistance coefficient with no air left (intact: roll_resist)
+@export var puncture_soft := 0.55            # cornering stiffness left with no air (1 = as sharp as an intact tyre)
+@export var puncture_shake := 2500.0         # vertical jitter force (N) at a FLAT wheel, fades in as it empties
+@export var tyre_pressure := 2.0             # bar over atmosphere in an intact tyre
 @export var engine_optimal_temp := 95.0      # engine's happy operating temperature (C) - for the component HUD
 # Engine thermal model: a real heat balance, C*dT/dt = Q_in - Q_out, not a rate toward a target.
 # Q_in is the share of the engine's OWN output that ends up in the coolant rather than at the
@@ -296,7 +315,11 @@ const WORKS_BLUE := Color(0.01, 0.30, 0.60)   # the works cars' darker blue, und
 @export var Cy := 1.4                       # lateral curve shape on TARMAC
 @export var cy_gravel := 1.4                # lateral curve shape on GRAVEL (lower = more forgiving
 											# past the peak). Default matches Cy = today's car.
-@export var Ey := 0.97
+# How the lateral force BUILDS on the way to the peak. This was 0.97, which put 86% of all grip at ONE
+# degree of slip on gravel, so the 16 deg peak was only on paper: the front saturated with any real steering
+# (understeer), the rear followed on rails at 1 deg, then let go all at once, and no flick could unsettle it.
+# At 0 the same peak is reached gradually: 1 deg 18%, 4 deg 62%, 8 deg 90%.
+@export var Ey := 0.0
 @export var roll_resist := 0.015
 
 # --- Engine (A1: a real rotating inertia - it revs, bogs and stalls on its own dynamics) ---
@@ -348,16 +371,20 @@ const WORKS_BLUE := Color(0.01, 0.30, 0.60)   # the works cars' darker blue, und
 @export var reverse_ratio := 3.6
 @export var final_drive := 3.9
 @export var driveline_eff := 0.9
-@export var torque_split := 0.5              # AWD centre diff: fraction of drive to the REAR.
-											# 50/50 on the user's call 2026-08-29 - the 0.6 rally
-											# rear-bias A3 shipped drove with more oversteer than
-											# wanted. This is a drive-verified value being changed
-											# deliberately, not a default nobody had looked at.
+@export var torque_split := 0.55             # AWD centre diff: fraction of drive to the REAR.
+											# 55% rear on the user's call 2026-12-29, after driving it.
+											# History: 0.6 (A3) had more oversteer than wanted, so it
+											# was 50/50 from 2026-08-29 until then.
 
 # --- Slip-ratio drivetrain (dynamic: per-wheel spin + differential) ---
 @export var wheel_inertia := 1.4             # kg*m^2 per wheel (tyre + rim)
 @export var engine_inertia := 0.18           # kg*m^2 crank/driveline inertia, reflected through the gearing
 @export var slip_ref_speed := 2.0            # m/s floor for the slip-ratio denominator (low-speed stability)
+# STANDSTILL HOLD. Slip curves are RATE laws: at zero speed they give zero force, so a stopped car
+# crept on any slope whatever the brakes did. Near zero speed the contact patch sticks and the
+# carcass stretches like a spring, up to the same friction limit the moving tyre has.
+@export var tyre_hold := true
+@export var tyre_hold_stiffness := 150000.0  # N/m per tyre, carcass stiffness at the contact patch
 # --- A3 differentials: selectable per-axle type + a centre coupling for AWD ---
 # Types: 0 = OPEN (tiny parasitic friction), 1 = VISCOUS (today's model: N*m per rad/s of
 # inter-wheel speed difference), 2 = CLUTCH-PACK (Salisbury: lock capacity = preload +
@@ -420,7 +447,16 @@ const WORKS_BLUE := Color(0.01, 0.30, 0.60)   # the works cars' darker blue, und
 @export var throttle_fall_time := 0.08       # s to lift off
 @export var brake_rise_time := 0.12          # s for the brake pedal to press 0->1
 @export var brake_fall_time := 0.08          # s to release
-@export var drag_k := 0.7                # aero drag (lower = higher top speed / usable tall gears)
+@export var drag_k := 0.9                # aero drag (lower = higher top speed / usable tall gears). 0.7 until 2026-12-29
+# M13: the rear wing and the lift of the body, as forces from the air's speed (0 area / 0 lift = none,
+# which is the legacy car). The wing's force acts AT the wing, up high behind the rear axle, so it loads
+# the rear by more than its own size and takes a little off the front. It counts only the air that meets
+# the blade square on, so it fades as the car slides sideways. Its drag is part of drag_k already.
+@export var wing_area := 0.0             # m^2, span x total chord
+@export var wing_angle := 10.0           # deg; the WRC97's top blade was adjustable from 0 to 17
+@export var wing_pos := Vector3(0, 0.90, 1.95)   # m, body frame: where the wing's force acts
+@export var splitter_area := 0.0         # m^2 (Cl x area): front bumper's splitter, pressing on the front axle
+@export var body_lift_rear := 0.0        # m^2 (Cl x area): lift of the saloon body over the rear axle
 @export var shift_light_frac := 0.90     # fraction of redline where the cabin shift light starts flashing
 
 var spawn_transform := Transform3D(Basis(), Vector3(0, 1.4, 0))
@@ -571,15 +607,45 @@ class Wheel:
 	var bottomed := false               # B3: a bump stop is engaged this frame (M7 puncture trigger)
 	var temp := 20.0                    # M7: tyre core temperature (C)
 	var tyre_wear := 0.0                # M7: wear 0 = new .. 1 = worn out
-	var punctured := false              # M7: blown / flat -> big grip loss
+	var punctured := false              # M7: has a hole (it may still hold most of its air - see pressure)
+	var pressure := 1.0                 # share of the intact tyre's pressure still in it, 1 .. 0
+	var leak := 0.0                     # size of the hole: 1 = flat in puncture_leak_time, 3 = a third of that
+	var drop := 0.0                     # m the wheel centre sits lower because of the lost air
+	var load := 0.0                     # N, what the tyre itself is carrying (lags Fz by a few ms)
 	var tyre_grip := 1.0                # M7: temp * wear * puncture grip multiplier (folds into mu)
+	var stick := Vector2.ZERO           # standstill hold: carcass stretch (m) along / across the wheel
 	var sgrip := 1.0                    # the GROUND's grip under this wheel, resolved once per tick
 	                                    # (see _surface_grip)
 
 var _wheels: Array[Wheel] = []
 var _sgrip_live := false                # true only between the suspension pass and the end of the tick
 
+# What the WRC97 profile sets besides geometry. These have sliders, so they are applied when the car
+# TYPE changes, not on every model swap, and the legacy car gets its launch values back.
+#   mass         1230 kg is the regulation minimum WITHOUT people; two crew in kit add about 150.
+#   com_forward  54% front / 46% rear. An estimate: Subaru's flat four hangs ahead of the front axle and a
+#                road-going WRX was weighed at 58/42 (Grassroots Motorsports), but the works cars moved weight
+#                back (a 75 l tank in the boot, for one). No published figure found.
+#   centre_*     The real centre diff was electro-hydraulic and "often locked" (evo, driving the 1997 car).
+#                With nothing tying the axles together, a 90% rear split simply spins the rear tyres. Tied too
+#                hard (120 / 60) a 40 deg slide took twice as long to catch; 20 / 20 cures the heat and lets go.
+#   wing, lift   Wing 1.354 m x 0.30 m. 1990s saloon bodies lift at the rear, and the wing's first job was
+#                to cancel that. The splitter makes up for what the wing's leverage takes off the front.
+#                Coefficients are estimates: Prodrive never published figures.
+#   fwd_bias     on top of com_forward: 63% front in FWD mode, like a real front-driven rally car (was 70%).
+const WRC97_LIVE := {"chassis_mass": 1380.0, "com_forward": 0.10, "real_inertia": true,
+	"centre_coupling": 20.0, "centre_preload": 20.0, "wing_area": 0.41, "splitter_area": 0.12,
+	"body_lift_rear": 0.15, "fwd_bias": 0.23}
+## Height of the WRC97's centre of mass above the road, m. The calibrated car's 0.20 is lower than its own
+## wheel centres; a rally saloon on gravel suspension is about 0.45 (estimate, no published figure).
+const WRC97_COM_ABOVE_ROAD := 0.45
+const LEGACY_COM_ABOVE_ROAD := 0.20
+var _live_profile := 0            # the profile whose WRC97_LIVE / launch values are on the car now
+var _base_live := {}              # launch values of the WRC97_LIVE properties
+
 func _ready() -> void:
+	for k in WRC97_LIVE:
+		_base_live[k] = get(k)
 	_base_geom = {"wheelbase": wheelbase, "track": track, "mount_height": mount_height,
 		"body_size": body_size, "body_model_path": body_model_path}
 	for arg in OS.get_cmdline_user_args():
@@ -648,6 +714,19 @@ func _derive_setup() -> void:
 	# each axle carries the share proportional to the OPPOSITE lever arm; halve for one corner
 	var m_cf := chassis_mass * (lb / wb) * 0.5
 	var m_cr := chassis_mass * (la / wb) * 0.5
+	# Yaw inertia of a car is close to m*a*b (front and rear axle distances). The collision box says 15%
+	# more on the WRC97, as if engine and crew were spread out to the bumpers, which makes it slow to turn in and
+	# slow to catch. Pitch runs a little under yaw, roll follows the track width.
+	if real_inertia:
+		var iyaw := chassis_mass * la * lb
+		inertia = Vector3(iyaw * 0.92, iyaw, 0.15 * chassis_mass * track * track)
+	else:
+		# the solid lower box, turned about the CoM. Godot's own figure would count the roof and side
+		# shapes too, and change how the older cars turn in.
+		var b := body_size * body_size / 12.0
+		var o := Vector3(0.0, com_height, com_z)
+		inertia = chassis_mass * Vector3(b.y + b.z + o.y * o.y + o.z * o.z, b.x + b.z + o.z * o.z,
+			b.x + b.y + o.y * o.y)
 	var wf := TAU * maxf(ride_freq_front, 0.1)
 	var wr := TAU * maxf(ride_freq_rear, 0.1)
 	_mc_front = m_cf
@@ -662,7 +741,6 @@ func _derive_setup() -> void:
 	var comp_r := m_cr * g / maxf(_k_rear, 1.0)
 	var ground_y := _wheels[0].pos.y - (rest_length + wheel_radius) + (comp_f + comp_r) * 0.5
 	var h := maxf(center_of_mass.y - ground_y, 0.05)
-	var track := maxf(absf(_wheels[0].pos.x - _wheels[1].pos.x), 0.01)
 	# roll moment per g, and the total roll stiffness that meets the target gradient
 	var m_per_g := chassis_mass * g * h
 	var k_need := m_per_g / maxf(deg_to_rad(roll_gradient_target), 0.0001)
@@ -695,9 +773,30 @@ func _derive_setup() -> void:
 	_roll_grad = rad_to_deg(m_per_g / maxf(k_sf + k_sr + (_arb_f + _arb_r) * track * track, 1.0))
 
 func _com_bias() -> float:
-	if _drive_mode == 1: return rwd_bias      # RWD: weight rearward
-	if _drive_mode == 2: return -fwd_bias     # FWD: weight forward
-	return 0.0                                # AWD: centred
+	if _drive_mode == 1: return rwd_bias - com_forward      # RWD: weight rearward
+	if _drive_mode == 2: return -fwd_bias - com_forward     # FWD: weight forward
+	return -com_forward                                     # AWD: where the car really carries it
+
+const AIR_DENSITY := 1.2           # kg/m^3
+
+func wing_downforce() -> float:
+	## N, pressing down at wing_pos. Lift of a cambered blade: 0.4 at zero angle, 0.075 more per degree
+	## (a blade this short for its span makes less than the textbook 0.11), stalling at 1.6.
+	var at := global_transform.basis * wing_pos
+	var air := linear_velocity + angular_velocity.cross(at - global_transform.basis * center_of_mass)
+	var u := maxf(air.dot(-global_transform.basis.z), 0.0)      # only air arriving square on; none in reverse
+	return 0.5 * AIR_DENSITY * wing_area * clampf(0.4 + 0.075 * wing_angle, 0.0, 1.6) * u * u
+
+func _apply_aero() -> void:
+	var b := global_transform.basis
+	if wing_area > 0.0:
+		apply_force(-b.y * wing_downforce(), b * wing_pos)
+	if splitter_area > 0.0:
+		var u := maxf(linear_velocity.dot(-b.z), 0.0)
+		apply_force(-b.y * 0.5 * AIR_DENSITY * splitter_area * u * u, b * Vector3(0, -0.2, -wheelbase * 0.5))
+	if body_lift_rear > 0.0:
+		var lift := 0.5 * AIR_DENSITY * body_lift_rear * linear_velocity.length_squared()
+		apply_force(b.y * lift, b * Vector3(0, 0.3, wheelbase * 0.5))
 
 func _apply_arb(i: int, j: int, k: float) -> void:
 	# move vertical load toward the more-compressed (outer) wheel to resist roll; the extra load
@@ -850,6 +949,13 @@ func _resolve_car_model() -> void:
 	com_height += mount_height - old_mount
 	if body_profile == 1:
 		_apply_wrc97_profile()
+	if body_profile != _live_profile:
+		_live_profile = body_profile
+		var live: Dictionary = WRC97_LIVE if body_profile == 1 else _base_live
+		for k in live:
+			set(k, live[k])
+		var up := WRC97_COM_ABOVE_ROAD - LEGACY_COM_ABOVE_ROAD
+		com_height += up if body_profile == 1 else -up
 
 const WRC97Lamps := preload("res://scripts/wrc97_lamps.gd")
 const CarPaint := preload("res://scripts/car_paint.gd")
@@ -940,8 +1046,8 @@ func camera_mounts() -> Dictionary:
 ## The real '97 Impreza WRC's geometry. Raising the mounts 0.22 m drops the body origin from 0.63 m
 ## to 0.41 m above the ground, which puts a true-height (1.39 m) roof at origin +0.98 - where the
 ## legacy shell's roof already is - so the game's own cockpit, cage and cameras fit inside it
-## unchanged (driver's eye 1.13 m above the ground). com_height moves with the mounts, so the CoM
-## stays exactly as high above the ground as on the calibrated car.
+## unchanged (driver's eye 1.13 m above the ground). com_height moves with the mounts, and the car's
+## weight, balance, wing and centre diff come from WRC97_LIVE (see _resolve_car_model).
 func _apply_wrc97_profile() -> void:
 	var drop := 0.12 - mount_height
 	wheelbase = 2.52
@@ -952,11 +1058,40 @@ func _apply_wrc97_profile() -> void:
 	if body_model_path == "res://assets/car/body.glb":
 		body_model_path = WRC97_FILES[car_model][0]
 
-func _build_body() -> void:
-	# Physics collision stays a single box; all the detail below is cosmetic (forward = -Z).
-	var col := CollisionShape3D.new()
+## What is solid on the car above its lower box, so that it rolls on its own sides and roof instead of
+## sinking to the seats. Measured off the body meshes, without mirrors and aerial. One convex shape per
+## part and each is a node with the part's name, so a hit can be traced to a panel (visual damage, later:
+## contact_monitor on, then shape_find_owner / shape_owner_get_owner on the local shape of the contact).
+## Each row is one outline of the part: [height, half width, front z, rear z] in the body frame, m.
+const SOLID_WRC97 := {
+	"Sides": [[0.20, 0.88, -2.03, 2.12], [0.42, 0.86, -1.72, 2.12], [0.60, 0.82, -0.86, 1.98]],
+	"Roof": [[0.55, 0.82, -1.00, 1.70], [0.75, 0.65, -0.62, 1.32], [0.92, 0.57, -0.28, 1.02], [0.97, 0.50, -0.12, 0.76]],
+	"Wing": [[0.70, 0.62, 1.80, 2.10], [0.78, 0.62, 1.80, 2.10]]}
+const SOLID_LEGACY := {
+	"Sides": [[0.22, 0.95, -2.03, 2.07], [0.40, 0.90, -1.55, 2.05], [0.60, 0.84, -0.82, 1.96]],
+	"Roof": [[0.55, 0.84, -0.92, 1.62], [0.80, 0.78, -0.55, 1.28], [1.00, 0.65, -0.24, 0.98], [1.06, 0.56, -0.10, 0.80]],
+	"Wing": [[0.74, 0.62, 1.72, 2.06], [0.82, 0.62, 1.72, 2.06]]}
+
+func _build_collision() -> void:
+	var low := CollisionShape3D.new()
 	var box := BoxShape3D.new(); box.size = body_size
-	col.shape = box; add_child(col)
+	low.name = "SolidLower"
+	low.shape = box; add_child(low)
+	var parts: Dictionary = SOLID_WRC97 if body_profile == 1 else SOLID_LEGACY
+	for part: String in parts:
+		var pts := PackedVector3Array()
+		for row: Array in parts[part]:
+			for z: float in [row[2], row[3]]:
+				pts.append(Vector3(-row[1], row[0], z))
+				pts.append(Vector3(row[1], row[0], z))
+		var hull := ConvexPolygonShape3D.new(); hull.points = pts
+		var col := CollisionShape3D.new()
+		col.name = "Solid" + part
+		col.shape = hull; add_child(col)
+
+func _build_body() -> void:
+	# All the detail below is cosmetic (forward = -Z); _build_collision is what the world touches.
+	_build_collision()
 	var imported: Node3D = CarImport.attach_body(self, body_model_path, body_size) if use_imported_body else null
 	if imported != null:
 		_livery_mat = CarImport.find_material(imported, "Livery")
@@ -1167,6 +1302,7 @@ func _build_wheels() -> void:
 	var wheel_mesh: Mesh = CarImport.wheel_mesh(wheel_model_path, wheel_radius) if use_imported_body else null
 	if wheel_mesh == null:
 		wheel_mesh = _wheel_mesh()
+	_rubber_shader(wheel_mesh)
 	for d in defs:
 		var w := Wheel.new()
 		w.pos = d[0]; w.steer = d[1]; w.drive = d[2]
@@ -1175,6 +1311,22 @@ func _build_wheels() -> void:
 		add_child(vis); w.vis = vis
 		_wheels.append(w)
 
+func _rubber_shader(mesh: Mesh) -> void:
+	# The rubber gets the shader that can go flat, from the start and on all four wheels: an intact tyre
+	# is drawn as modelled, the four still draw as one, and nothing has to be compiled mid-stage.
+	for i in range(mesh.get_surface_count()):
+		var src := mesh.surface_get_material(i) as StandardMaterial3D
+		if src == null or src.resource_name != "Rubber":
+			continue
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/tyre.gdshader")
+		m.resource_name = "Rubber"
+		m.set_shader_parameter("tint", src.albedo_color)
+		m.set_shader_parameter("vertex_colour", src.vertex_color_use_as_albedo)
+		m.set_shader_parameter("roughness", src.roughness)
+		m.set_shader_parameter("radius", wheel_radius)
+		mesh.surface_set_material(i, m)
+
 func _wheel_mesh() -> Mesh:
 	var scratch := Node3D.new()
 	var parts: Array = []
@@ -1182,7 +1334,7 @@ func _wheel_mesh() -> Mesh:
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = wheel_radius; cyl.bottom_radius = wheel_radius; cyl.height = 0.26; cyl.radial_segments = 24
 	tyre.mesh = cyl
-	var tire := StandardMaterial3D.new(); tire.albedo_color = Color(0.05, 0.05, 0.06); tire.roughness = 0.9
+	var tire := StandardMaterial3D.new(); tire.albedo_color = Color(0.05, 0.05, 0.06); tire.roughness = 0.9; tire.resource_name = "Rubber"
 	tyre.material_override = tire
 	scratch.add_child(tyre); parts.append(tyre)
 	var gold := _mat(Color(0.85, 0.68, 0.22), false, 0.85, 0.25)              # iconic gold rim
@@ -1275,7 +1427,8 @@ func _update_tyre(w: Wheel, Fx: float, Fy: float, v_long: float, v_lat: float, d
 	# heat = friction power dissipated at the contact (force x sliding speed), both axes
 	var slide_long := absf(w.omega * wheel_radius - v_long)
 	var power := absf(Fx) * slide_long + absf(Fy) * absf(v_lat)
-	w.temp += tyre_heat_rate * power * dt
+	var hard := clampf((w.sgrip - 1.15) / 0.25, 0.0, 1.0)      # 0 loose .. 1 asphalt, as the grip curves blend
+	w.temp += tyre_heat_rate * lerpf(tyre_heat_share_gravel, tyre_heat_share_tarmac, hard) * power * dt
 	# cooling toward ambient, faster with airflow (speed)
 	var airflow := 1.0 + linear_velocity.length() / 30.0
 	w.temp += (ambient_temp - w.temp) * tyre_cool_rate * airflow * dt
@@ -1285,9 +1438,68 @@ func _update_tyre(w: Wheel, Fx: float, Fy: float, v_long: float, v_lat: float, d
 	w.tyre_wear = clampf(w.tyre_wear + tyre_wear_rate * work * hot * dt, 0.0, 1.0)
 	# puncture: blowout when fully worn; optional hard-hit puncture (off by default - Fz is ARB-inflated)
 	if w.tyre_wear >= 1.0 or (impact_punctures and w.Fz >= puncture_load):
-		w.punctured = true
+		_puncture(w, BIG_HOLE)
 	# resulting grip multiplier (used by next frame's mu)
-	w.tyre_grip = puncture_grip if w.punctured else _temp_grip(w.temp) * _wear_grip(w.tyre_wear)
+	w.tyre_grip = _temp_grip(w.temp) * _wear_grip(w.tyre_wear)
+	if w.punctured:
+		w.tyre_grip *= lerpf(puncture_grip, 1.0, _air_share(w))
+		# the carcass folds and unfolds every turn, and the power that takes heats the rubber
+		w.temp += tyre_heat_rate * _roll_coef(w) * w.Fz * absf(v_long) * dt
+
+# --- punctures ---
+const BIG_HOLE := 3.0            # a worn-through or cut tyre empties three times faster than a slow puncture
+const CARCASS_K := 0.10          # share of an intact tyre's vertical stiffness that is rubber, not air (a blow-out
+								 # leaves about 10% - EDC tyre blow-out study, edccorp.com EDC-0021)
+const TYRE_K := 200000.0         # N/m, vertical stiffness of an intact tyre
+const SIDEWALL_TRAVEL := 0.085   # m from round to the rim resting on folded rubber (0.109 m of sidewall, less two layers)
+const LEAK_NORM := 1.092         # makes puncture_leak_time the time to 5% pressure at 2.0 bar (integral of the law below)
+
+func _puncture(w: Wheel, hole: float) -> void:
+	w.punctured = true
+	w.leak = maxf(w.leak, hole)
+
+func _leak_air(w: Wheel, dt: float) -> void:
+	# Air through a hole. While the tyre holds more than ~1.9x atmospheric pressure the flow is choked
+	# (as fast as sound allows) and falls with the pressure behind it; below that it fades to nothing as
+	# the two sides even out. So a tyre loses its first half quickly and its last third slowly.
+	var inside := 1.0 + w.pressure * tyre_pressure           # bar, absolute
+	var x := maxf((1.0 / inside - 0.528) / 0.472, 0.0)
+	var flow := inside * sqrt(maxf(1.0 - x * x, 0.0))
+	inside -= LEAK_NORM * w.leak / maxf(puncture_leak_time, 0.1) * flow * dt
+	w.pressure = clampf((inside - 1.0) / maxf(tyre_pressure, 0.1), 0.0, 1.0)
+
+func _air_share(w: Wheel) -> float:
+	# How much of its job the tyre can still do: 1 intact, 0 empty. It is the share of the load the air
+	# still carries next to the bare carcass, so half the pressure costs little and the last of it a lot.
+	var c := CARCASS_K / (1.0 - CARCASS_K)
+	return w.pressure * (1.0 + c) / (w.pressure + c)
+
+func _roll_coef(w: Wheel) -> float:
+	if not w.punctured:
+		return roll_resist
+	# never more than half the grip it has, or a flat tyre on ice would lock itself
+	var cap := maxf(0.5 * mu_long * w.sgrip * w.tyre_grip, roll_resist)
+	return minf(lerpf(puncture_drag, roll_resist, _air_share(w)), cap)
+
+func _tyre_soft(w: Wheel) -> float:
+	return lerpf(puncture_soft, 1.0, _air_share(w)) if w.punctured else 1.0
+
+func _sag(w: Wheel, dt: float) -> void:
+	# How much lower the wheel centre rides: load over (air + carcass) stiffness, running out of travel
+	# softly at the rim, less what an intact tyre gives under the same load.
+	w.load += (w.Fz - w.load) * clampf(dt / 0.03, 0.0, 1.0)
+	var k := TYRE_K * (CARCASS_K + (1.0 - CARCASS_K) * w.pressure)
+	w.drop = SIDEWALL_TRAVEL * (tanh(w.load / k / SIDEWALL_TRAVEL) - tanh(w.load / TYRE_K / SIDEWALL_TRAVEL))
+
+func _press_tyre(w: Wheel, n: Vector3, height: float, side: float) -> void:
+	# hand the road to the rubber's shader in the wheel's own frame (shaders/tyre.gdshader)
+	var nl := (w.vis.global_transform.basis.inverse() * n).normalized()
+	w.vis.set_instance_shader_parameter("tyre_ground", Vector4(nl.x, nl.y, nl.z, height))
+	w.vis.set_instance_shader_parameter("tyre_shift", side)
+
+func _round_tyre(w: Wheel) -> void:
+	w.vis.set_instance_shader_parameter("tyre_ground", Vector4(0.0, 0.0, 0.0, 10.0))
+	w.vis.set_instance_shader_parameter("tyre_shift", 0.0)
 
 func _temp_grip(temp: float) -> float:
 	# grip peaks at optimal_temp; rises from cold_grip when cold, falls to overheat_grip when hot
@@ -1411,6 +1623,31 @@ func _surface_grip(w: Wheel) -> float:
 		return surface_source.grip_at(w.contact_point.x, w.contact_point.z)
 	return 1.0
 
+func _hold_force(w: Wheel, v_long: float, v_lat: float, fx_max: float, fy_max: float, delta: float) -> Vector2:
+	# Static friction of a nearly stopped tyre, as (forward, sideways) newtons. `stick` is how far
+	# the carcass is stretched from where the patch grips the ground. It winds up with patch travel,
+	# is laid down again as the wheel rolls (one relaxation length, as in B4), and can never hold
+	# more than the friction limit. It takes over exactly where the slip curves fade out, so it adds
+	# nothing above LOW_SPEED_LAT_FLOOR. Along the wheel it only acts once the brakes (or rolling
+	# resistance) hold the wheel still: a wheel free to turn cannot anchor the car lengthwise.
+	var fade := clampf(1.0 - sqrt(v_long * v_long + v_lat * v_lat) / LOW_SPEED_LAT_FLOOR, 0.0, 1.0)
+	if fade <= 0.0 or fx_max < 1.0 or fy_max < 1.0:
+		w.stick = Vector2.ZERO
+		return Vector2.ZERO
+	var held := w.omega == 0.0
+	var k := maxf(tyre_hold_stiffness, 1.0)
+	var c := 2.0 * sqrt(k * w.Fz / 9.81)          # critical damping for the mass this tyre carries
+	c = minf(c, 0.5 * w.Fz / 9.81 / delta)        # and never enough to reverse the motion in one tick
+	w.stick.x = w.stick.x + v_long * delta if held else 0.0
+	w.stick.y += v_lat * delta
+	w.stick.y -= w.stick.y * clampf(absf(w.omega) * wheel_radius * delta / maxf(sigma_lat, 0.01), 0.0, 1.0)
+	var f := Vector2(-k * w.stick.x - (c * v_long if held else 0.0), -k * w.stick.y - c * v_lat)
+	var e := sqrt(pow(f.x / fx_max, 2.0) + pow(f.y / fy_max, 2.0))
+	if e > 1.0:
+		f /= e
+		w.stick /= e                               # past the limit the patch drags along
+	return f * fade
+
 func _lat_shape(w: Wheel) -> Vector2:
 	# (By, Cy) for the surface under this wheel. Both blend on the same grip factor the longitudinal
 	# Bx uses, so the lateral curve's peak LOCATION and its post-peak SHAPE are surface properties
@@ -1420,7 +1657,7 @@ func _lat_shape(w: Wheel) -> Vector2:
 	var t := clampf((sg - 1.15) / 0.25, 0.0, 1.0)
 	var c := lerpf(cy_gravel, Cy, t)
 	var a := lerpf(peak_alpha_gravel, peak_alpha_tarmac, t)
-	return Vector2(_mf_peak_u(c, Ey) / maxf(deg_to_rad(a), 0.01), c)
+	return Vector2(_mf_peak_u(c, Ey) / maxf(deg_to_rad(a), 0.01) * _tyre_soft(w), c)
 
 func _peak_alpha_rad(lat: Vector2) -> float:
 	# C2: the slip angle where THIS wheel's lateral curve actually peaks, recovered from the same
@@ -1532,10 +1769,10 @@ func _physics_process(delta: float) -> void:
 		_lamps.set_brake(_brake_pedal)
 	var brake := _brake_pedal
 	var handbrake := Input.get_action_strength("handbrake")   # raw - it's a lever, not a pedal
-	if Input.is_action_just_pressed("puncture_test"):     # [P] debug: puncture the next intact tyre (R resets)
+	if Input.is_action_just_pressed("puncture_test"):     # [P] debug: a slow puncture in the next intact tyre (R resets)
 		for w in _wheels:
 			if not w.punctured:
-				w.punctured = true
+				_puncture(w, 1.0)
 				break
 
 	# M8: impact damage - a crash-level HORIZONTAL deceleration (braking/cornering/landings stay below)
@@ -1568,7 +1805,19 @@ func _physics_process(delta: float) -> void:
 	var steer_in := clampf(_steer + _pull_dir * _damage * damage_steer_pull, -1.0, 1.0)   # M8: damage pulls the car
 	var speed := linear_velocity.length()
 	var steer_reduce := 1.0 - clampf(speed / 45.0, 0.0, 1.0) * steer_speed_falloff
-	var steer_angle := deg_to_rad(max_steer_deg) * steer_in * steer_reduce
+	# The reduction is there so a full key at speed does not throw the front tyres far past their peak,
+	# and what the tyre feels is the angle to the direction of TRAVEL, not to the nose. So the range is
+	# measured from there: steering INTO a slide gets the reduced range plus the slide's own angle, up to
+	# the rack's real stop. Before, opposite lock was cut exactly when a big slide needed all of it.
+	var lock := deg_to_rad(max_steer_deg)
+	var steer_range := lock * steer_reduce
+	if speed > slip_ref_speed:
+		var nose := -global_transform.basis.z
+		var front := linear_velocity + angular_velocity.cross(nose * wheelbase * 0.5)
+		if front.dot(nose) > 0.0:
+			var travel := atan2(-front.dot(global_transform.basis.x), front.dot(nose))   # + = to the left, as steer_in
+			steer_range = minf(steer_range + maxf(travel * signf(steer_in), 0.0), lock)
+	var steer_angle := steer_range * steer_in
 	if _steer_wheel != null:
 		_steer_wheel.rotation.z = steer_in * 2.4     # cosmetic: spin the cockpit wheel
 	# cabin rev bar: light segments up to the current rpm; shift light flashes near the shift point
@@ -1604,7 +1853,12 @@ func _physics_process(delta: float) -> void:
 	var info := {}
 	for w in _wheels:
 		var mount_world := global_transform * w.pos
-		var q := PhysicsRayQueryParameters3D.create(mount_world, mount_world - up * (rest_length + wheel_radius))
+		var reach := rest_length + wheel_radius
+		if w.punctured and tyres_enabled:
+			_leak_air(w, delta)
+			_sag(w, delta)
+			reach -= w.drop                  # a flat tyre is a shorter leg: this corner of the car sinks
+		var q := PhysicsRayQueryParameters3D.create(mount_world, mount_world - up * reach)
 		q.exclude = [get_rid()]; q.collision_mask = 1
 		var hit := space.intersect_ray(q)
 		if hit.is_empty():
@@ -1612,6 +1866,8 @@ func _physics_process(delta: float) -> void:
 			var tb := Basis(Vector3(0, 0, 1), PI * 0.5)
 			if w.steer: tb = Basis(Vector3.UP, steer_angle) * tb
 			w.vis.global_transform = Transform3D(global_transform.basis * tb, mount_world - up * rest_length)
+			if w.punctured:
+				_round_tyre(w)
 			continue
 		w.contact = true
 		var hit_pos: Vector3 = hit.position
@@ -1640,7 +1896,7 @@ func _physics_process(delta: float) -> void:
 			if damper_reads_road:
 				rough_rate = prof.y * hspeed * roughness_gain
 		w.contact_point = hit_pos
-		var compression := clampf((rest_length + wheel_radius) - mount_world.distance_to(hit_pos), 0.0, max_travel)
+		var compression := clampf(reach - mount_world.distance_to(hit_pos), 0.0, max_travel)
 		var contact_off := hit_pos - global_position
 		var pv := linear_velocity + angular_velocity.cross(contact_off)
 		# compression rate = body falling toward the ground PLUS the ground rising toward the body
@@ -2033,7 +2289,15 @@ func _physics_process(delta: float) -> void:
 				# tarmac tyres peak at low slip, gravel much later: blend the derived B by surface grip
 				var bxw := lerpf(bx_gravel, bx_tarmac, clampf((sgrip - 1.15) / 0.25, 0.0, 1.0))
 				Fx = _mf(sr, bxw, Cx, Ex, mux * Fz)
-				k_stiff += maxf(_mf_slope(sr, bxw, Cx, Ex, mux * Fz), 0.0) * wheel_radius * wheel_radius / den
+				var k_tyre := maxf(_mf_slope(sr, bxw, Cx, Ex, mux * Fz), 0.0) * wheel_radius * wheel_radius / den
+				# The tangent is flat once the curve saturates, and at walking pace one substep of a
+				# saturated tyre is enough to throw the wheel PAST rolling speed and back again: the
+				# free front wheels flicked +/-1.5 rad/s for ever with the handbrake on. Where that
+				# would happen, use the chord to zero slip, which can reach it but not cross it.
+				var v_slip := absf(w.omega * wheel_radius - vlong)
+				if tyre_hold and absf(Fx) * wheel_radius * wheel_radius * dt_sub > v_slip * wheel_inertia:
+					k_tyre = maxf(k_tyre, absf(Fx) * wheel_radius * wheel_radius / maxf(v_slip, 0.0001))
+				k_stiff += k_tyre
 			# brakes + rolling resistance oppose spin, smoothly -> 0 near omega=0 (no chatter/lock jitter)
 			var dirf := clampf(w.omega * 2.0, -1.0, 1.0)
 			var t_brk := brake_torque * brake
@@ -2043,9 +2307,10 @@ func _physics_process(delta: float) -> void:
 				# A4 stability assist: impulse-capped at the one-substep stopping impulse, so the
 				# correction can arrest this wheel but never spin it backwards (the A3 pattern)
 				t_brk += minf(_esc[i], absf(w.omega) * wheel_inertia / dt_sub)
-			var t_resist := (t_brk + roll_resist * Fz * wheel_radius) * dirf
+			var t_roll := _roll_coef(w) * Fz * wheel_radius
+			var t_resist := (t_brk + t_roll) * dirf
 			if absf(w.omega) < 0.6:
-				k_stiff += 2.0 * (t_brk + roll_resist * Fz * wheel_radius)    # slope of dirf near omega=0
+				k_stiff += 2.0 * (t_brk + t_roll)    # slope of dirf near omega=0
 			# with the clutch LOCKED the engine's reflected inertia loads the driven wheels (weighted
 			# by torque share so the total is one engine, not two); while it slips, the engine is
 			# decoupled - the clutch torque (and its k_stiff slope above) is the only link
@@ -2054,7 +2319,21 @@ func _physics_process(delta: float) -> void:
 				i_eff += engine_inertia * ratio * ratio * sh2 * 0.5
 			# semi-implicit update: dividing by (I + dt*k_stiff) keeps the stiff low-speed spin ODE
 			# stable for ANY tyre stiffness / wheel inertia (explicit Euler chattered on light wheels)
-			w.omega = clampf(w.omega + (t_wheel - Fx * wheel_radius - t_resist) * dt_sub / (i_eff + dt_sub * k_stiff), -400.0, 400.0)
+			# Dry friction HOLDS a stopped wheel: if pads + rolling resistance can absorb everything
+			# that would turn it this substep, it stays at zero. The smooth law above needs the wheel
+			# to turn before it resists, so on its own a braked wheel crept round for ever.
+			var t_hold := t_brk + t_roll
+			# On a hill the car's own weight tries to roll the wheel. Counting it here is what lets a
+			# stopped car roll away as soon as the pedals are released: rolling resistance alone only
+			# holds slopes gentler than roll_resist (1.5%).
+			var t_grade := 0.0
+			if info.has(w):
+				var fw: Vector3 = info[w]["fwd"]
+				t_grade = -fw.y / maxf(w.contact_normal.y, 0.1) * Fz * wheel_radius
+			if tyre_hold and absf(w.omega) < 0.6 and absf(w.omega * i_eff / dt_sub + t_wheel + t_grade - Fx * wheel_radius) <= t_hold:
+				w.omega = 0.0
+			else:
+				w.omega = clampf(w.omega + (t_wheel - Fx * wheel_radius - t_resist) * dt_sub / (i_eff + dt_sub * k_stiff), -400.0, 400.0)
 			fx_sum[w] += Fx
 	_engine_rpm = _omega_e * 60.0 / TAU
 
@@ -2110,6 +2389,7 @@ func _physics_process(delta: float) -> void:
 	_sat_moment = 0.0                        # C2: re-summed from the front wheels below
 	for w in _wheels:
 		if not w.contact:
+			w.stick = Vector2.ZERO
 			continue
 		var d = info[w]
 		var fwd_v: Vector3 = d["fwd"]
@@ -2130,7 +2410,7 @@ func _physics_process(delta: float) -> void:
 		# of the frame rate or the speed: fast, the force arrives quickly; crawling, it barely
 		# lags at all. v is floored at slip_ref_speed so it cannot oscillate at parking speed.
 		var v_roll := maxf(absf(v_long), slip_ref_speed)
-		w.alpha_rel += (w.slip_angle - w.alpha_rel) * clampf(v_roll / maxf(sigma_lat, 0.01) * delta, 0.0, 1.0)
+		w.alpha_rel += (w.slip_angle - w.alpha_rel) * clampf(v_roll / maxf(sigma_lat / _tyre_soft(w), 0.01) * delta, 0.0, 1.0)
 		var lat: Vector2 = _lat_shape(w)
 		# a tyre nearly at rest cannot sustain a slip-angle force regardless of what alpha_rel says -
 		# it is a RATE quantity, and there is no rate left to give it meaning. Fades in over
@@ -2138,6 +2418,14 @@ func _physics_process(delta: float) -> void:
 		var wheel_speed := sqrt(v_long * v_long + v_lat * v_lat)
 		var lat_speed_gate := clampf(wheel_speed / LOW_SPEED_LAT_FLOOR, 0.0, 1.0)
 		var Fy := -_mf(w.alpha_rel, lat.x, lat.y, Ey, muy * Fz) * lat_speed_gate
+		if tyre_hold:
+			# a held wheel is damped by the hold below; the slip curve fades out the same way it does
+			# sideways, or the two together overshoot and the car shakes on dry road
+			if w.omega == 0.0:
+				Fx *= lat_speed_gate
+			var h := _hold_force(w, v_long, v_lat, mux * Fz, muy * Fz, delta)
+			Fx += h.x
+			Fy += h.y
 		# elliptical combined-slip limit
 		var nx := Fx / (mux * Fz + 0.001)
 		var ny := Fy / (muy * Fz + 0.001)
@@ -2201,10 +2489,10 @@ func _physics_process(delta: float) -> void:
 			_sat_moment += Fy * (t_p + trail_mechanical)
 		apply_force(fwd_v * Fx + right_v * Fy, off_v)
 		_update_tyre(w, Fx, Fy, v_long, v_lat, delta)     # M7: heat / wear / puncture -> next frame's tyre_grip
-		if w.punctured:                                    # flat tyre -> thump synced to wheel rotation (the flat spot hits once per rev)
+		if w.punctured:                                    # the folded rubber thumps once per turn, harder the less air is left
 			var sf := clampf(linear_velocity.length() / 6.0, 0.0, 1.5)
 			var jit := sin(w.spin) * 0.8 + (randf() * 2.0 - 1.0) * 0.5
-			apply_force(up * (jit * puncture_shake * sf), off_v)
+			apply_force(up * (jit * puncture_shake * sf * (1.0 - _air_share(w))), off_v)
 		# visual: wheels roll at their ACTUAL omega, so real wheelspin now shows
 		w.spin += w.omega * delta
 		var cam_b := Basis(Vector3(0, 0, 1), deg_to_rad(camber_deg) * signf(w.pos.x))   # static negative camber
@@ -2212,11 +2500,12 @@ func _physics_process(delta: float) -> void:
 		var tip_b := Basis(Vector3(0, 0, 1), PI * 0.5)
 		var roll_b := Basis(Vector3(1, 0, 0), w.spin)
 		var wheel_b := global_transform.basis * (cam_b * steer_b * roll_b * tip_b)
-		var center_h := wheel_radius
-		if w.punctured:                                    # deflated: squash vertically (world Y) + sit lower on the rim
-			wheel_b = Basis(Vector3(1, 0, 0), Vector3(0, puncture_flat, 0), Vector3(0, 0, 1)) * wheel_b
-			center_h = wheel_radius * puncture_flat
-		w.vis.global_transform = Transform3D(wheel_b, hit_v + up * center_h)
+		w.vis.global_transform = Transform3D(wheel_b, hit_v + up * (wheel_radius - w.drop))
+		if w.punctured:
+			# cornering drags the tread sideways under the rim, further the softer the sidewall is
+			var lean := clampf(Fy / 60000.0 / maxf(_air_share(w), 0.1), -0.035, 0.035)
+			_press_tyre(w, w.contact_normal, (wheel_radius - w.drop) * up.dot(w.contact_normal),
+				lean * signf(right_v.dot(wheel_b.y)))
 
 	# C2: advance the steering-system lag once per physics tick (exponential, so the time constant
 	# means the same thing at any tick rate). tau = 0 hands back the raw per-tick moment for A/B.
@@ -2225,6 +2514,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		_sat_filt = _sat_moment
 
+	_apply_aero()
 	if speed > 0.1:
 		apply_central_force(-linear_velocity.normalized() * drag_k * linear_velocity.length_squared())
 
@@ -2270,6 +2560,8 @@ func respawn() -> void:
 		w.temp = ambient_temp      # M7: fresh tyres on respawn
 		w.tyre_wear = 0.0
 		w.punctured = false
+		w.pressure = 1.0; w.leak = 0.0; w.drop = 0.0; w.load = 0.0
+		_round_tyre(w)
 		w.tyre_grip = 1.0
 
 func place_at(xf: Transform3D) -> void:
@@ -2280,7 +2572,7 @@ func place_at(xf: Transform3D) -> void:
 	var et := _engine_temp
 	var keep: Array = []
 	for w in _wheels:
-		keep.append([w.temp, w.tyre_wear, w.punctured, w.tyre_grip])
+		keep.append([w.temp, w.tyre_wear, w.punctured, w.tyre_grip, w.pressure, w.leak])
 	respawn()
 	global_transform = xf
 	_damage = dmg; _pull_dir = pull; _engine_temp = et
@@ -2290,6 +2582,8 @@ func place_at(xf: Transform3D) -> void:
 		_wheels[i].tyre_wear = k[1]
 		_wheels[i].punctured = k[2]
 		_wheels[i].tyre_grip = k[3]
+		_wheels[i].pressure = k[4]
+		_wheels[i].leak = k[5]
 
 func get_steer_torque() -> float:
 	# C2: torque at the steering rack (N*m). Sign follows the lateral force, so it reverses with

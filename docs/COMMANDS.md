@@ -1,8 +1,12 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-29, pace notes on
-stages (what each word means: bottom of this file; `tests/test_pace_notes.gd`), before that liveries for WRC97 v6
-(`--livery=`), looks (Tab: Graphics ground detail, Paint flakes, Paint mirror; bench row `GROUND`), wheel tracks on SHAKEDOWN (Tab: Stage track grip), SHAKEDOWN pace notes regraded, after PR 16 (WRC97 v6, `--car=` and `--map=`) and PR 15 (wired Xbox pad and sagi's button layout, listed at the bottom).
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-29, pace notes on stages
+(PR 22: what each word means is at the bottom of this file, one new test), after solid roof and sides,
+0.9 drag and 55/45 as defaults (one new test), after dust trim in the chase view (PR 21: plume bench rows,
+Tab "Chase view dust trim"), after gradual punctures (PR 19: [P], one new test,
+Tab sliders "Puncture:"), after WRC97 weight, wing, tyre heat and sideways grip (PR 18: one new
+test, new Tab sliders), after PR 17: liveries for WRC97 v6 (`--livery=`), looks (Tab: Graphics ground detail, Paint flakes, Paint mirror;
+bench row `GROUND`), wheel tracks on SHAKEDOWN (Tab: Stage track grip), SHAKEDOWN pace notes regraded.
 
 All commands run in Terminal on the Mac. `G` below is shorthand for Godot:
 
@@ -25,8 +29,7 @@ Paste that line once per Terminal window, or type the full path each time.
 | Bring them back | `git stash pop` (`git stash list` shows what's parked) |
 | Undo the whitespace change `--import` leaves in vehicle_m2.gd | `git checkout scripts/vehicle_m2.gd` |
 
-The current test branches are **`claude/project-thread-dabmsg`** (WRC97 v6 looks) and **`claude/project-thread-m2ud0a`**
-(the same plus the new pace notes). Once their PRs are merged there is no test branch: play `main`.
+No test branch at the moment: play `main`.
 
 ## Run the game
 
@@ -40,7 +43,10 @@ The current test branches are **`claude/project-thread-dabmsg`** (WRC97 v6 looks
 | WRC97 v6 in a given livery | `"$G" --path ~/rally-sim -- --car=v6 --livery=555` (or `works` = 1998 Monte Carlo, the default; `plain` = no stickers) |
 | Check the code compiles (prints nothing when fine) | `./check.sh` |
 | Test the pace notes on roads of known shape (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_pace_notes.gd` |
+| Test the WRC97's weight, wing and tyre heat (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_handling.gd` |
+| Test that every car lands on its roof and sides (prints PASS) | `"$G" --headless --path ~/rally-sim --fixed-fps 120 --script res://tests/test_car_collision.gd` |
 | Test the WRC97 lights (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_lights.gd` |
+| Test the punctures (prints PASS) | `"$G" --headless --fixed-fps 120 --path ~/rally-sim --script res://tests/test_puncture.gd` |
 
 ## Benchmarks (measure frame cost, nobody driving)
 
@@ -52,6 +58,7 @@ Run them plugged in, on a cool Mac. Each goes fullscreen and quits by itself, an
 | Rendering systems (shadows, trees, sky, fog, SSAO, glow, resolution) | `"$G" --path ~/rally-sim -- --bench` | ~7 min |
 | Close fog only, off against on | `"$G" --path ~/rally-sim -- --bench "--bench-rows=baseline,CLOSE"` | ~2 min |
 | Dust plumes (old material, Astra, game shader, square vs 8-sided, big vs normal) | `"$G" --path ~/rally-sim -- --bench --bench-plumes` | ~3 min |
+| Dust in the forward chase view only, trim off against on | `"$G" --path ~/rally-sim -- --bench --bench-plumes "--bench-rows=baseline,BIG: chase"` | ~1.5 min |
 | Asphalt smoke at a ~20 km/h slide (old material vs plume shader) | `"$G" --path ~/rally-sim -- --bench --bench-smoke` | ~2 min |
 | Only some rows (names starting with these, comma-separated) | add `--bench-rows=baseline,BIG` | |
 | Shorter version of either | add `--bench-quick` | about half |
@@ -76,7 +83,7 @@ python3 tools/framelog_report.py "$HOME/Library/Application Support/Godot/app_us
 | Shift | clutch (manual-clutch mode) |
 | I | ignition (restart a stalled engine) |
 | T | drive mode |
-| 1 / 2 / 3 | diff presets: open / viscous / rally |
+| 1 / 2 / 3 | diff presets: open / viscous / rally. The WRC97 starts with its centre diff coupled; 1 and 2 let the axles run free, 3 couples them again |
 | R | restart from the start line (fresh tyres). On a stage, going 12 m off the road puts you back on it by itself |
 | B | next circuit / stage: dirt circle, rally loop, asphalt ring, SHAKEDOWN |
 | C | camera: chase, cockpit, dash, hood |
@@ -86,7 +93,7 @@ python3 tools/framelog_report.py "$HOME/Library/Application Support/Godot/app_us
 | Tab | tuning panel (first rows: map, then car model - Box car, Astra stylised, Astra WRC97, WRC97 v6; the game starts in Astra WRC97 unless `--car=` says otherwise; then the livery, for WRC97 v6 only) |
 | H | menu: map, HUD, resolution, and the tuning panel (its key can be rebound inside it) |
 | + / - | HUD bigger / smaller |
-| P | debug: puncture a tyre |
+| P | debug: a slow puncture in the next tyre, flat in about 40 s ("Puncture: time to flat" in the Tab panel). R gives fresh tyres |
 | G | all surface effects off / on |
 | J | performance read-out (fps, frame ms, plume material and size) |
 | K | dust plume material: game shader, old material, Astra |

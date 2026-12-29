@@ -76,6 +76,14 @@ var stage_area                       # StageArea (SHAKEDOWN) - streaming stats f
 # fragment shader and the blend; the octagon is fitted to where the sprite is actually non-zero
 # (see _octagon_mesh), so the picture is the same and only empty pixels are dropped. Bench row.
 @export var plume_octagon := true
+# CHASE CAMERA, FACING FORWARD (2026-12-29): the car leaves its dust behind, so nearly all of the big
+# cloud is behind this camera, and what is still in front of it is a handful of puffs a few metres
+# away and up to 13 m wide - each one a full screen of blending. In this view only, a puff is drawn no
+# wider than `plume_near_share` x its distance from the camera (a 13 m puff is whole again 9 m away),
+# so the dust at the wheels stays small and the full-size cloud starts behind the camera. Looking back,
+# and the cockpit, dash, hood and mirror views, draw every puff at full size. The Tab panel switches it
+# through the car's `gfx_plume_trim`.
+@export var plume_near_share := 1.4
 # Set by bench.gd's plume run (`-- --bench --bench-plumes`): the bench carries a FROZEN car along the
 # road, whose wheels have no contact, so it drives the plume emitters itself via bench_drive().
 var external_drive := false
@@ -94,8 +102,11 @@ var external_drive := false
 @export var gravel_stones := true      # false = the soft round ones from before 2026-12-28
 @export var gravel_speed_share := 0.22 # how much high speed alone flicks stones without sliding
 # --- ASPHALT SMOKE ------------------------------------------------------------------------
-@export var smoke_temp := 110.0        # C at which the tread starts to smoke (M7 optimum is 85)
-@export var smoke_full_temp := 165.0   # C at which heat alone smokes as hard as it ever will
+# These two moved with the tyre model on 2026-12-29: only half of a slide's work heats the tyre on asphalt
+# now, so the same slide reaches half the rise. 65 and 92.5 are the drive-tuned 110 and 165 on that scale,
+# so the same slide smokes at the same moment as before.
+@export var smoke_temp := 65.0         # C at which the tread starts to smoke
+@export var smoke_full_temp := 92.5    # C at which heat alone smokes as hard as it ever will
 @export var smoke_power_ref := 60000.0 # W of friction power at the patch for full smoke, cold
 @export var smoke_d_birth_tyres := 0.5 # born at half a tyre diameter
 @export var smoke_d_death_tyres := 2.0 # grows to twice a tyre diameter - the BASELINE, not the max
@@ -244,6 +255,7 @@ func _process(_dt: float) -> void:
 			_rebuild_plume_curves()
 			_show_toast("dust plume size: %s" % ("BIG TEST (%.0fx end, %.0fx faster growth)" % [plume_end_mult, plume_grow_speed] if plume_big else "NORMAL"))
 	_update_plume_fog()
+	_update_plume_trim()
 	if _toast != null and _toast.visible:
 		_toast_t -= _dt
 		if _toast_t <= 0.0:
@@ -548,6 +560,17 @@ func octagon_area_share() -> float:
 		var p1: Vector2 = _octa_pts[(k + 1) % _octa_pts.size()]
 		a += p0.x * p1.y - p1.x * p0.y
 	return absf(a) * 0.5
+
+func _update_plume_trim() -> void:
+	if _game_mat == null:
+		return
+	var trim := 0.0
+	var cam: Node = get_viewport().get_camera_3d()
+	if cam != null and cam.get("orbit_yaw") != null and car != null and bool(car.get("gfx_plume_trim")):
+		# by where the DRIVER looks, not the car's heading, so a slide does not switch it off
+		trim = smoothstep(0.0, 0.5, cos(float(cam.get("orbit_yaw"))))
+	_game_mat.set_shader_parameter("chase_trim", trim)
+	_game_mat.set_shader_parameter("near_share", plume_near_share)
 
 func _fit_octagon() -> PackedVector2Array:
 	# For each of eight directions, push a straight edge out exactly as far as the furthest pixel
