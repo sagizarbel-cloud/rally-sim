@@ -2121,6 +2121,10 @@ func _physics_process(delta: float) -> void:
 		var lat_speed_gate := clampf(wheel_speed / LOW_SPEED_LAT_FLOOR, 0.0, 1.0)
 		var Fy := -_mf(w.alpha_rel, lat.x, lat.y, Ey, muy * Fz) * lat_speed_gate
 		if tyre_hold:
+			# a held wheel is damped by the hold below; the slip curve fades out the same way it does
+			# sideways, or the two together overshoot and the car shakes on dry road
+			if w.omega == 0.0:
+				Fx *= lat_speed_gate
 			var h := _hold_force(w, v_long, v_lat, mux * Fz, muy * Fz, delta)
 			Fx += h.x
 			Fy += h.y

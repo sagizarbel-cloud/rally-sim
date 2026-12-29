@@ -38,6 +38,8 @@ sagi on the Monte Carlo ice: "the car cant even stop on it when standing still- 
   an icy slope, 2.52 and 0.001 standing across it, handbrake across it 2.71 and 0.000. No pedals on nearly flat road
   1.07 and 0.000. With no pedals it still rolls down a hill (22.0 and 22.2), as a car should.
 - **Unchanged:** 0-58 km/h 2.57 and 2.58 s, 2.87 and 2.86 s. A handbrake spin stops 0.2 s sooner.
+- **Caught in testing:** the first version shook a braked car on dry road (speed reversed every tick, up to 12.7 m/s2), because
+  the slip curve and the hold both damped the locked wheel. The curve now fades as the hold takes over: 0.01 m/s2 or less.
 - Tab panel: "Standstill hold (M2)" ON/OFF for comparing. Feel not yet driven.
 
 ## 2026-12-28 (WRC97 v6: a fourth car, built from photos, with a closed cabin)
