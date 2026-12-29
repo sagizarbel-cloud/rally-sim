@@ -20,6 +20,42 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-29, later (understeer at speed, sudden rear slides, no Scandinavian flick: the sideways grip curve)
+
+Grep words: *very understeery*, *understeers at high speed*, *back breaks loose and slides so much*, *cannot control the
+slide*, *Scandinavian flick only with the handbrake*, *FWD impossible to turn*, *steering does not have the full range*.
+
+sagi's drive: "it felt very understeery and when the back broke loose it would slide so much i couldnt control it", "specially
+on FWD its almost impossible to swing the car or turn at speed". 55/45 and drag 0.9 felt better. That was most likely the car
+from BEFORE the entry below (the Monte Carlo play folder never had it); it measures the same fault with and without that entry.
+
+- **Cause: `Ey` 0.97.** The curve peaked at 16 deg on gravel only on paper: 86% of all sideways grip was there at ONE degree.
+  So the front was used up with a touch of steering (more lock did nothing: understeer), the rear ran at 1 deg as if on rails, and
+  past that there was nothing left to warn or hold: a sudden slide. There since B4 (2026-08-13), under every car.
+  Now `Ey` 0: 18% at 1 deg, 62% at 4, 90% at 8, same peak, same total grip. Slider "Lat grip build-up", 0.95 is about the old car.
+- **Opposite lock was cut with speed** (28 of 34 deg at 80 km/h) exactly when a slide needs it. The range is now measured from the
+  direction of travel, so steering into a slide reaches the rack's stop. Steering into a corner is unchanged.
+- **Centre diff softer**, 120/60 to 20/20. The first value cured the rear heat but dragged slides on. Rear tyre at 90/10 is
+  still only 28 C after 8 s on gravel (139 C with no coupling and the old heat).
+- **FWD mode carried 70% on the front** after the entry below (66% before it), now 63%.
+- **Splitter** added: it cancels what the wing's leverage takes off the front. Only 7 kg at 100 km/h. Front aero was NOT the cause.
+
+Scripted keyboard driver on gravel, no handbrake:
+
+| | before both entries | the entry below | now |
+|---|---|---|---|
+| flick at 90 km/h, biggest slide, AWD | 1 deg | 4 deg | 23 deg |
+| same, FWD | 8 deg | 5 deg | 22 deg |
+| same, RWD | 0 deg | 0 deg | 20 deg |
+| AWD, catching a 40 deg slide at 80 km/h | 2.1 s | 4.0 s | 2.2 s |
+| steady cornering at 130 km/h, full lock | 0.7 g | 0.7 g | 0.7 g |
+
+(The flick: steer away 0.6 s, lift, turn in with a dab of brake, then power and catch. All were caught.) So a deep slide is no EASIER to
+catch than on the old car; what changed is that it builds up and can be started on purpose. Total grip in long fast corners is
+unchanged. Every car gets the new curve, box car included, so old cornering baselines no longer compare. **Not driven yet.**
+
+---
+
 ## 2026-12-29 (the WRC97 gets a real car's weight, a working wing, a centre diff and honest tyre heat)
 
 Grep words: *rear tyres heat up very fast*, *90/10 split*, *back tyres overheating*, *tyres lose grip too often*,

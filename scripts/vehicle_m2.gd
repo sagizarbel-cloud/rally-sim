@@ -307,7 +307,11 @@ const WORKS_BLUE := Color(0.01, 0.30, 0.60)   # the works cars' darker blue, und
 @export var Cy := 1.4                       # lateral curve shape on TARMAC
 @export var cy_gravel := 1.4                # lateral curve shape on GRAVEL (lower = more forgiving
 											# past the peak). Default matches Cy = today's car.
-@export var Ey := 0.97
+# How the lateral force BUILDS on the way to the peak. This was 0.97, which put 86% of all grip at ONE
+# degree of slip on gravel, so the 16 deg peak was only on paper: the front saturated with any real steering
+# (understeer), the rear followed on rails at 1 deg, then let go all at once, and no flick could unsettle it.
+# At 0 the same peak is reached gradually: 1 deg 18%, 4 deg 62%, 8 deg 90%.
+@export var Ey := 0.0
 @export var roll_resist := 0.015
 
 # --- Engine (A1: a real rotating inertia - it revs, bogs and stalls on its own dynamics) ---
@@ -439,6 +443,7 @@ const WORKS_BLUE := Color(0.01, 0.30, 0.60)   # the works cars' darker blue, und
 @export var wing_area := 0.0             # m^2, span x total chord
 @export var wing_angle := 10.0           # deg; the WRC97's top blade was adjustable from 0 to 17
 @export var wing_pos := Vector3(0, 0.90, 1.95)   # m, body frame: where the wing's force acts
+@export var splitter_area := 0.0         # m^2 (Cl x area): front bumper's splitter, pressing on the front axle
 @export var body_lift_rear := 0.0        # m^2 (Cl x area): lift of the saloon body over the rear axle
 @export var shift_light_frac := 0.90     # fraction of redline where the cabin shift light starts flashing
 
@@ -605,11 +610,15 @@ var _sgrip_live := false                # true only between the suspension pass 
 #                road-going WRX was weighed at 58/42 (Grassroots Motorsports), but the works cars moved weight
 #                back (a 75 l tank in the boot, for one). No published figure found.
 #   centre_*     The real centre diff was electro-hydraulic and "often locked" (evo, driving the 1997 car).
-#                With nothing tying the axles together, a 90% rear split simply spins the rear tyres.
+#                With nothing tying the axles together, a 90% rear split simply spins the rear tyres. Tied too
+#                hard (120 / 60) a 40 deg slide took twice as long to catch; 20 / 20 cures the heat and lets go.
 #   wing, lift   Wing 1.354 m x 0.30 m. 1990s saloon bodies lift at the rear, and the wing's first job was
-#                to cancel that. Coefficients are estimates: Prodrive never published figures.
+#                to cancel that. The splitter makes up for what the wing's leverage takes off the front.
+#                Coefficients are estimates: Prodrive never published figures.
+#   fwd_bias     on top of com_forward: 63% front in FWD mode, like a real front-driven rally car (was 70%).
 const WRC97_LIVE := {"chassis_mass": 1380.0, "com_forward": 0.10, "real_inertia": true,
-	"centre_coupling": 120.0, "centre_preload": 60.0, "wing_area": 0.41, "body_lift_rear": 0.15}
+	"centre_coupling": 20.0, "centre_preload": 20.0, "wing_area": 0.41, "splitter_area": 0.12,
+	"body_lift_rear": 0.15, "fwd_bias": 0.23}
 ## Height of the WRC97's centre of mass above the road, m. The calibrated car's 0.20 is lower than its own
 ## wheel centres; a rally saloon on gravel suspension is about 0.45 (estimate, no published figure).
 const WRC97_COM_ABOVE_ROAD := 0.45
@@ -760,6 +769,9 @@ func _apply_aero() -> void:
 	var b := global_transform.basis
 	if wing_area > 0.0:
 		apply_force(-b.y * wing_downforce(), b * wing_pos)
+	if splitter_area > 0.0:
+		var u := maxf(linear_velocity.dot(-b.z), 0.0)
+		apply_force(-b.y * 0.5 * AIR_DENSITY * splitter_area * u * u, b * Vector3(0, -0.2, -wheelbase * 0.5))
 	if body_lift_rear > 0.0:
 		var lift := 0.5 * AIR_DENSITY * body_lift_rear * linear_velocity.length_squared()
 		apply_force(b.y * lift, b * Vector3(0, 0.3, wheelbase * 0.5))
@@ -1641,7 +1653,19 @@ func _physics_process(delta: float) -> void:
 	var steer_in := clampf(_steer + _pull_dir * _damage * damage_steer_pull, -1.0, 1.0)   # M8: damage pulls the car
 	var speed := linear_velocity.length()
 	var steer_reduce := 1.0 - clampf(speed / 45.0, 0.0, 1.0) * steer_speed_falloff
-	var steer_angle := deg_to_rad(max_steer_deg) * steer_in * steer_reduce
+	# The reduction is there so a full key at speed does not throw the front tyres far past their peak,
+	# and what the tyre feels is the angle to the direction of TRAVEL, not to the nose. So the range is
+	# measured from there: steering INTO a slide gets the reduced range plus the slide's own angle, up to
+	# the rack's real stop. Before, opposite lock was cut exactly when a big slide needed all of it.
+	var lock := deg_to_rad(max_steer_deg)
+	var steer_range := lock * steer_reduce
+	if speed > slip_ref_speed:
+		var nose := -global_transform.basis.z
+		var front := linear_velocity + angular_velocity.cross(nose * wheelbase * 0.5)
+		if front.dot(nose) > 0.0:
+			var travel := atan2(-front.dot(global_transform.basis.x), front.dot(nose))   # + = to the left, as steer_in
+			steer_range = minf(steer_range + maxf(travel * signf(steer_in), 0.0), lock)
+	var steer_angle := steer_range * steer_in
 	if _steer_wheel != null:
 		_steer_wheel.rotation.z = steer_in * 2.4     # cosmetic: spin the cockpit wheel
 	# cabin rev bar: light segments up to the current rpm; shift light flashes near the shift point

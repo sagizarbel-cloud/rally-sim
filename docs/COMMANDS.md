@@ -1,6 +1,6 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-29, WRC97 weight, wing and tyre heat (PR 18: one new
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-29, WRC97 weight, wing, tyre heat and sideways grip (PR 18: one new
 test, new Tab sliders), after PR 17: liveries for WRC97 v6 (`--livery=`), looks (Tab: Graphics ground detail, Paint flakes, Paint mirror;
 bench row `GROUND`), wheel tracks on SHAKEDOWN (Tab: Stage track grip), SHAKEDOWN pace notes regraded.
 

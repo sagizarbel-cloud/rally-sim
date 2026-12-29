@@ -35,6 +35,15 @@ func run():
 		check(absf(s.y - (0.54 if real else 0.50)) < 0.002, "front share %.3f on model %d" % [s.y, model])
 		check(is_equal_approx(car.chassis_mass, 1380.0 if real else 1250.0), "mass on model %d" % model)
 		check(car.inertia.is_zero_approx() != real, "inertia on model %d" % model)
+	car._drive_mode = 2
+	check(absf(stance(car).y - 0.63) < 0.01, "front share in FWD %.3f" % stance(car).y)
+	car._drive_mode = 0
+	# sideways grip must BUILD: little of it at 1 deg on gravel, most of it by 8
+	car._wheels[0].sgrip = 1.0; car._sgrip_live = true
+	var lat: Vector2 = car._lat_shape(car._wheels[0])
+	var at := func(deg): return car._mf(deg_to_rad(deg), lat.x, lat.y, car.Ey, 1.0)
+	check(at.call(1.0) < 0.3 and at.call(8.0) > 0.8 and at.call(16.0) > 0.99, "sideways grip build-up on gravel")
+	car._sgrip_live = false
 	car.chassis_mass = 1300.0                         # a tuned weight survives a change of body only
 	car.set_car_model(2)
 	check(is_equal_approx(car.chassis_mass, 1300.0), "tuned weight lost on a body swap")
