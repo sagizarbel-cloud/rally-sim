@@ -94,8 +94,11 @@ var external_drive := false
 @export var gravel_stones := true      # false = the soft round ones from before 2026-12-28
 @export var gravel_speed_share := 0.22 # how much high speed alone flicks stones without sliding
 # --- ASPHALT SMOKE ------------------------------------------------------------------------
-@export var smoke_temp := 110.0        # C at which the tread starts to smoke (M7 optimum is 85)
-@export var smoke_full_temp := 165.0   # C at which heat alone smokes as hard as it ever will
+# These two moved with the tyre model on 2026-12-29: only half of a slide's work heats the tyre on asphalt
+# now, so the same slide reaches half the rise. 65 and 92.5 are the drive-tuned 110 and 165 on that scale,
+# so the same slide smokes at the same moment as before.
+@export var smoke_temp := 65.0         # C at which the tread starts to smoke
+@export var smoke_full_temp := 92.5    # C at which heat alone smokes as hard as it ever will
 @export var smoke_power_ref := 60000.0 # W of friction power at the patch for full smoke, cold
 @export var smoke_d_birth_tyres := 0.5 # born at half a tyre diameter
 @export var smoke_d_death_tyres := 2.0 # grows to twice a tyre diameter - the BASELINE, not the max
