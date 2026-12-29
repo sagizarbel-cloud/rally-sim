@@ -81,6 +81,7 @@ var edge_tuck_drop := 0.30         ## and how far below it, so the two surfaces 
 var light_spacing := 60.0
 var light_range := 46.0
 
+const Surfaces = preload("res://scripts/surfaces.gd")
 var _wall_mat: ShaderMaterial
 var _road_mat: ShaderMaterial
 var _pad_mat: ShaderMaterial
@@ -94,29 +95,11 @@ var _transitions := 0
 # ---------------------------------------------------------------- build
 
 func build() -> void:
-	_wall_mat = _surface("concrete", 4.0, 0.35, Color(0.30, 0.30, 0.32), 0.95)
-	_wall_mat.set_shader_parameter("wide", 0.0)          # joints must stay square to the wall
-	_road_mat = _surface("asphalt", 2.5, 0.6, Color(0.40, 0.39, 0.37), 0.95)   # the roadway, not the walls
-	_pad_mat = _surface("asphalt", 2.5, 0.6, Color(0.46, 0.44, 0.40), 0.95)    # made road surface, not a hole in the map
+	_wall_mat = Surfaces.flat("concrete", Color(0.30, 0.30, 0.32), 0.95)
+	_road_mat = Surfaces.flat("asphalt", Color(0.40, 0.39, 0.37), 0.95)   # the roadway, not the walls
+	_pad_mat = Surfaces.flat("asphalt", Color(0.46, 0.44, 0.40), 0.95)    # made road surface, not a hole in the map
 	_build_portals()
 	stage.ground_map.areas.append(self)
-
-func _surface(picture: String, metres: float, slope_max: float, col: Color, rough: float) -> ShaderMaterial:
-	## One of the tunnel's surfaces: its colour, with relief and light and dark from a tiling picture
-	## (tools/ground_detail/make.py) that covers `metres` of it. Made once and kept across rebuild().
-	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/built_surface.gdshader")
-	m.set_shader_parameter("tex", load("res://assets/ground/%s.png" % picture))
-	m.set_shader_parameter("per_metre", 1.0 / metres)
-	m.set_shader_parameter("slope_max", slope_max)
-	m.set_shader_parameter("col", col)
-	m.set_shader_parameter("rough", rough)
-	return m
-
-func set_detail(on: bool) -> void:
-	## Tab panel "Ground detail" (world.gd passes it on).
-	for m: ShaderMaterial in [_wall_mat, _road_mat, _pad_mat]:
-		m.set_shader_parameter("detail", 1.0 if on else 0.0)
 
 func rebuild() -> void:
 	## THE STAGE MOVED, SO THE PORTALS MUST MOVE. Every portal is placed FROM the road - its position

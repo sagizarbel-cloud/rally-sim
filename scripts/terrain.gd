@@ -71,6 +71,8 @@ var _ntiles := 0
 var _tiles := {}                 # Vector2i -> Tile
 var _plane: ArrayMesh            # shared tessellated plane (built once)
 var _shader: Shader
+var _gravel_tex: Texture2D = load("res://assets/ground/gravel.png")
+const Surfaces = preload("res://scripts/surfaces.gd")
 var _recook_accum := 0.0
 var _saved := {}                 # Vector2i -> Rut, so ruts survive tile unload/reload
 var _flat_quad: PlaneMesh        # cheap flat square (undug ground is always shown as these)
@@ -94,7 +96,11 @@ uniform vec3 dirt : source_color;
 uniform vec3 rut : source_color;
 uniform vec3 bright : source_color;
 uniform float risescale;
+uniform sampler2D gravel_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;   // tools/ground_detail/make.py, 4 m
+global uniform float ground_detail;   // Tab panel "Ground detail" (world.gd): 0 = plain colours
+varying vec2 wxz;
 void vertex() {
+wxz = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 float h = texture(height_tex, UV).r * hscale;
 VERTEX.y = h;
 float hl = texture(height_tex, UV - vec2(texel, 0.0)).r * hscale;
@@ -111,6 +117,15 @@ float depth = clamp((bed - vh - 0.015) / maxsink, 0.0, 1.0);      // deadzone: o
 float rise = clamp((vh - bed - 0.0015) / risescale, 0.0, 1.0);   // deadzone: ignore texture-rounding noise
 vec3 c = mix(dirt, rut, depth);
 c = mix(c, bright, rise * 0.9);
+if (ground_detail > 0.5) {
+	// stones and clods, placed by where they lie on the map so tiles meet without a seam; pressed flat in a rut
+	float loose = 1.0 - 0.65 * depth;
+	vec3 a = texture(gravel_tex, wxz * 0.25).rgb - 0.5;
+	vec3 b = texture(gravel_tex, vec2(wxz.y - wxz.x * 0.31, -wxz.x - wxz.y * 0.31) * 0.079).rgb - 0.5;
+	c *= 1.0 + (a.b * 1.9 + b.b * 0.6) * loose;
+	vec2 slope = (a.rg * 2.76 + vec2(-b.r * 0.31 - b.g, b.r - b.g * 0.31) * 1.5) * loose;
+	NORMAL = normalize(NORMAL - (VIEW_MATRIX * vec4(slope.x, 0.0, slope.y, 0.0)).xyz);
+}
 ALBEDO = c;
 ROUGHNESS = 1.0;
 METALLIC = 0.0;
@@ -170,6 +185,7 @@ func _ground_material(tex: Texture2D, texel: float, cellw: float) -> ShaderMater
 	var m := ShaderMaterial.new()
 	m.shader = _shader
 	m.set_shader_parameter("height_tex", tex)
+	m.set_shader_parameter("gravel_tex", _gravel_tex)
 	m.set_shader_parameter("texel", texel)
 	m.set_shader_parameter("cellw", cellw)
 	m.set_shader_parameter("hscale", height_scale)
@@ -506,7 +522,6 @@ func _post(pos: Vector3, color: Color) -> void:
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = 0.12; cyl.bottom_radius = 0.12; cyl.height = 1.6
 	mi.mesh = cyl
-	var m := StandardMaterial3D.new(); m.albedo_color = color
-	mi.material_override = m
+	mi.material_override = Surfaces.prop("concrete", color, 0.9, 0.5, 3.0)
 	mi.position = Vector3(pos.x, bed_height + 0.8, pos.z)
 	add_child(mi)

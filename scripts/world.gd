@@ -809,8 +809,7 @@ func _process(delta: float) -> void:
 		if det != _ground_detail and _stage_area != null and _stage_area.chunks != null:
 			_ground_detail = det
 			_stage_area.chunks.set_detail(det)
-			if _area_manager != null:
-				_area_manager.set_detail(det)
+			RenderingServer.global_shader_parameter_set("ground_detail", 1.0 if det else 0.0)   # everything else
 		var mode := int(_car.get("gfx_shadow_mode")) if _car.get("gfx_shadow_mode") != null else 0
 		if mode != _shadow_mode:
 			_shadow_mode = mode

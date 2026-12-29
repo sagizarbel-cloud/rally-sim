@@ -85,6 +85,8 @@ var _noise := FastNoiseLite.new()
 # does. world.gd wires the CONSUMERS to it (effects, sound, roughness).
 var ground_map: GroundMap = null
 
+const Surfaces = preload("res://scripts/surfaces.gd")
+
 func _ready() -> void:
 	ground_map = GroundMap.new(self)         # BEFORE _build(): the mesh's vertex colours come from it
 	_cs = size / float(cells)
@@ -219,6 +221,7 @@ func _build() -> void:
 	var verts := PackedVector3Array(); verts.resize(_n * _n)
 	var norms := PackedVector3Array(); norms.resize(_n * _n)
 	var cols := PackedColorArray(); cols.resize(_n * _n)
+	var mixes := PackedVector2Array(); mixes.resize(_n * _n)      # (dirt, asphalt); the rest is grass
 	var heights := PackedFloat32Array(); heights.resize(_n * _n)
 	for j in range(_n):
 		for i in range(_n):
@@ -229,6 +232,8 @@ func _build() -> void:
 			heights[idx] = h
 			verts[idx] = Vector3(x, h, z)
 			cols[idx] = _surface_color(x, z)
+			var b := ground_map.blend_at(x, z)
+			mixes[idx] = Vector2((1.0 - (1.0 - b.x) * (1.0 - b.y)) * (1.0 - b.z), b.z)
 	for j in range(_n):
 		for i in range(_n):
 			var idx := j * _n + i
@@ -237,11 +242,10 @@ func _build() -> void:
 			var hd: float = heights[max(j - 1, 0) * _n + i]
 			var hu: float = heights[min(j + 1, _n - 1) * _n + i]
 			norms[idx] = Vector3(hl - hr, 2.0 * _cs, hd - hu).normalized()
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true      # Arc E: the colours are authored in sRGB; read as linear they washed out
-	mat.roughness = 1.0
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED   # terrain: render both sides (no see-through slopes)
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/stage_ground.gdshader")
+	for tex in ["gravel", "verge", "asphalt"]:
+		mat.set_shader_parameter(tex + "_tex", load("res://assets/ground/%s.png" % tex))
 	# THE GROUND IS DRAWN AS TILES, NOT AS ONE MESH. The same vertices, normals, colours and
 	# triangles as before - the tiles only say which triangles go together - so the picture is
 	# unchanged, and the collider below is still the one height map. What changes is what the
@@ -261,6 +265,7 @@ func _build() -> void:
 			var tv := PackedVector3Array(); tv.resize(tw * th)
 			var tn := PackedVector3Array(); tn.resize(tw * th)
 			var tc := PackedColorArray(); tc.resize(tw * th)
+			var tm := PackedVector2Array(); tm.resize(tw * th)
 			for j in range(th):
 				for i in range(tw):
 					var src: int = (j0 + j) * _n + (i0 + i)
@@ -268,6 +273,7 @@ func _build() -> void:
 					tv[dst] = verts[src]
 					tn[dst] = norms[src]
 					tc[dst] = cols[src]
+					tm[dst] = mixes[src]
 			var indices := PackedInt32Array()
 			for j in range(th - 1):
 				for i in range(tw - 1):
@@ -282,6 +288,7 @@ func _build() -> void:
 			arrays[Mesh.ARRAY_VERTEX] = tv
 			arrays[Mesh.ARRAY_NORMAL] = tn
 			arrays[Mesh.ARRAY_COLOR] = tc
+			arrays[Mesh.ARRAY_TEX_UV] = tm
 			arrays[Mesh.ARRAY_INDEX] = indices
 			var mesh := ArrayMesh.new()
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -351,7 +358,7 @@ func _markers() -> void:
 	albl.position = Vector3(road_center.x, _height(road_center.x, road_center.z + alr) + 7.0, road_center.z + alr)
 	add_child(albl)
 
-func _flat_slab(sz: Vector3, pos: Vector3, mat: StandardMaterial3D) -> void:
+func _flat_slab(sz: Vector3, pos: Vector3, mat: Material) -> void:
 	# a flat asphalt slab with box collision; top surface sits at pos.y + sz.y/2
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
@@ -371,9 +378,7 @@ func _flat_slab(sz: Vector3, pos: Vector3, mat: StandardMaterial3D) -> void:
 
 func _build_drag_strip() -> void:
 	# the straight + runoff pad, built as flat slabs that continue past the terrain edge
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = asphalt_color
-	mat.roughness = 0.9
+	var mat := Surfaces.flat("asphalt", asphalt_color, 0.9)
 	var edge := _half - 6.0                                   # start just inside the terrain edge (overlap)
 	var slen := strip_x1 - edge
 	_flat_slab(Vector3(slen, 0.6, strip_hw * 2.0), Vector3((edge + strip_x1) * 0.5, _strip_elev - 0.3, 0.0), mat)
@@ -419,9 +424,7 @@ func _strip_distance_markers() -> void:
 			i += 1
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
-	var pm := StandardMaterial3D.new()
-	pm.vertex_color_use_as_albedo = true
-	mmi.material_override = pm
+	mmi.material_override = Surfaces.prop("concrete", Color.WHITE, 0.9, 0.5, 3.0)
 	add_child(mmi)
 	# kilometre call-outs, one per km, readable from either direction (billboarded)
 	var d_km := strip_km_step
@@ -487,9 +490,8 @@ func _guard_rail(pts: PackedVector3Array) -> void:
 		carry = t - span
 	var bmi := MultiMeshInstance3D.new()
 	bmi.multimesh = beams
-	var bmat := StandardMaterial3D.new()
-	bmat.albedo_color = Color(0.72, 0.74, 0.76)
-	bmat.metallic = 0.6; bmat.roughness = 0.4
+	var bmat := ShaderMaterial.new()
+	bmat.shader = load("res://shaders/guard_rail.gdshader")
 	bmi.material_override = bmat
 	body.add_child(bmi)
 	var pmm := MultiMesh.new()
@@ -514,8 +516,7 @@ func _post(pos: Vector3, color: Color) -> void:
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = 0.14; cyl.bottom_radius = 0.14; cyl.height = 2.0
 	mi.mesh = cyl
-	var m := StandardMaterial3D.new(); m.albedo_color = color
-	mi.material_override = m
+	mi.material_override = Surfaces.prop("concrete", color, 0.9, 0.5, 3.0)
 	mi.position = pos + Vector3(0, 1.0, 0)
 	add_child(mi)
 
@@ -539,8 +540,7 @@ func _start_finish_gate(which: int) -> void:
 	var beam := MeshInstance3D.new()
 	var bm := BoxMesh.new(); bm.size = Vector3(xout - xin, 0.45, 0.45)
 	beam.mesh = bm
-	var mat := StandardMaterial3D.new(); mat.albedo_color = Color(0.85, 0.12, 0.12)
-	beam.material_override = mat
+	beam.material_override = Surfaces.prop("concrete", Color(0.85, 0.12, 0.12), 0.9, 0.5, 3.0)
 	beam.position = Vector3(r0, yg + post_h, 0.0)
 	add_child(beam)
 	# START / FINISH text hung above the beam
@@ -603,9 +603,8 @@ func _obstacle(x: float, z: float, is_tree: bool, rng: RandomNumberGenerator) ->
 	var cyl := CylinderMesh.new(); cyl.height = h; cyl.top_radius = r; cyl.bottom_radius = r * 1.15
 	trunk.mesh = cyl
 	trunk.position = Vector3(0, h * 0.5, 0)
-	var tm := StandardMaterial3D.new()
-	tm.albedo_color = Color(0.35, 0.23, 0.12) if is_tree else Color(0.62, 0.62, 0.66)
-	trunk.material_override = tm
+	trunk.material_override = Surfaces.prop("bark", Color(0.35, 0.23, 0.12), 1.0, 1.7) if is_tree \
+			else Surfaces.prop("concrete", Color(0.62, 0.62, 0.66), 1.0, 1.0, 2.0)
 	body.add_child(trunk)
 	if is_tree:
 		var foliage := MeshInstance3D.new()
@@ -613,9 +612,8 @@ func _obstacle(x: float, z: float, is_tree: bool, rng: RandomNumberGenerator) ->
 		var sph := SphereMesh.new(); sph.radius = fr; sph.height = fr * 2.0
 		foliage.mesh = sph
 		foliage.position = Vector3(0, h + fr * 0.4, 0)
-		var fm := StandardMaterial3D.new()
-		fm.albedo_color = Color(0.17, 0.40, 0.15).lerp(Color(0.32, 0.50, 0.20), rng.randf())
-		foliage.material_override = fm
+		var leaf := Color(0.17, 0.40, 0.15).lerp(Color(0.32, 0.50, 0.20), rng.randf())
+		foliage.material_override = Surfaces.prop("verge", leaf)
 		body.add_child(foliage)
 	add_child(body)
 
@@ -628,8 +626,7 @@ func _gate_post(base: Vector3, height: float) -> void:
 		var cyl := CylinderMesh.new()
 		cyl.top_radius = 0.18; cyl.bottom_radius = 0.18; cyl.height = seg_h
 		mi.mesh = cyl
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.9, 0.12, 0.12) if i % 2 == 0 else Color(0.97, 0.97, 0.97)
-		mi.material_override = m
+		mi.material_override = Surfaces.prop("concrete",
+				Color(0.9, 0.12, 0.12) if i % 2 == 0 else Color(0.97, 0.97, 0.97), 0.9, 0.5, 3.0)
 		mi.position = Vector3(base.x, base.y + seg_h * (float(i) + 0.5), base.z)
 		add_child(mi)

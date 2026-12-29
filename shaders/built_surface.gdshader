@@ -1,5 +1,6 @@
 shader_type spatial;
-// The tunnel and the pad in front of it (area_manager.gd): one flat colour, with relief from a tiling
+render_mode diffuse_burley;            // as the plain materials these replaced were lit
+// The tunnel and the pad in front of it (area_manager.gd), the drag strip (stage.gd): one flat colour, with relief from a tiling
 // picture made by tools/ground_detail/make.py. RG slope (the normal map), B light and dark, A height.
 // Placed by the mesh's own metres, on the two axes the face lies along, so boxes need no UVs or tangents.
 uniform sampler2D tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
@@ -8,7 +9,7 @@ uniform float per_metre = 0.25;      // 1 / the metres one tile of the picture c
 uniform float rough = 0.95;
 uniform float slope_max = 0.6;       // the steepest slope the picture holds (the last number of its save() in make.py)
 uniform float wide = 1.0;            // the second, wider reading: 1 for asphalt, 0 for concrete (it would turn the joints askew)
-uniform float detail = 1.0;          // Tab panel "Ground detail": 0 = the plain colour from before
+global uniform float ground_detail;   // Tab panel "Ground detail" (world.gd): 0 = plain colours
 varying vec3 lp;
 varying flat vec3 au;                // the face's two axes, in the mesh's own space
 varying flat vec3 av;
@@ -25,8 +26,8 @@ void vertex() {
 void fragment() {
 	ALBEDO = col;
 	ROUGHNESS = rough;
-	SPECULAR = 0.35;
-	if (detail > 0.5) {
+	SPECULAR = 0.5;
+	if (ground_detail > 0.5) {
 		vec2 p = vec2(dot(lp, au), dot(lp, av));
 		vec4 a = texture(tex, p * per_metre);
 		// a second reading, turned and 3.5 times larger, so that the tile does not show as a grid
