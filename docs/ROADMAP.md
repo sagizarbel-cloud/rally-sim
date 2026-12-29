@@ -38,7 +38,7 @@ phrases are no longer true. Current state, from `docs/PLAN-stages-ground-map.md`
 | D1, D2, D3, D5 | done, drive-verified |
 | D4 streaming | **done**. Drive-accepted 2026-08-31; its last item, "the game has hiccups sometimes", was fixed (the streamer's own bookkeeping, not the GPU and not the LOD count) and closed on the drive 2026-11-16: *"i think it looks better"*, and the frame log blamed no burst on the streamer |
 | D6 mixed surfaces | driven 2026-11-16: three of four items pass; the tyre-AUDIO half of the fourth is carried to the bug run |
-| D7 ruts | open, optional, first thing to cut |
+| D7 ruts | static version 2026-12-28: two worn wheel tracks with more grip along SHAKEDOWN's driven line, not driven yet. Ruts that deepen as you drive stay open |
 | D8 bake / prune / end-to-end | open - closes the arc |
 
 **The order of work, set by the driver on 2026-11-12 and still in force:** finish D4's open item (DONE 2026-11-16) →
@@ -231,7 +231,7 @@ brief and GPT-6.3 Astra prompt in `assets/car/README.md`. Waiting on sagi to gen
 Next pivot step after it: Astra writes stage DATA (routes, `StageDef`) for `stage_gen.gd` - not
 meshes, which would break the ground map, streaming and seed repeatability.
 **2026-12-21, later:** Astra's first body is in and on by default; WRC97 real-dimension profile added.
-**2026-12-28:** fourth car, WRC97 v6 (body and closed cockpit fitted to photos of a works car, `--car=v6`). Same physics as Astra's WRC97, which stays the default. Not driven yet.
+**2026-12-28:** fourth car, WRC97 v6 (body and closed cockpit fitted to photos of a works car, `--car=v6`). Same physics as Astra's WRC97, which stays the default. sagi drove it 2026-12-28: "the roll cage, insides and fps seem good". Two liveries (`--livery=works` or `555`) and grey mudguards added the same day. Looks pass the same day (car paint, SHAKEDOWN ground pictures with a normal map, dirt/gravel particles, light through the spruces): not driven, M1 cost not measured.
 **Planned Astra iterations (sagi):** roll cage INTEGRAL to the model (the game draws none with an
 imported body), custom liveries, and working headlights, taillights and blinkers. Astra also has an
 unfinished cockpit view meant to drive the live speed/rpm gauges.

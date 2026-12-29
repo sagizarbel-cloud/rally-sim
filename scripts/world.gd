@@ -155,6 +155,9 @@ func _build_effects(car: Node3D, stage) -> void:
 	# The [J] performance overlay reports the stage streamer's residency alongside draw calls and
 	# primitives, because those are the numbers the chunk budget moves. Built after the stage area.
 	fx.stage_area = _stage_area
+	# the paint of the v6 car mirrors the ground it stands on and, in the forest, the trees
+	car.paint_ground = fx.ground_color
+	car.paint_area = _stage_area
 
 func _build_sound(car: Node3D, stage) -> void:
 	var snd: Node = load("res://scripts/sound.gd").new()
@@ -601,6 +604,7 @@ func _apply_gfx(high: bool) -> void:
 ## SHADOW MODES (2026-11-18): see StageChunks.shadow_mode. The bake lives in the stage ground; the
 ## world owns the sun, so it switches the shadow map and tells the ground which way the sun is.
 var _shadow_mode := 0
+var _ground_detail := true
 
 func _sun_toward() -> Vector3:
 	# A DirectionalLight3D shines along its -Z; the sun is therefore along +Z.
@@ -801,6 +805,10 @@ func _process(delta: float) -> void:
 		var hi := bool(_car.get("gfx_high"))
 		if hi != _env.ssao_enabled:
 			_apply_gfx(hi)
+		var det := bool(_car.get("gfx_ground_detail"))
+		if det != _ground_detail and _stage_area != null and _stage_area.chunks != null:
+			_ground_detail = det
+			_stage_area.chunks.set_detail(det)
 		var mode := int(_car.get("gfx_shadow_mode")) if _car.get("gfx_shadow_mode") != null else 0
 		if mode != _shadow_mode:
 			_shadow_mode = mode
@@ -813,6 +821,11 @@ func _process(delta: float) -> void:
 		if not is_equal_approx(sm, _sun.directional_shadow_max_distance):
 			_sun.directional_shadow_max_distance = sm
 	_update_car_shadow()
+	# the light through the spruce tips: set once per time of day, and again when a new forest is grown
+	if _stage_area != null and _stage_area.chunks != null and _stage_area.chunks.forest != null \
+			and _stage_area.chunks.forest.lit_for != _sun_toward():
+		_stage_area.chunks.forest.lit_for = _sun_toward()
+		_stage_area.chunks.forest.set_sun(_sun_toward(), _sun.light_color, _sun.light_energy)
 	if Input.is_action_just_pressed("camera_toggle"):
 		_cam_mode = (_cam_mode + 1) % 4
 		_apply_camera()
