@@ -219,6 +219,7 @@ var _specs := [
 	["Lat grip build-up (M2)","Ey",                -1.0,     0.95, 0.05, func(v): return "%.2f" % v],
 	["Lat curve shape gravel (M2)","cy_gravel",    1.05,     1.70, 0.05, func(v): return "C %.2f (tail %.2f)" % [v, sin(v * PI * 0.5)]],
 	["Relaxation length (M2)","sigma_lat",              0.10,     1.20, 0.05, func(v): return "%.2f m" % v],
+	["Standstill hold (M2)", "tyre_hold",              0.0,      1.0,  1.0,  func(v): return "ON" if v else "OFF"],
 	["Trail pneumatic (M2)", "trail_pneumatic",        0.0,      0.08, 0.005, func(v): return "%.1f cm" % (v * 100.0)],
 	["Trail mechanical (M2)","trail_mechanical",       0.0,      0.08, 0.005, func(v): return "%.1f cm" % (v * 100.0)],
 	["Steering ratio (M2)",  "steer_ratio",            8.0,     24.0,  0.5,  func(v): return "%.1f:1" % v],
