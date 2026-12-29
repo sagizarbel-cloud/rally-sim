@@ -124,6 +124,11 @@ const WRC97_FILES := {
 # than the bottoming falls, which is the "crashy" the plan warns against - so 3g it is.
 @export var com_height := -0.45              # B4: CoM height (m, body frame). Higher = more honest
 											# roll and load transfer, tamed by real ARBs/dampers.
+# Where the weight sits lengthways, and how hard the car is to spin. Both are 0 / OFF on the legacy
+# car (its CoM is midway between the axles and its inertia is that of the collision BOX, which spreads
+# the mass evenly to both bumpers). The WRC97 profile fills them in: see WRC97_LIVE.
+@export var com_forward := 0.0                  # m the CoM sits ahead of the wheelbase's middle
+@export var real_inertia := false               # yaw/pitch/roll inertia from the axle positions, not the box
 @export var camber_deg := 1.5                   # static negative camber (visual + a small grip cue)
 # C1: the roughness field (scripts/roughness.gd) offsets the suspension raycast's measured ground
 # distance, so texture the collision mesh cannot resolve still reaches the springs/dampers/bump
@@ -202,6 +207,12 @@ const WRC97_FILES := {
 @export var cold_grip := 0.95                # grip multiplier when stone cold (gentle - cold tyres shouldn't strand you, esp. on grass)
 @export var overheat_grip := 0.85            # grip multiplier when fully overheated (gentler - overheating shouldn't gut dirt grip)
 @export var tyre_heat_rate := 0.00016        # C gained per watt of friction power per second (lowered - dirt slides were overheating tyres too fast)
+# Rubbing makes heat on BOTH sides of the contact, and only the tyre's share warms the tyre. The rate
+# above is what ALL of it would do. Half goes into the road on a hard surface (0.5: Stanford's drifting
+# tyre model, arXiv 2407.12989). On gravel much of the work moves stones instead, so the share is lower;
+# 0.3 is an estimate, no measured figure was found.
+@export var tyre_heat_share_tarmac := 0.5    # share of the friction work that heats the tyre, asphalt
+@export var tyre_heat_share_gravel := 0.3    # same on dirt, gravel and grass
 @export var tyre_cool_rate := 0.05           # cooling toward ambient (1/s, scaled up by airflow/speed)
 @export var tyre_wear_rate := 0.002          # wear per unit tyre-work per second (hotter wears faster) - lowered: tyres last longer
 @export var worn_grip := 0.70                # grip multiplier at fully worn
@@ -410,6 +421,14 @@ const WRC97_FILES := {
 @export var brake_rise_time := 0.12          # s for the brake pedal to press 0->1
 @export var brake_fall_time := 0.08          # s to release
 @export var drag_k := 0.7                # aero drag (lower = higher top speed / usable tall gears)
+# M13: the rear wing and the lift of the body, as forces from the air's speed (0 area / 0 lift = none,
+# which is the legacy car). The wing's force acts AT the wing, up high behind the rear axle, so it loads
+# the rear by more than its own size and takes a little off the front. It counts only the air that meets
+# the blade square on, so it fades as the car slides sideways. Its drag is part of drag_k already.
+@export var wing_area := 0.0             # m^2, span x total chord
+@export var wing_angle := 10.0           # deg; the WRC97's top blade was adjustable from 0 to 17
+@export var wing_pos := Vector3(0, 0.90, 1.95)   # m, body frame: where the wing's force acts
+@export var body_lift_rear := 0.0        # m^2 (Cl x area): lift of the saloon body over the rear axle
 @export var shift_light_frac := 0.90     # fraction of redline where the cabin shift light starts flashing
 
 var spawn_transform := Transform3D(Basis(), Vector3(0, 1.4, 0))
@@ -567,7 +586,28 @@ class Wheel:
 var _wheels: Array[Wheel] = []
 var _sgrip_live := false                # true only between the suspension pass and the end of the tick
 
+# What the WRC97 profile sets besides geometry. These have sliders, so they are applied when the car
+# TYPE changes, not on every model swap, and the legacy car gets its launch values back.
+#   mass         1230 kg is the regulation minimum WITHOUT people; two crew in kit add about 150.
+#   com_forward  54% front / 46% rear. An estimate: Subaru's flat four hangs ahead of the front axle and a
+#                road-going WRX was weighed at 58/42 (Grassroots Motorsports), but the works cars moved weight
+#                back (a 75 l tank in the boot, for one). No published figure found.
+#   centre_*     The real centre diff was electro-hydraulic and "often locked" (evo, driving the 1997 car).
+#                With nothing tying the axles together, a 90% rear split simply spins the rear tyres.
+#   wing, lift   Wing 1.354 m x 0.30 m. 1990s saloon bodies lift at the rear, and the wing's first job was
+#                to cancel that. Coefficients are estimates: Prodrive never published figures.
+const WRC97_LIVE := {"chassis_mass": 1380.0, "com_forward": 0.10, "real_inertia": true,
+	"centre_coupling": 120.0, "centre_preload": 60.0, "wing_area": 0.41, "body_lift_rear": 0.15}
+## Height of the WRC97's centre of mass above the road, m. The calibrated car's 0.20 is lower than its own
+## wheel centres; a rally saloon on gravel suspension is about 0.45 (estimate, no published figure).
+const WRC97_COM_ABOVE_ROAD := 0.45
+const LEGACY_COM_ABOVE_ROAD := 0.20
+var _live_profile := 0            # the profile whose WRC97_LIVE / launch values are on the car now
+var _base_live := {}              # launch values of the WRC97_LIVE properties
+
 func _ready() -> void:
+	for k in WRC97_LIVE:
+		_base_live[k] = get(k)
 	_base_geom = {"wheelbase": wheelbase, "track": track, "mount_height": mount_height,
 		"body_size": body_size, "body_model_path": body_model_path}
 	for arg in OS.get_cmdline_user_args():
@@ -631,6 +671,14 @@ func _derive_setup() -> void:
 	# each axle carries the share proportional to the OPPOSITE lever arm; halve for one corner
 	var m_cf := chassis_mass * (lb / wb) * 0.5
 	var m_cr := chassis_mass * (la / wb) * 0.5
+	# Yaw inertia of a car is close to m*a*b (front and rear axle distances). The collision box says 15%
+	# more on the WRC97, as if engine and crew were spread out to the bumpers, which makes it slow to turn in and
+	# slow to catch. Pitch runs a little under yaw, roll follows the track width.
+	if real_inertia:
+		var iyaw := chassis_mass * la * lb
+		inertia = Vector3(iyaw * 0.92, iyaw, 0.15 * chassis_mass * track * track)
+	else:
+		inertia = Vector3.ZERO                # zero = Godot works it out from the collision box
 	var wf := TAU * maxf(ride_freq_front, 0.1)
 	var wr := TAU * maxf(ride_freq_rear, 0.1)
 	_mc_front = m_cf
@@ -645,7 +693,6 @@ func _derive_setup() -> void:
 	var comp_r := m_cr * g / maxf(_k_rear, 1.0)
 	var ground_y := _wheels[0].pos.y - (rest_length + wheel_radius) + (comp_f + comp_r) * 0.5
 	var h := maxf(center_of_mass.y - ground_y, 0.05)
-	var track := maxf(absf(_wheels[0].pos.x - _wheels[1].pos.x), 0.01)
 	# roll moment per g, and the total roll stiffness that meets the target gradient
 	var m_per_g := chassis_mass * g * h
 	var k_need := m_per_g / maxf(deg_to_rad(roll_gradient_target), 0.0001)
@@ -678,9 +725,27 @@ func _derive_setup() -> void:
 	_roll_grad = rad_to_deg(m_per_g / maxf(k_sf + k_sr + (_arb_f + _arb_r) * track * track, 1.0))
 
 func _com_bias() -> float:
-	if _drive_mode == 1: return rwd_bias      # RWD: weight rearward
-	if _drive_mode == 2: return -fwd_bias     # FWD: weight forward
-	return 0.0                                # AWD: centred
+	if _drive_mode == 1: return rwd_bias - com_forward      # RWD: weight rearward
+	if _drive_mode == 2: return -fwd_bias - com_forward     # FWD: weight forward
+	return -com_forward                                     # AWD: where the car really carries it
+
+const AIR_DENSITY := 1.2           # kg/m^3
+
+func wing_downforce() -> float:
+	## N, pressing down at wing_pos. Lift of a cambered blade: 0.4 at zero angle, 0.075 more per degree
+	## (a blade this short for its span makes less than the textbook 0.11), stalling at 1.6.
+	var at := global_transform.basis * wing_pos
+	var air := linear_velocity + angular_velocity.cross(at - global_transform.basis * center_of_mass)
+	var u := maxf(air.dot(-global_transform.basis.z), 0.0)      # only air arriving square on; none in reverse
+	return 0.5 * AIR_DENSITY * wing_area * clampf(0.4 + 0.075 * wing_angle, 0.0, 1.6) * u * u
+
+func _apply_aero() -> void:
+	var b := global_transform.basis
+	if wing_area > 0.0:
+		apply_force(-b.y * wing_downforce(), b * wing_pos)
+	if body_lift_rear > 0.0:
+		var lift := 0.5 * AIR_DENSITY * body_lift_rear * linear_velocity.length_squared()
+		apply_force(b.y * lift, b * Vector3(0, 0.3, wheelbase * 0.5))
 
 func _apply_arb(i: int, j: int, k: float) -> void:
 	# move vertical load toward the more-compressed (outer) wheel to resist roll; the extra load
@@ -830,6 +895,13 @@ func _resolve_car_model() -> void:
 	com_height += mount_height - old_mount
 	if body_profile == 1:
 		_apply_wrc97_profile()
+	if body_profile != _live_profile:
+		_live_profile = body_profile
+		var live: Dictionary = WRC97_LIVE if body_profile == 1 else _base_live
+		for k in live:
+			set(k, live[k])
+		var up := WRC97_COM_ABOVE_ROAD - LEGACY_COM_ABOVE_ROAD
+		com_height += up if body_profile == 1 else -up
 
 const WRC97Lamps := preload("res://scripts/wrc97_lamps.gd")
 var _lamps: WRC97Lamps
@@ -890,8 +962,8 @@ func camera_mounts() -> Dictionary:
 ## The real '97 Impreza WRC's geometry. Raising the mounts 0.22 m drops the body origin from 0.63 m
 ## to 0.41 m above the ground, which puts a true-height (1.39 m) roof at origin +0.98 - where the
 ## legacy shell's roof already is - so the game's own cockpit, cage and cameras fit inside it
-## unchanged (driver's eye 1.13 m above the ground). com_height moves with the mounts, so the CoM
-## stays exactly as high above the ground as on the calibrated car.
+## unchanged (driver's eye 1.13 m above the ground). com_height moves with the mounts, and the car's
+## weight, balance, wing and centre diff come from WRC97_LIVE (see _resolve_car_model).
 func _apply_wrc97_profile() -> void:
 	var drop := 0.12 - mount_height
 	wheelbase = 2.52
@@ -1218,7 +1290,8 @@ func _update_tyre(w: Wheel, Fx: float, Fy: float, v_long: float, v_lat: float, d
 	# heat = friction power dissipated at the contact (force x sliding speed), both axes
 	var slide_long := absf(w.omega * wheel_radius - v_long)
 	var power := absf(Fx) * slide_long + absf(Fy) * absf(v_lat)
-	w.temp += tyre_heat_rate * power * dt
+	var hard := clampf((w.sgrip - 1.15) / 0.25, 0.0, 1.0)      # 0 loose .. 1 asphalt, as the grip curves blend
+	w.temp += tyre_heat_rate * lerpf(tyre_heat_share_gravel, tyre_heat_share_tarmac, hard) * power * dt
 	# cooling toward ambient, faster with airflow (speed)
 	var airflow := 1.0 + linear_velocity.length() / 30.0
 	w.temp += (ambient_temp - w.temp) * tyre_cool_rate * airflow * dt
@@ -2168,6 +2241,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		_sat_filt = _sat_moment
 
+	_apply_aero()
 	if speed > 0.1:
 		apply_central_force(-linear_velocity.normalized() * drag_k * linear_velocity.length_squared())
 

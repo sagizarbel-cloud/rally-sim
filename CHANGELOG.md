@@ -20,6 +20,56 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2026-12-29 (the WRC97 gets a real car's weight, a working wing, a centre diff and honest tyre heat)
+
+Grep words: *rear tyres heat up very fast*, *90/10 split*, *back tyres overheating*, *tyres lose grip too often*,
+*throwing it around feels lacking*, *wing does nothing*, *weight not pressing the rear*, *car rolls over*.
+
+sagi's drive: "the feel of throwing it around is a bit lacking", "when putting all the power to the back diff
+90/10 the back just heats up very fast", and asked how accurate the weight ratios are. They were not:
+
+| | was | now | real 1997 car |
+|---|---|---|---|
+| weight | 1250 kg | 1380 kg | 1230 kg minimum + ~150 kg crew |
+| centre of mass above the road | **0.20 m** (below the wheel centres) | 0.45 m | not published, 0.45 is an estimate |
+| front / rear at rest | 50 / 50 | 54 / 46 | not published; a road WRX weighs 58 / 42 |
+| yaw inertia | 2288 kg m2 (a box filled evenly to both bumpers) | 2177 | not published |
+| front share in full braking, measured | 56% | 66% | |
+| rear wing | **none**: M13 was never built, the wing was only a model | 22 kg at 100 km/h, 89 kg at 200 | 0-17 deg blade, no figures published |
+| centre diff in AWD | nothing tying the axles | coupled, 120 N.m per rad/s + 60 | electro-hydraulic, often locked (evo) |
+| engine | 500 N.m, about 380 hp at the limiter | **not changed** | 470 N.m, 300-310 hp |
+
+**Why the rear cooked.** Full throttle, part lock, 90/10, 8 s from 40 km/h, hottest rear tyre (headless):
+
+| only this changed | gravel | asphalt |
+|---|---|---|
+| nothing (the old car) | 139 C | 124 C |
+| weight | 149 C | 106 C |
+| wing | 141 C | 125 C |
+| centre diff | 61 C | 30 C |
+| tyre heat share | 56 C | 70 C |
+| all of them | 23 C | 22 C |
+
+So it was NOT mainly weight or the wing. Held for 20 s the old car reached 346 C and passed 85 C after 4.7 s.
+Two real faults: a 90% split with no coupling sends the torque to spinning tyres whatever they do with it, and
+the tyre took 100% of the sliding work as heat, where about half goes into the road (gravel share 0.3, an estimate).
+
+- `WRC97_LIVE` in `vehicle_m2.gd` holds the profile. It is applied when the car TYPE changes, so slider edits survive
+  a body swap (Astra to v6). **Box car and Astra stylised keep the old values**; a box-car run is identical to
+  the previous build with the tyre model off. The heat share applies to every car.
+- **The wing** (`_apply_aero`) pushes at the wing itself, behind the rear axle, and uses only the air that meets the
+  blade square on, so at 45 deg of slide it has half its load. The body's own rear lift (7 kg at 100 km/h) works
+  against it. Honest size: it matters on fast stretches, not in hairpins.
+- **Asphalt smoke** thresholds moved with the heat (110/165 C to 65/92.5 C), so the same slide smokes at the same moment.
+- **The grip curves were checked and left alone**: past the peak they keep 90-98% of full grip on gravel.
+- **It can roll over now.** On the test driver it happened once, off the road: over a bank at 125 km/h beside the
+  asphalt ring. With the old 0.20 m centre of mass that was nearly impossible.
+- Slower off the line because it is heavier: 0-100 km/h 5.2 s to 5.7 s, speed after 45 s 235 to 233 km/h.
+- New Tab sliders: CoM forward, Wing angle, Wing size, Tyre heat share gravel / tarmac. `tests/test_wrc97_handling.gd`.
+- **Not driven yet**: feel is sagi's to judge.
+
+---
+
 ## 2026-12-28 (WRC97 v6: a fourth car, built from photos, with a closed cabin)
 
 Grep words: *back of the headlights visible in the cockpit*, *blue paint shows inside the car*, *gap between

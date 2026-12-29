@@ -1,6 +1,7 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-28, WRC97 v6 (a fourth car, and
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-29, WRC97 weight, wing and tyre heat (test
+branch below, one new test, new Tab sliders). Before that WRC97 v6 (a fourth car, and
 `--car=` and `--map=` to start in it), after PR 15 (wired Xbox pad and sagi's button layout, listed at the bottom).
 
 All commands run in Terminal on the Mac. `G` below is shorthand for Godot:
@@ -24,8 +25,8 @@ Paste that line once per Terminal window, or type the full path each time.
 | Bring them back | `git stash pop` (`git stash list` shows what's parked) |
 | Undo the whitespace change `--import` leaves in vehicle_m2.gd | `git checkout scripts/vehicle_m2.gd` |
 
-The current test branch is **`claude/project-thread-dabmsg`** (WRC97 v6). Once its PR is merged there is no
-test branch: play `main`.
+To test drive: **`claude/project-thread-qxt22v`** (WRC97 weight, wing, tyre heat). The WRC97 v6 liveries and
+looks are on `claude/project-thread-dabmsg` (PR 17). Once their PRs are merged, play `main`.
 
 ## Run the game
 
@@ -37,6 +38,7 @@ test branch: play `main`.
 | Play, starting on a given map | `"$G" --path ~/rally-sim -- --map=shakedown` (or `rally-loop`, `asphalt-ring`, `dirt-circle`) |
 | Both at once: WRC97 v6 on SHAKEDOWN | `"$G" --path ~/rally-sim -- --map=shakedown --car=v6` |
 | Check the code compiles (prints nothing when fine) | `./check.sh` |
+| Test the WRC97's weight, wing and tyre heat (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_handling.gd` |
 | Test the WRC97 lights (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_lights.gd` |
 
 ## Benchmarks (measure frame cost, nobody driving)
@@ -73,7 +75,7 @@ python3 tools/framelog_report.py "$HOME/Library/Application Support/Godot/app_us
 | Shift | clutch (manual-clutch mode) |
 | I | ignition (restart a stalled engine) |
 | T | drive mode |
-| 1 / 2 / 3 | diff presets: open / viscous / rally |
+| 1 / 2 / 3 | diff presets: open / viscous / rally. The WRC97 starts with its centre diff coupled; 1 and 2 let the axles run free, 3 couples them again |
 | R | restart from the start line (fresh tyres). On a stage, going 12 m off the road puts you back on it by itself |
 | B | next circuit / stage: dirt circle, rally loop, asphalt ring, SHAKEDOWN |
 | C | camera: chase, cockpit, dash, hood |
