@@ -452,7 +452,9 @@ func _process(delta: float) -> void:
 		for i in range(mini(wheels.size(), 4)):
 			var w = wheels[i]
 			var grounded: String = " " if w.contact else "air"
-			var tail: String = "PUNCTURE!" if w.punctured else _bar(w.util)
+			var tail: String = _bar(w.util)
+			if w.punctured:
+				tail = "FLAT" if w.pressure < 0.05 else "PUNCTURE %.1f bar" % (w.pressure * car.tyre_pressure)
 			_put("w%d" % i, "  %s %s %6.2f %5.2f %+6.1f %4.0fC %3.0f%% %s" % [
 				names[i], grounded, w.Fz / 1000.0, w.slip, rad_to_deg(w.slip_angle), w.temp, w.tyre_wear * 100.0, tail])
 
