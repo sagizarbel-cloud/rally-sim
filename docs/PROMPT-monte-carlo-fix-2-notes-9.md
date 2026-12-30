@@ -51,6 +51,14 @@ low version fails, put the rail back, without the wire fence.
   mostly bounce off and leave on the other side without falling. The launch points moved with the
   barrier, so check first whether anything really got worse, and only then fix it.
 
+## 4. Added after the last tests of 842d1df
+
+- Check these spots for falls. One car of five fell at each: MC2 3.21 R (30 m/s at 45 degrees, 2.4 m
+  down), MC8 1.49 R (30 m/s at 45 degrees, 2.1 m down), MC8 0.17 R (40 m/s at 30 degrees, about 2 m
+  down after a bounce, and all five cars get out there).
+- Five plants still stand on the road side of a barrier, all on MC3 (3.06, 3.07, 4.96).
+- Plants still block the view 25 m ahead at 8 points: 7 on MC7, 1 on MC5.
+
 ## When you finish
 
 Commit after each fix. Resolution, effects, car physics and road grip stay unchanged. End with
