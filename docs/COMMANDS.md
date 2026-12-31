@@ -1,6 +1,7 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-29, normal maps on the
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-31, a stopped car pulls away at part
+throttle again (one new test), after normal maps on the
 whole starting map (Tab "Graphics ground detail" turns them off too), after normal maps on SHAKEDOWN's asphalt and
 start tunnel (PR 26),
 after cockpit steering wheel
@@ -52,6 +53,7 @@ To test: `claude/project-thread-vwpjg0` (normal maps on the whole starting map; 
 | Test how far the cockpit steering wheel turns (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_steering_wheel.gd` |
 | Test the WRC97 lights (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_lights.gd` |
 | Test the punctures (prints PASS) | `"$G" --headless --fixed-fps 120 --path ~/rally-sim --script res://tests/test_puncture.gd` |
+| Test that a stopped car pulls away, holds and rolls (prints PASS) | `"$G" --headless --fixed-fps 120 --path ~/rally-sim --script res://tests/test_standstill.gd` |
 
 ## Benchmarks (measure frame cost, nobody driving)
 
