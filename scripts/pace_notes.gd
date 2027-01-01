@@ -87,7 +87,12 @@ func rebuild_routes() -> void:
 	# D3: the generated stage. It reaches corner detection through exactly the same door as the two
 	# polar circuits, because D2 made _build_route take a Centreline - which is the whole reason
 	# that phase existed. Its note list is the generator's real acceptance test (§3.6).
-	if centrelines.size() >= 4 and centrelines[3] != null:
+	var stage_cl: Centreline = null
+	for i in range(3, centrelines.size()):           # one stage is loaded at a time; the other entries are null
+		if centrelines[i] != null:
+			stage_cl = centrelines[i]
+	if stage_cl != null:
+		var stage_name: String = stage_area.def.name if stage_area != null and stage_area.def != null else "SHAKEDOWN"
 		# The stage is TIMED between its gates; the run-up and runoff are road you drive but are not
 		# scored on. Pass the finish GATE so the co-driver calls the finish where the clock stops.
 		var s_fin := -1.0
@@ -97,7 +102,7 @@ func rebuild_routes() -> void:
 		if stage_area != null and stage_area.gen != null and stage_area.gen.has_method("has_driven_line") \
 				and stage_area.gen.has_driven_line():
 			line = stage_area.gen.driven_line_at
-		_routes.append(_build_route(centrelines[3], "SHAKEDOWN", curv_min_dirt, 1.0, s_fin, true, line))
+		_routes.append(_build_route(stage_cl, stage_name, curv_min_dirt, 1.0, s_fin, true, line))
 	_active = -1
 	_build_nearest_grid()
 	if debug_print:

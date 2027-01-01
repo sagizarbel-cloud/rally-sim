@@ -37,6 +37,8 @@ var plant_mesh: ArrayMesh
 var rock_mesh: ArrayMesh
 var people_mesh: QuadMesh
 var board_mesh: ArrayMesh
+var wall_mesh: ArrayMesh                ## hillside stages: the plant cards again, without the sinking away at a distance
+var _fade := PLANT_FADE
 
 var _seed := 0
 var _patch: FastNoiseLite
@@ -70,6 +72,7 @@ render_mode cull_disabled;
 // INSTANCE_CUSTOM: r = the sun this plant gets in the BAKED shadow mode (1 in LIVE), g = tile, b = phase
 uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform float fade = 78.0;
+uniform float thin = 0.0;            // 1 = a card seen nearly end-on thins out: on a tree it is a dark upright line
 varying float sun;
 varying float gone;
 void vertex() {
@@ -88,10 +91,15 @@ void vertex() {
 """ + CARD_ALPHA + """
 void fragment() {
 	vec4 c = texture(tex, UV);
+	float out_of = gone;
+	if (thin > 0.0) {
+		vec3 face = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+		out_of = max(out_of, 1.0 - smoothstep(0.10, 0.34, abs(dot(face, VIEW))));      // its crossed twin is then broadside on
+	}
 	// which leaves are missing is fixed on the plant, not on the screen, so it does not crawl as the car moves
 	vec3 g3 = fract(vec3(floor(UV * vec2(256.0, 128.0)).xyx) * 0.1031);
 	g3 += dot(g3, g3.yzx + 33.33);
-	if (card_alpha(c.a, UV, vec2(2048.0, 1024.0)) < 0.5 || fract((g3.x + g3.y) * g3.z) < gone) { discard; }
+	if (card_alpha(c.a, UV, vec2(2048.0, 1024.0)) < 0.5 || fract((g3.x + g3.y) * g3.z) < out_of) { discard; }
 	ALBEDO = c.rgb * COLOR.rgb;
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	ROUGHNESS = 1.0;
@@ -175,9 +183,17 @@ func setup(a) -> void:
 	_patch.seed = (_seed ^ 0x51ab) & 0x7FFFFFFF
 	_patch.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_patch.frequency = 1.0 / 22.0
+	var picture := "res://assets/stage/plants.png"
+	if area.hill != null:
+		picture = "res://assets/stage/greece.png"
+		_fade = 110.0                      # the verge is all there is to see between the trees, so it lasts longer
+		wall_mesh = _plant_mesh()
+		wall_mesh.surface_set_material(0, _material(PLANT_SHADER, picture))
+		(wall_mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("fade", 1e6)
+		(wall_mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("thin", 1.0)
 	plant_mesh = _plant_mesh()
-	plant_mesh.surface_set_material(0, _material(PLANT_SHADER, "res://assets/stage/plants.png"))
-	(plant_mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("fade", PLANT_FADE)
+	plant_mesh.surface_set_material(0, _material(PLANT_SHADER, picture))
+	(plant_mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("fade", _fade)
 	rock_mesh = _rock_mesh()
 	rock_mesh.surface_set_material(0, _material(ROCK_SHADER, "res://assets/ground/concrete.png"))
 	people_mesh = QuadMesh.new()
@@ -310,7 +326,7 @@ func _open(x: float, z: float, grow := 0.0) -> bool:
 	return false
 
 func dress(mi: Node3D, h: PackedFloat32Array, e: PackedFloat32Array, ax: int, step: float, o: Vector3, span: float,
-		vis: PackedFloat32Array) -> PackedVector4Array:
+		vis: PackedFloat32Array, bank := PackedFloat32Array()) -> PackedVector4Array:
 	## Called by StageChunks for each full-detail chunk. Rocks now (few, and the big ones are returned so that the
 	## chunk can make them solid); plants on a worker, attached by settle().
 	var near := false
@@ -323,7 +339,9 @@ func dress(mi: Node3D, h: PackedFloat32Array, e: PackedFloat32Array, ax: int, st
 		return solid
 	var n: int = ax - 2
 	var buf := PackedFloat32Array()
-	for j in range(int(floor(o.z / ROCK_CELL)), int(floor((o.z + span) / ROCK_CELL)) + 1):
+	if area.hill != null:
+		solid = _bank_stones(buf, h, e, bank, ax, step, o, span, vis)
+	for j in range(int(floor(o.z / ROCK_CELL)), int(floor((o.z + span) / ROCK_CELL)) + 1) if area.hill == null else []:
 		for i in range(int(floor(o.x / ROCK_CELL)), int(floor((o.x + span) / ROCK_CELL)) + 1):
 			var r1: int = StageForest._hash(i, j, _seed ^ 0x3c6ef35f)
 			var x: float = (float(i) + StageForest._u(r1)) * ROCK_CELL - o.x
@@ -354,8 +372,8 @@ func dress(mi: Node3D, h: PackedFloat32Array, e: PackedFloat32Array, ax: int, st
 		rocks.visibility_range_end = ROCK_RANGE
 		rocks.visible = show_rocks
 		mi.add_child(rocks)
-	var data := {"h": h, "e": e, "ax": ax, "step": step, "o": o, "span": span, "vis": vis, "buf": PackedFloat32Array()}
-	_jobs.append({"task": WorkerThreadPool.add_task(_grow.bind(data), false, "plants"), "data": data, "mi": mi})
+	var data := {"h": h, "e": e, "ax": ax, "step": step, "o": o, "span": span, "vis": vis, "v": bank, "buf": PackedFloat32Array()}
+	_jobs.append({"task": WorkerThreadPool.add_task((_grow if area.hill == null else _grow_verge).bind(data), false, "plants"), "data": data, "mi": mi})
 	return solid
 
 static func _put(buf: PackedFloat32Array, b: Basis, at: Vector3, col: Color, custom: Color) -> void:
@@ -422,6 +440,85 @@ func _grow(data: Dictionary) -> void:
 					Color(_sun_at(vis, ax - 2, step, x, z), float(tile), _more(r3, 13), 0))
 	data["buf"] = buf
 
+func _bank_stones(buf: PackedFloat32Array, h: PackedFloat32Array, e: PackedFloat32Array, v: PackedFloat32Array, ax: int, step: float,
+		o: Vector3, span: float, vis: PackedFloat32Array) -> PackedVector4Array:
+	## Hillside stages: rubble along the gravel's edge, and stones that stick out of the cut bank. Those from
+	## SOLID_ROCK up are solid, and they only stand in the bank's face, past the ditch.
+	var solid := PackedVector4Array()
+	var c := 1.25
+	for j in range(int(floor(o.z / c)), int(floor((o.z + span) / c)) + 1):
+		for i in range(int(floor(o.x / c)), int(floor((o.x + span) / c)) + 1):
+			var r1: int = StageForest._hash(i, j, _seed ^ 0x3c6ef35f)
+			var x: float = (float(i) + StageForest._u(r1)) * c - o.x
+			var z: float = (float(j) + StageForest._u(r1 >> 7 ^ r1 * 31)) * c - o.z
+			if x < 0.0 or x >= span or z < 0.0 or z >= span:
+				continue
+			var ed: float = _sample(e, ax, step, x, z)
+			if ed < -0.25 or ed > 4.6:
+				continue
+			var face: bool = ed > 2.0 and _sample(v, ax, step, x, z) > 0.5
+			var k: float = _more(r1, 3)
+			if k > (0.42 if face else 0.5 if ed < 1.2 else 0.12):
+				continue
+			var u3: float = _more(r1, 9)
+			var r: float = lerpf(0.12, 0.72, pow(u3, 2.4)) if face else lerpf(0.03, 0.11, u3 * u3)
+			var b := Basis(Vector3.UP, _more(r1, 6) * TAU) * Basis(Vector3.RIGHT, (_more(r1, 5) - 0.5) * 0.7)
+			b = b * Basis.from_scale(Vector3(r * lerpf(0.9, 1.35, _more(r1, 4)), r * lerpf(0.65, 0.95, _more(r1, 8)), r))
+			var at := Vector3(x + o.x, _sample(h, ax, step, x, z) + r * 0.15, z + o.z)
+			var g: float = lerpf(0.34, 0.50, _more(r1, 11))
+			_put(buf, b, at, Color(g * 1.10, g * 0.98, g * 0.82), Color(_sun_at(vis, ax - 2, step, x, z), 0, 0, 0))
+			if r >= SOLID_ROCK:
+				solid.append(Vector4(at.x, at.y, at.z, r * 0.85))
+	return solid
+
+func _grow_verge(data: Dictionary) -> void:
+	## WORKER THREAD, as _grow(). Hillside stages: tall grass right up to the gravel and into its edge, a few tufts on
+	## the bank. Nothing past the hedge, where nobody can see it. Wide cards, so that a closed verge takes few.
+	var h: PackedFloat32Array = data["h"]
+	var e: PackedFloat32Array = data["e"]
+	var v: PackedFloat32Array = data["v"]
+	var vis: PackedFloat32Array = data["vis"]
+	var ax: int = data["ax"]
+	var step: float = data["step"]
+	var o: Vector3 = data["o"]
+	var span: float = data["span"]
+	var buf := PackedFloat32Array()
+	var c := 0.55
+	for j in range(int(floor(o.z / c)), int(floor((o.z + span) / c)) + 1):
+		for i in range(int(floor(o.x / c)), int(floor((o.x + span) / c)) + 1):
+			var r1: int = StageForest._hash(i, j, _seed ^ 0x2545f491)
+			var x: float = (float(i) + StageForest._u(r1)) * c - o.x
+			var z: float = (float(j) + StageForest._u(r1 >> 7 ^ r1 * 31)) * c - o.z
+			if x < 0.0 or x >= span or z < 0.0 or z >= span:
+				continue
+			var ed: float = _sample(e, ax, step, x, z)
+			if ed < 0.1 or ed > 5.2:
+				continue
+			var bank: float = _sample(v, ax, step, x, z)
+			var wild: float = _patch.get_noise_2d(x + o.x, z + o.z)
+			var dens: float = lerpf(0.45, 0.85, smoothstep(0.1, 0.9, ed)) * lerpf(0.6, 1.0, smoothstep(-0.5, 0.2, wild))
+			if bank > 0.3:
+				if ed > 0.7 and ed < 1.6:
+					dens *= 0.15               # the ditch
+				elif ed >= 1.6 and ed < 4.0:
+					dens *= 0.20               # the cut
+			elif ed > 3.4:
+				dens *= 0.4
+			if _more(r1, 2) > dens:
+				continue
+			var k: float = _more(r1, 6)
+			var tile: int = StageArea.Hillside.GOLD if k < 0.42 else StageArea.Hillside.GRASS
+			if ed > 1.7 and k > 0.95:
+				tile = StageArea.Hillside.SCRUB if k < 0.985 else StageArea.Hillside.BUSH
+			var size: Vector2 = StageArea.Hillside.CARDS[tile] * lerpf(0.75, 1.2, _more(r1, 7))
+			if tile < 2:
+				size *= lerpf(0.5, 1.0, smoothstep(0.1, 1.1, ed))
+			var b := Basis(Vector3.UP, _more(r1, 5) * TAU) * Basis.from_scale(Vector3(size.x, size.y, size.x))
+			var val: float = lerpf(0.82, 1.10, _more(r1, 9))
+			_put(buf, b, Vector3(x + o.x, _sample(h, ax, step, x, z) - 0.05, z + o.z), Color(val * lerpf(1.0, 1.14, _more(r1, 11)), val, val * 0.9),
+					Color(_sun_at(vis, ax - 2, step, x, z), float(tile), _more(r1, 13), 0))
+	data["buf"] = buf
+
 func _instances(buf: PackedFloat32Array, mesh: Mesh, o: Vector3, span: float) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -448,7 +545,7 @@ func settle() -> void:
 			p.name = "Plants"
 			p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			# measured to the middle of the chunk, and a plant may stand in its near corner
-			p.visibility_range_end = PLANT_FADE + float(jb["data"]["span"]) * 0.75
+			p.visibility_range_end = _fade + float(jb["data"]["span"]) * 0.75
 			p.visible = show_plants
 			(jb["mi"] as Node).add_child(p)
 		return
@@ -494,12 +591,13 @@ func _plan_crowd() -> void:
 	for p in picks:
 		var k: float = gen.bank_curvature_at(p)
 		var best := {}
-		for side in [-1.0, 1.0]:
-			var gap: float = TAPE_GAP + (3.0 if side * k > 0.0015 else 0.0)
+		# on a hillside road there is one place to stand, the shelf on the valley side
+		for side in [-1.0, 1.0] if area.hill == null else [-area.hill.bank_side(p)]:
+			var gap: float = TAPE_GAP + (3.0 if side * k > 0.0015 else 0.0) if area.hill == null else 1.7
 			var lo := 1e9
 			var hi := -1e9
 			for ds in [-8.0, 0.0, 8.0]:
-				for back in [0.5, 4.0]:
+				for back in [0.5, 4.0] if area.hill == null else [0.5, 1.8]:
 					var at := _beside(p + ds, side, gap + back)
 					var rise: float = at.y - (cl.point_at(p + ds)["pos"] as Vector3).y
 					lo = minf(lo, rise)
@@ -626,7 +724,10 @@ func place_boards(notes: Array) -> void:
 	_boards_node.multimesh = _boards_mm
 	for i in range(boards.size()):
 		var b: Dictionary = boards[i]
-		var at := _beside(b["s"], b["side"], 2.3)          # just behind the berm
+		var out := 2.3                                     # just behind the berm
+		if area.hill != null and area.hill.up_at(b["s"]) * float(b["side"]) < 0.3:
+			out = 1.2                                      # the valley side: in front of the trees
+		var at := _beside(b["s"], b["side"], out)
 		var hd: Vector2 = area.gen.centreline.point_at(b["s"])["heading"]
 		# facing the car that reads it from 30 m back, not square to the road
 		var eye: Vector3 = (area.gen.centreline.point_at(float(b["s"]) - 30.0)["pos"] as Vector3) - at
@@ -675,10 +776,10 @@ func _physics_process(delta: float) -> void:
 func warm_up() -> Array:
 	## One of each, for world.gd's first-frames shader warm-up: drawn as they will be, through a MultiMesh.
 	var out: Array = []
-	for m in [plant_mesh, rock_mesh, people_mesh, board_mesh]:
+	for m in [plant_mesh, rock_mesh, people_mesh, board_mesh] + ([wall_mesh] if wall_mesh != null else []):
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = m == plant_mesh or m == rock_mesh
+		mm.use_colors = m != people_mesh and m != board_mesh
 		mm.use_custom_data = true
 		mm.mesh = m
 		mm.instance_count = 1

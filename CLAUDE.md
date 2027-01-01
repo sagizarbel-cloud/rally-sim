@@ -27,6 +27,10 @@ it is a point-to-point STAGE**: a generated route with a start line and a finish
 rather than wrapping. Say "stage", not "lap", about it; the HUD already switches to "run". It lives
 in its own area well clear of the legacy map, which stays untouched as the calibration bed.
 
+**GREECE SHAKEDOWN** (2027-01-01) is the fifth `[B]` entry, a second stage: a road half as wide, a steep bank on
+one side, a valley on the other, and a wall of trees at its edge. The two stages share one `StageArea`, and only
+ONE is loaded at a time (`StageArea.load_stage`). Plain "SHAKEDOWN" always means the first one.
+
 ## Conventions
 - **Functions over constants**: improve realism/fun via physical functions, not by tuning magic-number constants. Always prefer a physical model, and say so.
 - Expose new tunables as `@export` vars; add sliders to `tuning_panel.gd` (Tab in-game) when useful.
@@ -65,6 +69,7 @@ with one of these, confirm WHICH of the four before changing anything - the fixe
 - `ground_map.gd` — **the one authority for what the ground IS** at any (x, z): surface, road class, deformability, grip, colour, audio, composed of layers in priority order. Every surface question goes through it.
 - `centreline.gd` · `stage_def.gd` · `stage_gen.gd` · `stage_area.gd` · `stage_chunks.gd` — arc-length centrelines (open or closed), the SHAKEDOWN stage generator, and the streamed ground. **`stage_chunks.gd` is the ground's build step, not the road's shape**: it asks `stage_area.sample_at(x, z)` — a pure function of position and seed — for every vertex, which is what makes a chunk's contents independent of load order. If you are changing how the road is SHAPED you are in `stage_gen.gd`, not here.
 - `stage_forest.gd` — SHAKEDOWN's roadside spruces: seeded per global lattice cell, grown per chunk from the chunk's own samples, solid trunks near the car. The forest is what lets `stage_chunks.gd` stream only a narrow road window.
+- `stage_hillside.gd` — GREECE SHAKEDOWN's bank, ditch, valley and tree wall, and how far one can see along it. SHAKEDOWN does not use it.
 - `stage_scenery.gd` — SHAKEDOWN's plants, rocks, 150/100/50 m braking boards and spectators; pictures from `tools/stage_scenery/make.py`.
 - `time_trial.gd` — 3-circuit lap timing + ghost + sector splits.
 - `pace_notes.gd` · `wear.gd` · `sound.gd` · `hud.gd` · `component_hud.gd` · `terrain.gd` · `tuning_panel.gd`.

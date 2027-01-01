@@ -67,7 +67,9 @@ func _ready() -> void:
 	# the phase: D3 replaces the polar road and these consumers do not change.
 	_circuit_cls = _build_circuit_centrelines(stage)
 	_stage_area = _build_stage_area(stage)        # D3: the generated SHAKEDOWN stage, its own area
-	_circuit_cls.append(_stage_area.gen.centreline)
+	_circuit_cls.append(null)                     # SHAKEDOWN and GREECE SHAKEDOWN: whichever is loaded
+	_circuit_cls.append(null)
+	_list_stage()
 	var rr: Node = load("res://scripts/road_reset.gd").new()   # off a stage by > 12 m: back on the road
 	rr.name = "RoadReset"
 	rr.car = car
@@ -175,7 +177,7 @@ func _build_pacenotes(car: Node3D, stage) -> void:
 	pn.centrelines = _circuit_cls   # D2: routes are built from the shared centrelines
 	pn.stage_area = _stage_area     # D3: the generated stage's FINISH gate (timed end, not road end)
 	add_child(pn)
-	_stage_area.scenery.place_boards(pn.notes_of("SHAKEDOWN"))
+	_stage_area.scenery.place_boards(pn.notes_of(_stage_area.def.name))
 
 func _build_status_hud(car: Node3D) -> void:
 	# bottom-right: rev arc + gear + speed + warning telltales. Shown in the views where the
@@ -205,7 +207,7 @@ func _build_stage_area(stage) -> StageArea:
 	## untouched; this is purely additive. The ground map takes it as an extra LAYER, which is why
 	## nothing in stage.gd, sound.gd, effects.gd, roughness.gd or wear.gd needed changing for the
 	## car to grip, sound and throw dust correctly on a road none of them knew about.
-	var sdef := StageDef.new()
+	var sdef := StageDef.named("GREECE SHAKEDOWN" if OS.get_cmdline_user_args().has("--map=greece-shakedown") else "SHAKEDOWN")
 	var g := StageGen.new(sdef)
 	g.generate()
 	var area := StageArea.new()
@@ -220,22 +222,28 @@ func _wire_stage_area_live(area: StageArea, car: Node3D, tt: Node) -> void:
 	# live stage-parameter edits: rebuild, then re-point everything that holds the old centreline
 	area.attach_car(car)               # D4: also re-derives the streamer's lead from the car's speed
 	area.regenerated.connect(func():
-		_circuit_cls[3] = area.gen.centreline
+		_list_stage()
 		tt.centrelines = _circuit_cls
 		tt.build_triggers()
 		var pn := get_node_or_null("PaceNotes")
 		if pn != null:
 			pn.centrelines = _circuit_cls
 			pn.rebuild_routes()
-			area.scenery.place_boards(pn.notes_of("SHAKEDOWN"))
+			area.scenery.place_boards(pn.notes_of(area.def.name))
 		# D5: the portals are placed FROM the road - position AND height - so a new seed needs them
 		# placed again. Without this the tunnel keeps the geometry of whatever seed was live at
 		# startup, which is why it lined up on one seed and was wrong on all the others.
 		if _area_manager != null:
 			_area_manager.rebuild()
-		if tt._active == 3:
+		if tt._active >= tt.FIRST_STAGE:
 			car.spawn_transform = area.spawn_transform()
 			car.respawn())
+
+func _list_stage() -> void:
+	## The loaded stage's road in its own [B] entry, and nothing in the other stage's: that road is not there.
+	var names: Array = load("res://scripts/time_trial.gd").NAMES
+	for i in range(3, _circuit_cls.size()):
+		_circuit_cls[i] = _stage_area.gen.centreline if names[i] == _stage_area.def.name else null
 
 func _build_circuit_centrelines(stage) -> Array:
 	var out: Array = []

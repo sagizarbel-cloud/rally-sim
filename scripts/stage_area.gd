@@ -66,6 +66,9 @@ var _np: Dictionary = {}
 var car                                  # set by world.gd: watched for live stage-parameter edits
 var chunks: StageChunks                  # D4: the streamed ground
 var scenery: StageScenery                # plants, rocks, braking boards and spectators
+const Hillside := preload("res://scripts/stage_hillside.gd")
+var hill: Hillside                       # the bank, the valley and the tree wall; null on SHAKEDOWN
+var _kept: Dictionary = {}               # stage name -> the Tab panel's stage sliders as they were left on it
 var _pending := 0.0
 var _last_params: Array = []
 
@@ -85,8 +88,7 @@ func _process(delta: float) -> void:
 	#     startup - measured: the startup road and a rebuild with untouched sliders had different
 	#     centrelines. That also made returning to a seed unable to reproduce its own stage.
 	# GDScript int and float are both 64-bit, so an Array carries all four exactly.
-	var now: Array = [int(car.stage_seed), float(car.stage_sinuosity),
-			float(car.stage_elevation), float(car.stage_design_speed)]
+	var now: Array = _params()
 	if _last_params.is_empty():
 		# First tick: the area is ALREADY built from these values by _ready(). Recording them without
 		# arming the debounce is what stops a spurious rebuild ~0.55 s into every session, which used
@@ -108,6 +110,40 @@ func _regenerate(p: Array) -> void:
 	def.sinuosity = float(p[1])
 	def.elevation_character = float(p[2])
 	def.design_speed_kmh = float(p[3])
+	_rebuild()
+
+func load_stage(stage_name: String) -> void:
+	## Put another stage of the [B] list in this area. One stage is in memory at a time, and everything that holds
+	## this area (road reset, tunnels, pace notes, the streamer) goes on holding it; `regenerated` tells them.
+	if def.name == stage_name:
+		return
+	if car != null:
+		_kept[def.name] = _params()
+	def = StageDef.named(stage_name)
+	if _kept.has(stage_name):
+		var p: Array = _kept[stage_name]
+		def.seed = int(p[0])
+		def.sinuosity = float(p[1])
+		def.elevation_character = float(p[2])
+		def.design_speed_kmh = float(p[3])
+	_show_params()
+	_rebuild()
+
+func _params() -> Array:
+	return [int(car.stage_seed), float(car.stage_sinuosity), float(car.stage_elevation), float(car.stage_design_speed)]
+
+func _show_params() -> void:
+	## The Tab panel's stage sliders are the car's variables: set them to the stage that is now loaded.
+	if car == null:
+		return
+	car.stage_seed = float(def.seed)
+	car.stage_sinuosity = def.sinuosity
+	car.stage_elevation = def.elevation_character
+	car.stage_design_speed = def.design_speed_kmh
+	_last_params = _params()
+	_pending = 0.0
+
+func _rebuild() -> void:
 	gen = StageGen.new(def)
 	gen.generate()
 	_np_x = INF                          # the memo answers for the OLD road until this is cleared
@@ -115,6 +151,7 @@ func _regenerate(p: Array) -> void:
 	_corridor.clear()
 	for c in get_children():
 		c.queue_free()
+	_adopt()
 	_mark_corridor()
 	_mark_sealed()
 	_build()
@@ -126,15 +163,24 @@ signal regenerated
 func _ready() -> void:
 	collision_layer = 1
 	collision_mask = 0
+	_adopt()
+	_mark_corridor()
+	_mark_sealed()
+	_build()
+	_build_markers()
+
+func _adopt() -> void:
+	## What this area copies out of its StageDef.
 	_size = def.area_size
 	_n = def.area_cells + 1
 	_cs = _size / float(def.area_cells)
 	_origin = def.origin
 	_gb = def.ground_bounds()
-	_mark_corridor()
-	_mark_sealed()
-	_build()
-	_build_markers()
+	grass_color = def.grass_color
+	road_color = def.road_color
+	hill = Hillside.new(def, gen) if def.hillside else null
+	_coarse.clear()
+	_quad_key = Vector2i(1 << 30, 0)
 
 # ---------------------------------------------------------------- the ground
 
@@ -142,7 +188,7 @@ func _mark_corridor() -> void:
 	var cl := gen.centreline
 	if cl == null:
 		return
-	_corridor_cell = def.width_m * 0.5 + shoulder + 8.0
+	_corridor_cell = Hillside.REACH if hill != null else def.width_m * 0.5 + shoulder + 8.0
 	var s := 0.0
 	var stepm := _corridor_cell * 0.4
 	while s <= cl.length():
@@ -250,7 +296,7 @@ func sample_at(x: float, z: float) -> Vector3:
 	var lat: float = absf(float(np["lateral"]))
 	var half: float = float(np["width"]) * 0.5
 	var blend: float = 1.0 - smoothstep(half, half + 2.0, lat)
-	if lat >= half + shoulder:
+	if hill == null and lat >= half + shoulder:
 		return Vector3(base, blend, lat - half)
 	var s: float = float(np["s"])
 	var road: Dictionary = gen.centreline.point_at(s)
@@ -269,6 +315,8 @@ func sample_at(x: float, z: float) -> Vector3:
 	# road's own figure.
 	var k: float = gen.bank_curvature_at(s)
 	var bank := clampf(k * bank_gain, -bank_max, bank_max) * clampf(signed, -half, half)
+	if hill != null:
+		return Vector3(hill.height(x, z, signed, half, s, road_y + bank, base), blend, lat - half)
 	var t := 1.0 - smoothstep(half, half + shoulder, lat)
 	var h := lerpf(base, road_y + bank, t)
 
@@ -330,6 +378,62 @@ func _nearest(x: float, z: float) -> Dictionary:
 	_np_x = x
 	_np_z = z
 	return _np
+
+# --- a hillside stage's ground, vertex by vertex -----------------------------------------------------
+# The road search costs 7 us on the road and 38 us 50 m from it, and half of what stands between and behind the tree
+# walls is out there, where nobody sees it. So past FAR_M only every fourth grid point is asked for, and the ones
+# between are blended from those. The rule depends on the grid alone, so neighbouring chunks agree at their seams.
+const FAR_M := 20.0                      ## m outside the gravel; the last row of trees ends at about 11
+var lattice_line := 0.0                  ## second and third answer of lattice_at(): line_offset_at(), and 1 on the hill side of the road, 0 on the valley side
+                                         ## (the ditch is drawn on that side only)
+var lattice_bank := 0.0
+var _coarse: Dictionary = {}             ## Vector2i(every fourth grid point) -> [height, blend, edge, line, bank]
+var _quad_key := Vector2i(1 << 30, 0)    ## the last square of four asked for, and its corners ([] = too near the road)
+var _quad: Array = []
+
+func lattice_at(gx: int, gz: int) -> Vector3:
+	## sample_at() for the ground grid's point (gx, gz), plus lattice_line and lattice_bank.
+	var key := Vector2i(gx >> 2, gz >> 2)
+	if key != _quad_key:
+		_quad_key = key
+		_quad = [_coarse_at(key), _coarse_at(key + Vector2i(1, 0)), _coarse_at(key + Vector2i(0, 1)), _coarse_at(key + Vector2i(1, 1))]
+		for c in _quad:
+			if float(c[2]) < FAR_M:
+				_quad = []
+				break
+	if _quad.is_empty():
+		return _lattice_exact(gx, gz)
+	var fx: float = float(gx & 3) * 0.25
+	var fz: float = float(gz & 3) * 0.25
+	var out := [0.0, 0.0, 0.0, 0.0, 0.0]
+	for n in range(5):
+		out[n] = lerpf(lerpf(_quad[0][n], _quad[1][n], fx), lerpf(_quad[2][n], _quad[3][n], fx), fz)
+	lattice_line = out[3]
+	lattice_bank = out[4]
+	return Vector3(out[0], out[1], out[2])
+
+func _lattice_exact(gx: int, gz: int) -> Vector3:
+	var x: float = float(gx) * _cs
+	var z: float = float(gz) * _cs
+	var smp := sample_at(x, z)
+	lattice_line = OFF_CORRIDOR
+	lattice_bank = 0.0
+	if smp.z != OFF_CORRIDOR:
+		var np := _nearest(x, z)                      # the memo: sample_at just asked
+		var s: float = np["s"]
+		lattice_line = float(np["lateral"]) - gen.driven_line_at(s)
+		lattice_bank = maxf(hill.up_at(s) * signf(float(np["lateral"])), 0.0)
+	return smp
+
+func _coarse_at(k: Vector2i) -> Array:
+	var c = _coarse.get(k)
+	if c == null:
+		var s := _lattice_exact(k.x * 4, k.y * 4)
+		c = [s.x, s.y, s.z, lattice_line, lattice_bank]
+		if _coarse.size() > 20000:
+			_coarse.clear()
+		_coarse[k] = c
+	return c
 
 func road_mix_at(x: float, z: float) -> float:
 	## D6: 0 = the stage's own gravel, 1 = sealed. The ground map interpolates grip, road class,
@@ -431,6 +535,8 @@ func attach_car(c) -> void:
 	## from the car's own top speed - re-gear the car and the streamer follows.
 	car = c
 	scenery.car = c
+	if def.hillside:                       # started on it: the sliders still show SHAKEDOWN's numbers
+		_show_params()
 	if chunks != null:
 		chunks.car = c
 		chunks.configure()
@@ -469,7 +575,7 @@ func _physics_process(_d: float) -> void:
 	if not is_equal_approx(n, chunks.chunk_budget):
 		chunks.chunk_budget = n
 		chunks._derive()                     # the road window's length derives from it
-	var bc: int = int(car.stage_band_chunks)
+	var bc: int = 1 if hill != null else int(car.stage_band_chunks)      # the tree wall hides the rest
 	if bc != chunks.band_chunks:
 		chunks.band_chunks = bc
 		chunks._derive()                     # ...and its price per metre from this

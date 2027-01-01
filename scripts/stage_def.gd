@@ -13,6 +13,29 @@ class_name StageDef
 
 var seed: int = 20260828                  ## the whole stage derives from this; change it, change everything
 var name: String = "SHAKEDOWN"
+var hillside: bool = false                ## the road is cut into a slope, bank one side and valley the other, with a wall
+                                          ## of trees along it: scripts/stage_hillside.gd
+var grass_color := Color(0.40, 0.42, 0.25)
+var road_color := Color(0.58, 0.51, 0.39)
+
+static func named(stage: String) -> StageDef:
+	## The stages of the [B] list, by the names time_trial.gd shows.
+	var d := StageDef.new()
+	if stage == "GREECE SHAKEDOWN":
+		# sagi, 2027-01-01: "the road is thinner and goes a little wider at corners", "about half as the current one",
+		# "a valley on one side and steep bank on the other", trees "much closer to the gravel".
+		d.name = stage
+		d.seed = 20270101
+		d.hillside = true
+		d.width_m = 3.9
+		d.width_var = 0.10
+		d.design_vehicle_wheelbase = 11.0 # the same widening law for a longer truck: +1.7 m at R 36, +4.4 m at the hairpin
+		d.elevation_character = 1.0
+		d.sealed_spacing_m = 1.0e9        # gravel from end to end
+		d.cell_size_m = 0.9375            # a 4 m road and its ditch need finer ground than a 7.5 m one...
+		d.grass_color = Color(0.43, 0.43, 0.24)
+		d.road_color = Color(0.66, 0.60, 0.49)
+	return d                              # ...and the chunks stay 32 cells, so they are 30 m instead of 45
 
 # --- shape -------------------------------------------------------------------------------------
 # Target TIMED length (start gate to finish gate; the run-up and runoff are extra). Defaulted to
@@ -236,6 +259,7 @@ func max_curvature() -> float:
 func duplicate_def() -> StageDef:
 	var d := StageDef.new()
 	d.seed = seed; d.name = name
+	d.hillside = hillside; d.grass_color = grass_color; d.road_color = road_color
 	d.length_m = length_m; d.sinuosity = sinuosity
 	d.elevation_character = elevation_character
 	d.width_m = width_m; d.width_var = width_var

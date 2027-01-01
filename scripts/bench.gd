@@ -317,7 +317,7 @@ func _begin() -> void:
 	car = world._car
 	area = world._stage_area
 	tt = world._time_trial
-	tt._switch_circuit(3)
+	tt._switch_circuit(tt.NAMES.find(area.def.name))      # the stage --map= loaded, SHAKEDOWN otherwise
 	car.freeze = true
 	if _plumes or _smoke:
 		fx = world.get_node_or_null("SurfaceEffects")
@@ -387,8 +387,8 @@ func _report() -> void:
 	var base: float = _results[0]["median_ms"]
 	var lines := PackedStringArray()
 	lines.append("Rally Sim GPU benchmark%s  %s" % [" - DIRT/DUST PLUMES" if _plumes else (" - ASPHALT SMOKE" if _smoke else ""), Time.get_datetime_string_from_system()])
-	lines.append("renderer=%s  window=%s  path: SHAKEDOWN s=%.0f.. at %.0f m/s, noon, chase cam, uncapped" % [
-		ProjectSettings.get_setting("rendering/renderer/rendering_method"), str(get_tree().root.size), _s0, _speed])
+	lines.append("renderer=%s  window=%s  path: %s s=%.0f.. at %.0f m/s, noon, chase cam, uncapped" % [
+		ProjectSettings.get_setting("rendering/renderer/rendering_method"), str(get_tree().root.size), area.def.name, _s0, _speed])
 	lines.append("engine=%s  vsync_mode=%d (0 = disabled)  max_fps=%d  frame time = wall clock between frames" % [
 		Engine.get_version_info()["string"], DisplayServer.window_get_vsync_mode(), Engine.max_fps])
 	lines.append("%-32s %9s %9s %9s %8s %9s %8s %7s %s" % ["config", "median", "p5", "p95", "avg fps", "vs base", "cpu", "tris", "draws"])
