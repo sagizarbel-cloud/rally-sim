@@ -175,6 +175,7 @@ func _build_pacenotes(car: Node3D, stage) -> void:
 	pn.centrelines = _circuit_cls   # D2: routes are built from the shared centrelines
 	pn.stage_area = _stage_area     # D3: the generated stage's FINISH gate (timed end, not road end)
 	add_child(pn)
+	_stage_area.scenery.place_boards(pn.notes_of("SHAKEDOWN"))
 
 func _build_status_hud(car: Node3D) -> void:
 	# bottom-right: rev arc + gear + speed + warning telltales. Shown in the views where the
@@ -226,6 +227,7 @@ func _wire_stage_area_live(area: StageArea, car: Node3D, tt: Node) -> void:
 		if pn != null:
 			pn.centrelines = _circuit_cls
 			pn.rebuild_routes()
+			area.scenery.place_boards(pn.notes_of("SHAKEDOWN"))
 		# D5: the portals are placed FROM the road - position AND height - so a new seed needs them
 		# placed again. Without this the tunnel keeps the geometry of whatever seed was live at
 		# startup, which is why it lined up on one seed and was wrong on all the others.
@@ -593,6 +595,11 @@ func _warm_shaders() -> void:
 		mi.scale = Vector3.ONE * 0.05
 		mi.position = Vector3(x, 0.0, -1.5)
 		holder.add_child(mi)
+		x += 0.04
+	for n in _stage_area.scenery.warm_up():
+		n.scale = Vector3.ONE * 0.05
+		n.position = Vector3(x, 0.0, -1.5)
+		holder.add_child(n)
 		x += 0.04
 	# a few frames is enough for the pipelines to be built; then it is gone
 	get_tree().create_timer(0.5).timeout.connect(holder.queue_free)

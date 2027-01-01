@@ -208,6 +208,12 @@ func _build_configs() -> void:
 		["GROUND DETAIL off (stones and grass pictures, 2026-12-28)",
 			func(): car.set("gfx_ground_detail", false),
 			func(): car.set("gfx_ground_detail", true)],
+		["SCENERY off (plants, rocks, boards, spectators, 2027-01-01)",
+			func(): _set_scenery(false),
+			func(): _set_scenery(true)],
+		["PLANTS off",
+			func(): car.set("stage_plants", false),
+			func(): car.set("stage_plants", true)],
 		["CLOSE FOG 100 m",
 			func(): car.set("gfx_close_fog", true),
 			func(): car.set("gfx_close_fog", false)],
@@ -453,6 +459,11 @@ func _apply_forest_to(g: GeometryInstance3D) -> void:
 		g.visible = str(g.name) != "TreesShadow"
 	else:
 		g.visible = true
+
+func _set_scenery(on: bool) -> void:
+	for k in ["stage_plants", "stage_boards", "stage_spectators"]:
+		car.set(k, on)
+	area.scenery.set_shown(on, on)
 
 func _set_forest(mode: String) -> void:
 	_forest_mode = mode

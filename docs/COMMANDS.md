@@ -1,6 +1,8 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2026-12-29, normal maps on the
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2027-01-01, foliage, rocks,
+braking boards and spectators on SHAKEDOWN (Tab: Stage plants, Stage braking boards, Stage spectators; bench rows `SCENERY` and
+`PLANTS`; one new test), after normal maps on the
 whole starting map (Tab "Graphics ground detail" turns them off too), after normal maps on SHAKEDOWN's asphalt and
 start tunnel (PR 26),
 after cockpit steering wheel
@@ -33,7 +35,7 @@ Paste that line once per Terminal window, or type the full path each time.
 | Bring them back | `git stash pop` (`git stash list` shows what's parked) |
 | Undo the whitespace change `--import` leaves in vehicle_m2.gd | `git checkout scripts/vehicle_m2.gd` |
 
-To test: `claude/project-thread-vwpjg0` (normal maps on the whole starting map; run the import once first). Once it is merged, play `main`.
+To test: `claude/project-thread-iwtq8q` (SHAKEDOWN's foliage, rocks, braking boards and spectators; run the import once first). Once it is merged, play `main`.
 
 ## Run the game
 
@@ -51,6 +53,7 @@ To test: `claude/project-thread-vwpjg0` (normal maps on the whole starting map; 
 | Test that every car lands on its roof and sides (prints PASS) | `"$G" --headless --path ~/rally-sim --fixed-fps 120 --script res://tests/test_car_collision.gd` |
 | Test how far the cockpit steering wheel turns (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_steering_wheel.gd` |
 | Test the WRC97 lights (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_lights.gd` |
+| Test SHAKEDOWN's boards, rocks, plants and spectators (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_stage_scenery.gd` |
 | Test the punctures (prints PASS) | `"$G" --headless --fixed-fps 120 --path ~/rally-sim --script res://tests/test_puncture.gd` |
 
 ## Benchmarks (measure frame cost, nobody driving)
@@ -62,6 +65,7 @@ Run them plugged in, on a cool Mac. Each goes fullscreen and quits by itself, an
 |---|---|---|
 | Rendering systems (shadows, trees, sky, fog, SSAO, glow, resolution) | `"$G" --path ~/rally-sim -- --bench` | ~7 min |
 | Close fog only, off against on | `"$G" --path ~/rally-sim -- --bench "--bench-rows=baseline,CLOSE"` | ~2 min |
+| SHAKEDOWN's scenery only, on against off | `"$G" --path ~/rally-sim -- --map=shakedown --bench "--bench-rows=baseline,SCENERY,PLANTS"` | ~2 min |
 | Dust plumes (old material, Astra, game shader, square vs 8-sided, big vs normal) | `"$G" --path ~/rally-sim -- --bench --bench-plumes` | ~3 min |
 | Dust in the forward chase view only, trim off against on | `"$G" --path ~/rally-sim -- --bench --bench-plumes "--bench-rows=baseline,BIG: chase"` | ~1.5 min |
 | Asphalt smoke at a ~20 km/h slide (old material vs plume shader) | `"$G" --path ~/rally-sim -- --bench --bench-smoke` | ~2 min |
