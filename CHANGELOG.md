@@ -20,6 +20,30 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2027-01-01 (foliage, rocks, braking boards and spectators on SHAKEDOWN)
+
+Grep words: *verge is bare*, *no bushes*, *no stones beside the road*, *distance boards*, *braking marker*, *150 100 50*, *spectators*,
+*hit an invisible rock*, *grass pops in*, *plants float*, *board in the wrong place*.
+
+sagi: "add some more foliage, rocks, distance posts to hard breaking zones (150m,100m,50m), maybe some spectators etc.".
+All of it is `scripts/stage_scenery.gd`; the pictures are painted by `tools/stage_scenery/make.py`.
+
+- **Plants:** grass, dry grass, ferns, fireweed, blueberry, willow, young birch and spruce, as crossed picture cards (4 triangles each), 290 to 530
+  per 45 m of road in the three places counted. Laid out on a worker thread from the ground chunk's own samples. They sink into the ground between
+  about 30 and 72 m instead of blinking out. Nothing to hit.
+- **Rocks:** one stone shape, scaled and turned. Radius 0.42 m and up is SOLID, like the trunks, and none lies closer than 4.5 m to the road edge.
+- **Boards:** before the bends the co-driver gives a braking word to, so they follow the car's own speed profile. On the outside of the bend.
+  Left out where they would stand before the previous braking bend. Today's stage: full sets at 1055, 1908, 2519 (hairpin), 2925 and 4504 m,
+  only the 50 at 3045 m. They fall when hit and stand again once the car is 300 m away.
+- **Spectators:** eight groups behind tape, at the start, the finish and six tight bends, on the higher side. Arms go up when the car is near.
+  The forest leaves those places open, so a few spruces are gone there. They are pictures: the car drives through them.
+- Tab: "Stage plants", "Stage braking boards", "Stage spectators".
+- **Cost, cloud, same drive before and after:** streaming 0.75 -> 0.81 ms a tick, finishing a chunk 0.79 -> 0.95 ms, no holes in the ground.
+  At four places, 22 to 29 more draw calls (on about 400) and 54,000 to 72,000 more triangles (on about 450,000).
+  **Not measured: frame time on the M1** (`--map=shakedown --bench "--bench-rows=baseline,SCENERY,PLANTS"`). No drive verdict yet.
+- **Trap:** `StageForest._u(hash >> 9)` never passes 0.25, because a hash has 31 bits and `_u` reads 24. It made every stone small. The scenery uses
+  `_more()` instead. The spruces still have it in their width and brightness, left alone because fixing it changes every tree.
+
 ## 2026-12-31 (the car pulls away at part throttle again)
 
 Grep words: *car doesn't move at part throttle*, *stuck in first gear*, *engine hums at 1100 rpm and nothing happens*,

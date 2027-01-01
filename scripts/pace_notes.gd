@@ -103,6 +103,12 @@ func rebuild_routes() -> void:
 	if debug_print:
 		_dump()
 
+func notes_of(route: String) -> Array:
+	for r in _routes:
+		if r["name"] == route:
+			return r["corners"]
+	return []
+
 # ---------------------------------------------------------------- nearest route point, exactly
 
 # _process() needs the nearest point across EVERY route, every frame, and it used to get it by
