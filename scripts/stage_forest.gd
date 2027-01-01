@@ -35,6 +35,7 @@ var collide := true                      ## trunks near the car are solid
 var _seed := 0
 var _noise: FastNoiseLite
 var _ends: Array = []                    ## road ends: no trees in front of the tunnel mouths
+var clearings: Array = []                ## Vector3(x, z, radius) kept free of trees: where spectators stand
 var mesh_near: ArrayMesh
 var mesh_far: ArrayMesh
 var _mat: ShaderMaterial
@@ -278,6 +279,9 @@ func chunk_trees(k: Vector2i, o: Vector3, span: float) -> Dictionary:
 				var pe: Vector3 = p
 				if Vector2(pe.x - px, pe.z - pz).length_squared() < 70.0 * 70.0:
 					near_end = true
+			for c in clearings:
+				if (c.x - px) * (c.x - px) + (c.y - pz) * (c.y - pz) < c.z * c.z:
+					near_end = true
 			if near_end:
 				continue
 			var smp: Vector3 = area.sample_at(px, pz)
@@ -401,11 +405,11 @@ func settle() -> void:
 		if is_instance_valid(e[3]):
 			(e[3] as GeometryInstance3D).visibility_range_begin_margin = SWAP_MARGIN
 
-func trunk_body(trunks: PackedVector4Array) -> StaticBody3D:
-	## One static body per chunk holding all its trunks, built complete BEFORE it enters the tree so
+func trunk_body(trunks: PackedVector4Array, rocks := PackedVector4Array()) -> StaticBody3D:
+	## One static body per chunk holding all its trunks (and its big rocks: x, y, z, radius), built complete BEFORE it enters the tree so
 	## the physics engine assembles its shape once - adding trunks one at a time to the area's own
 	## body would rebuild that body's compound shape per trunk.
-	if not collide or trunks.is_empty():
+	if not collide or (trunks.is_empty() and rocks.is_empty()):
 		return null
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
@@ -418,4 +422,11 @@ func trunk_body(trunks: PackedVector4Array) -> StaticBody3D:
 		col.shape = cs
 		col.position = Vector3(t.x, t.y + 2.5, t.z)
 		body.add_child(col)
+	for r in rocks:
+		var ball := CollisionShape3D.new()
+		var ss := SphereShape3D.new()
+		ss.radius = r.w
+		ball.shape = ss
+		ball.position = Vector3(r.x, r.y, r.z)
+		body.add_child(ball)
 	return body

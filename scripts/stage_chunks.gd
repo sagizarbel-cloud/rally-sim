@@ -538,6 +538,7 @@ func configure() -> void:
 	_tick = 1.0 / maxf(float(Engine.physics_ticks_per_second), 1.0)
 	if forest == null and area.gen != null and (car == null or bool(car.get("stage_forest") != false)):
 		forest = StageForest.new(area)
+		forest.clearings = area.scenery.clearings
 	if forest != null:
 		_set_u("forest_edge", forest.clearance)
 	else:
@@ -766,6 +767,7 @@ func prime(p: Vector3) -> void:
 
 func update(p: Vector3) -> void:
 	## One resumable job at a time, nearest-first, within a hard per-tick budget.
+	area.scenery.settle()
 	if forest != null:
 		forest.settle()
 	if sun_cache != null and _have_prev:
@@ -997,7 +999,7 @@ func _sync_collider(k: Vector2i) -> void:
 		rec["col"] = col
 		# ...and the chunk's tree trunks, solid over exactly the same ground.
 		if forest != null and rec.has("trunks"):
-			var tb: StaticBody3D = forest.trunk_body(rec["trunks"])
+			var tb: StaticBody3D = forest.trunk_body(rec["trunks"], rec["rocks"])
 			if tb != null:
 				tb.name = "T%d_%d" % [k.x, k.y]
 				area.add_child(tb)
@@ -1674,6 +1676,9 @@ func _finalise() -> void:
 			g["vis"] = _job["bake"]["tvis"]
 		forest.attach(mi, g, lod)
 		trunks = g["trunks"]
+	var rocks := PackedVector4Array()
+	if lod == 1:
+		rocks = area.scenery.dress(mi, h, e, ax, step, o, span, bvis)
 
 	# Collider only where a wheel can REACH, which is r_solid - not everywhere the ground is drawn at
 	# full detail. Cooking one for every full-detail chunk put 79 heightfields in the physics world
@@ -1683,7 +1688,7 @@ func _finalise() -> void:
 	# Heights are KEPT for full-detail chunks so a collider can be attached or dropped later without
 	# rebuilding the chunk. 33x33 floats is 4.4 kB; rebuilding to gain a collider would be 15 ms.
 	_live[k] = {"mi": mi, "col": null, "lod": lod, "h": heights if lod == 1 else PackedFloat32Array(),
-		"trunks": trunks if lod == 1 else PackedVector4Array(), "tcol": null,
+		"trunks": trunks if lod == 1 else PackedVector4Array(), "rocks": rocks, "tcol": null,
 		"gen": int(_job.get("gen", _bake_gen))}
 	if sun_cache != null:
 		sun_cache.add(k, mi)

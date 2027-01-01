@@ -65,6 +65,7 @@ var _np: Dictionary = {}
 
 var car                                  # set by world.gd: watched for live stage-parameter edits
 var chunks: StageChunks                  # D4: the streamed ground
+var scenery: StageScenery                # plants, rocks, braking boards and spectators
 var _pending := 0.0
 var _last_params: Array = []
 
@@ -409,6 +410,13 @@ func _build() -> void:
 	## stage in one slab is 18 billion cells at the 1.41 m the road edges need. The chunk manager
 	## owns the same height function; see scripts/stage_chunks.gd for why the cost that forced this
 	## design is sample_at() and not the collider cook the plan expected.
+	# First, because it settles where people stand, and the forest must leave those places open.
+	scenery = StageScenery.new()
+	scenery.name = "Scenery"
+	scenery.setup(self)
+	scenery.car = car
+	add_child(scenery)
+	scenery.build_crowd()
 	chunks = StageChunks.new()
 	chunks.name = "Chunks"
 	chunks.area = self
@@ -422,6 +430,7 @@ func attach_car(c) -> void:
 	## ground from the spawn point. Re-derive once the car exists, because the lead distance comes
 	## from the car's own top speed - re-gear the car and the streamer follows.
 	car = c
+	scenery.car = c
 	if chunks != null:
 		chunks.car = c
 		chunks.configure()
