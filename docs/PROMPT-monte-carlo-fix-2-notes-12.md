@@ -25,6 +25,9 @@ folder or other projects, and never ask for access to them.
 3. **MC6 4.20:** the hillside is only slightly darker than before. Bring it to the brightness of the
    hillsides 200 m before and after.
 4. **MC2 catch fence:** at 10 points the gap under it grew by up to 1.7 cm. Close it.
+5. **MC1 3.02 L:** no rail there, and a car at 40 m/s and 30 degrees ends 35 m down (also on older versions).
+   Add a rail of the kind used nearby, as long as the drop, and look for other drops over 3 m next to the
+   road that have no rail.
 
 Speed, resolution and effects as in notes 11. Pictures before and after from the driver's seat. Commit
 after each point and end with "notes 12 finished" and what you could not check.
