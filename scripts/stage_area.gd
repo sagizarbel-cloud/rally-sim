@@ -294,7 +294,7 @@ func sample_at(x: float, z: float) -> Vector3:
 		return Vector3(base, 0.0, OFF_CORRIDOR)
 	var np := _nearest(x, z)
 	var lat: float = absf(float(np["lateral"]))
-	var half: float = float(np["width"]) * 0.5
+	var half: float = _half_at(np)
 	var blend: float = 1.0 - smoothstep(half, half + 2.0, lat)
 	if hill == null and lat >= half + shoulder:
 		return Vector3(base, blend, lat - half)
@@ -344,6 +344,13 @@ func sample_at(x: float, z: float) -> Vector3:
 	h -= rut_depth * exp(-(rd * rd) / maxf(rut_width * rut_width, 0.01)) * t
 	return Vector3(h, blend, lat - half)
 
+func _half_at(np: Dictionary) -> float:
+	## Middle of the road to its edge, on the side asked about.
+	var half: float = float(np["width"]) * 0.5
+	if hill != null:
+		half += hill.apron_at(float(np["s"]), signf(float(np["lateral"])))
+	return half
+
 func colour_at(x: float, z: float) -> Color:
 	## D6: what the ground LOOKS like here, from the SAME blend factor that set its grip. effects.gd
 	## lifts dust colour from this, so a car on a sealed stretch must not throw gravel-coloured dust.
@@ -353,7 +360,7 @@ func colour_at(x: float, z: float) -> Color:
 		return grass_color
 	var np := _nearest(x, z)
 	var lat: float = absf(float(np["lateral"]))
-	var half: float = float(np["width"]) * 0.5
+	var half: float = _half_at(np)
 	var t: float = 1.0 - smoothstep(half, half + 2.0, lat)
 	var surf: Color = Color(road_color).lerp(Color(seal_color), road_mix_at(x, z))
 	return Color(grass_color).lerp(surf, t)
@@ -362,7 +369,7 @@ func on_road(x: float, z: float) -> bool:
 	if gen == null or gen.centreline == null or not near_road(x, z):
 		return false
 	var np := _nearest(x, z)
-	return absf(float(np["lateral"])) < float(np["width"]) * 0.5 + 1.0
+	return absf(float(np["lateral"])) < _half_at(np) + 1.0
 
 func _nearest(x: float, z: float) -> Dictionary:
 	## ONE nearest_point per position, however many consumers ask for it. The ground map calls

@@ -22,6 +22,9 @@ const CUT_FROM := 1.7                    ## ...foot and crest of the cut bank
 const CUT_TO := 4.1
 const CREST := 14.0                      ## ...top of the hill, behind the last trees. The ground goes down again past it, so
                                          ## that from across the valley its end is behind the crest and not in the sky
+const APRON_SIGHT := 18.0
+const APRON_MAX := 2.2
+const ARCH_SHARE := 0.45                 ## of the stage has oaks reaching over the road
 const SHELF := 3.2                       ## ...where the downhill side starts to fall
 
 ## tiles of assets/stage/greece.png, and each card's [width, height] in metres
@@ -87,6 +90,15 @@ func up_at(s: float) -> float:
 
 func bank_side(s: float) -> float:
 	return 1.0 if up_at(s) >= 0.0 else -1.0
+
+func apron_at(s: float, side: float) -> float:
+	## Extra gravel on the INSIDE of a tight bend, metres (sagi, 2027-01-01: "a bit more leeway on the apex of turns
+	## that are tight 3-1"). A bank on the inside of a bend hides the road; to see `APRON_SIGHT` metres of it from the
+	## middle of the lane the edge has to stand back S^2 / 8R, which is how roads are cut, and then cars use the room.
+	var k: float = gen.bank_curvature_at(s)
+	if side * k >= 0.0:
+		return 0.0                            # the outside (see StageArea.sample_at)
+	return minf(maxf(APRON_SIGHT * APRON_SIGHT * absf(k) / 8.0 - 0.35, 0.0), APRON_MAX)
 
 func height(x: float, z: float, lateral: float, half: float, s: float, road_y: float, base: float) -> float:
 	## The ground at `lateral` metres from the road's middle. `road_y` already carries the camber.
@@ -160,13 +172,45 @@ func plan_wall(s_from: float, s_to: float) -> Array:
 				var p: Dictionary = gen.centreline.point_at(s)
 				var pos: Vector3 = p["pos"]
 				var hd: Vector2 = p["heading"]
-				var lat: float = side * (float(p["width"]) * 0.5 + dist)
+				var lat: float = side * (float(p["width"]) * 0.5 + apron_at(s, side) + dist)
 				# a hedge plant shows its broad side to the road, give or take. The other cards stand about 45 degrees to
 				# it: end-on to the driver, one of a tree's two pictures is a dark upright line. A spruce stands any way round.
 				var yaw: float = _more(h, 7) * TAU
 				if tile >= 0:
 					yaw = atan2(-hd.y, hd.x) + (_more(h, 7) - 0.5) * 0.8 + (0.0 if tile == HEDGE else PI * 0.25)
 				out.append([pos.x + hd.y * lat, pos.z - hd.x * lat, tile, c.x, c.y, yaw, _more(h, 8), lat, r])
+	return out
+
+func plan_arches(s_from: float, s_to: float) -> Array:
+	## The oaks that make a tunnel of leaves here and there (sagi, 2027-01-01: "overarching oaks that cover 1/3 to 1/2 of the
+	## way between the top like a subtle tunnel (but dont make it too low"). In groves over ARCH_SHARE of the stage, one
+	## side and then the other, each reaching to about the middle of the road: [x, z, yaw, road height, size, shade].
+	var out: Array = []
+	var level: PackedFloat32Array = PackedFloat32Array()
+	for s in range(int(s_from), int(s_to), 20):
+		level.append(_views.get_noise_1d(float(s) * 0.55 + 7000.0))
+	if level.is_empty():
+		return out
+	level.sort()
+	var at_least: float = level[int(float(level.size() - 1) * (1.0 - ARCH_SHARE))]
+	var every := 8.5
+	for i in range(int(s_from / every) + 1, int(s_to / every)):
+		var h: int = StageForest._hash(i, 11, def.seed)
+		var s: float = (float(i) + (StageForest._u(h) - 0.5) * 0.4) * every
+		if _views.get_noise_1d(s * 0.55 + 7000.0) < at_least:
+			continue
+		var side: float = 1.0 if i % 2 == 0 else -1.0
+		var p: Dictionary = gen.centreline.point_at(s)
+		var up: float = up_at(s) * side
+		if float(p["width"]) > 7.0 or (up < 0.0 and view_at(s) > 0.3):
+			continue
+		var pos: Vector3 = p["pos"]
+		var hd: Vector2 = p["heading"]
+		var lat: float = side * (float(p["width"]) * 0.5 + apron_at(s, side) + (4.6 if up > 0.3 else 2.5) + _more(h, 2) * 0.5)
+		# +X of the tree points back at the road
+		var to_road := Vector3(-hd.y * side, 0.0, hd.x * side)
+		out.append([pos.x + hd.y * lat, pos.z - hd.x * lat, atan2(-to_road.z, to_road.x) + (_more(h, 3) - 0.5) * 0.5, pos.y,
+				lerpf(0.94, 1.12, _more(h, 4)) * (1.12 if up > 0.3 else 1.0), _more(h, 5)])
 	return out
 
 static func _more(h: int, k: int) -> float:

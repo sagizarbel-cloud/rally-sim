@@ -54,6 +54,22 @@ func _init() -> void:
 	print("  road %.1f m wide on the straights, %.1f m in the bends, %.1f m at most" % [straight[straight.size() / 2], bend[bend.size() / 2], bend[-1]])
 	ok(straight[straight.size() / 2] > 3.4 and straight[straight.size() / 2] < 4.3, "the straights are not half as wide")
 	ok(bend[bend.size() / 2] > straight[straight.size() / 2] + 0.8, "the bends are not wider")
+	# --- the pace: every grade is there, and no one or two of them make up the stage
+	var grades := {}
+	var bends := 0
+	for c in pn.notes_of("GREECE SHAKEDOWN"):
+		if int(c["dir"]) != 0:
+			grades[int(c["sev"])] = int(grades.get(int(c["sev"]), 0)) + 1
+			bends += 1
+	print("  bends by grade (0 = hairpin): ", grades)
+	ok(int(grades.get(0, 0)) == 3, "not three hairpins")
+	for g in range(1, 7):
+		ok(int(grades.get(g, 0)) >= 2, "fewer than two bends of grade %d" % g)
+	ok(int(grades.get(3, 0)) + int(grades.get(4, 0)) < bends * 0.45, "every turn is a 3 or a 4")
+	for s in range(200, int(cl.length()) - 200, 10):
+		var k0: float = area.gen.bank_curvature_at(s)
+		if absf(k0) > 0.03:
+			ok(hill.apron_at(s, -signf(k0)) > 0.5 and hill.apron_at(s, signf(k0)) == 0.0, "no room at the apex at %d m" % s)
 	# --- bank on one side, valley on the other; the road itself without steps
 	var sides := {1.0: 0, -1.0: 0}
 	var step_max := 0.0
@@ -101,7 +117,7 @@ func _init() -> void:
 	ok(closest >= 1.5 and near > 300, "the trees are not where they should be")
 	for b in area.scenery.boards:
 		var at: Vector3 = (b["xf"] as Transform3D).origin
-		ok(area.sample_at(at.x, at.z).z > 0.8, "a board stands on the road")
+		ok(area.sample_at(at.x, at.z).z > 0.6, "a board stands on the road")
 	# --- the ground between the grid's fourth points is blended, and only out of sight
 	var worst := 0.0
 	for s in range(300, 4700, 40):

@@ -20,6 +20,28 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2027-01-01, late (GREECE SHAKEDOWN after the first drive: new road, chase view frames, oaks)
+
+Grep words: *every turn feels the same*, *every turn is a 3 or a 4*, *hairpin feels like a 2*, *no room at the apex*, *chase view drops frames*, *45 fps*,
+*braking signs too big*, *too many braking boards*, *rocks on the cliff*, *tunnel of trees*, *branches over the road*, *trees cost fps*.
+
+- **sagi's drive verdict:** "runs very well on the cokcpit view and dash view, on all times of day, the chase view tho does drop frames to about 45fps most
+  of the time. it looks good but im not sure about the turn generation, every turn feels like a 3-4 and the hairpin feels more like a 1 or a 2".
+- **Turns.** Counted: 48 of 67 bends were a 3 or a 4, none a 1 or a 2. The generator weaves along a line with one wavelength, so it has one radius.
+  Stages with `StageDef.paced` are now planned bend by bend (`StageGen._plan_road`): passages of fast, flowing and slow bends, and four legs joined by
+  three hairpins. Now 33 bends: 3 hairpins, three 1s, five 2s, eight 3s, two 4s, seven 5s, five 6s, at 34 to 144 km/h by the co-driver's
+  speed estimate. Hairpins turn 152 to 158 degrees at 10.7 m (was one, 41 km/h). SHAKEDOWN's road is the same as before.
+- **Apex:** the gravel reaches up to 2.2 m further on the inside of a tight bend, from the sight distance a cut road is built for (`apron_at`). Bank, ditch
+  and trees stand back with it. Widening elsewhere stops at 3.4 m, or a hairpin is cut straight.
+- **Boards, both stages:** 62 % of the size, and only for a hairpin, a 1, a 2, or a bend that tightens to one. SHAKEDOWN keeps three, for its hairpin.
+- **Rocks:** on top of the bank, none in its face. **Oaks:** boughs over the road on about 45 % of the stage, 6.4 m up, from alternate sides.
+- **Chase view frames.** The tree wall's leaf pictures were full squares tested for holes all over, which also hides nothing behind them from the GPU, and
+  they were tested again for shadows. Cut along their outline now, with a solid middle and only the rim tested. Same road, same camera, software
+  renderer: the wall 580 -> 165 ms of a 2010 ms frame (-70 %), before the oaks. With the oaks the whole frame is about 30 % below the old wall with none. The dash view
+  gains the same. The view along the road is shorter too: 294 m (was 402), so 324 m is loaded and 31 to 43 ground chunks (was 48 to 54).
+  **Not measured on the M1**; the software renderer shows which part costs, not the fps.
+- Streaming (cloud): no hole and no missing road at 150 and 190 km/h.
+
 ## 2027-01-01, evening (GREECE SHAKEDOWN: a second stage, narrow, walled in by trees)
 
 Grep words: *new stage*, *greece*, *narrow road*, *road too wide*, *too much background*, *trees too close*, *valley side*, *steep bank*,

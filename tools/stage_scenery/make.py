@@ -255,6 +255,20 @@ def greece():
                                   row(scrub(), bush(), birch(), pine())]))
 
 
+def bough():
+    """one clump of an oak's crown, ragged all the way round: GREECE SHAKEDOWN's oaks that reach over the road"""
+    t = Tile()
+    for i in range(7):
+        t.blade((.5, .42), (u(.12, .88), u(.35, .8)), u(-.1, .1), .010, [.20, .16, .11], [.22, .19, .12])
+    for i in range(150):
+        a, r = u(0, 6.283), np.sqrt(rng.random())
+        k = 1 + .16 * np.sin(a * 3 + .6) + .10 * np.sin(a * 7)
+        p = np.array([.5 + .37 * k * r * np.cos(a), .53 + .33 * k * r * np.sin(a)])
+        c = np.array([.27, .36, .15]) * (.62 + .55 * (p[1] - .2)) * u(.88, 1.12)
+        leaves(t, p, .085, 42, .034, c, 1.0)
+    save("bough.png", t.done())
+
+
 # ------------------------------------------------------------------ people
 PW, PH, PS = 256, 512, 2                  # tile, supersampling. 1 tile = 1.1 m wide, 2.2 m high
 SKIN = [(.78, .58, .46), (.86, .66, .54), (.55, .38, .28)]

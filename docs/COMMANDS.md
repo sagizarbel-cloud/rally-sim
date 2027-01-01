@@ -1,6 +1,6 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2027-01-01, the new stage GREECE SHAKEDOWN
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2027-01-01, late (GREECE SHAKEDOWN has a new road, oaks over it, and fewer and smaller braking boards; no command changed), after the new stage GREECE SHAKEDOWN
 (`--map=greece-shakedown`, last entry of [B] and of the Tab map row; branch to test: `claude/project-thread-pae7o2`; one new test), after 3D small trees on SHAKEDOWN (Tab "Stage plants" is now grass, ferns and flowers only), after WRC97 v6 as the default car
 (`--car=astra` for the one before), after foliage, rocks,
 braking boards and spectators on SHAKEDOWN (Tab: Stage plants, Stage braking boards, Stage spectators; bench rows `SCENERY` and
