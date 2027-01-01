@@ -31,3 +31,16 @@ folder or other projects, and never ask for access to them.
 
 Speed, resolution and effects as in notes 11. Pictures before and after from the driver's seat. Commit
 after each point and end with "notes 12 finished" and what you could not check.
+
+## Added after an early test of 40b5438
+
+The jolt is cured (MC3 4.49 R 0.40 to 0.13 rad/s, as on e8ea50f), and the rounded 38-42 cm slope stays. But
+the step the driver asked for is largely gone: only 2 to 10% of the edge on MC1-4 and 23 to 46% on MC5-9 is
+still more than 1 cm below the old ground. It was 64 to 77%. From the driver's seat no step is visible.
+
+- The `load` fade in `tools/mc_edges.py` removes up to 88% of the step. Use about .50. In a trial the jolts
+  were 0.15 (MC3 4.49 R), 0.10 (MC4 4.47 R) and 0.08 rad/s (MC8 6.38 R), which is fine. Where the road is
+  slow, such as in and just after hairpins, keep the whole step.
+- The slope alone does not look like poured asphalt. Draw the dark, broken side face along nearly the whole
+  edge, also where the felt step is small, and judge it from the driver's seat in daylight and at night.
+- Forget the question about right-hand edges. Left edges jolt just as much where there is a step.
