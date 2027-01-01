@@ -38,6 +38,14 @@ var _ends: Array = []                    ## road ends: no trees in front of the 
 var clearings: Array = []                ## Vector3(x, z, radius) kept free of trees: where spectators stand
 var mesh_near: ArrayMesh
 var mesh_far: ArrayMesh
+var mesh_birch: Array                    ## [near, far outline]
+var mesh_bush: Array
+## THE YOUNG GROWTH along the forest's edge: small spruces, birches and bushes (sagi, 2027-01-01: the flat picture
+## trees "look a bit out of place next to the big 3d ones", and growing out of the ground at 70 m was "distracting").
+## They are plain shapes lit by the same material as the big trees, and belong to chunk_trees(), so a chunk has
+## them at every detail level: they come into view with the forest and never appear in front of the car.
+const YOUNG_CELL := 3.5                  ## m: at most one per cell
+const LEAFY_RANGE := 450.0               ## m: birches and bushes are ~10 pixels tall by here, and in the haze
 var _mat: ShaderMaterial
 
 const FOREST_SHADER := """
@@ -133,6 +141,8 @@ func _init(a) -> void:
 	mat_baked.shader = shb
 	mesh_near = _spruce_mesh(8, 7, true)
 	mesh_far = _spruce_mesh(3, 4, false)
+	mesh_birch = [_leafy_mesh(true, false), _leafy_mesh(true, true)]
+	mesh_bush = [_leafy_mesh(false, false), _leafy_mesh(false, true)]
 
 var lit_for := Vector3.ZERO              ## the sun direction set_sun() was last called for (world.gd)
 func set_sun(toward: Vector3, col: Color, energy: float) -> void:
@@ -316,12 +326,144 @@ func chunk_trees(k: Vector2i, o: Vector3, span: float) -> Dictionary:
 			tint.append(Color(lerpf(0.86, 1.10, hue) * val, val, lerpf(1.06, 0.84, hue) * val))
 			trunks.append(Vector4(px, py, pz, maxf(hgt * 0.014, 0.18)))
 			occ.append_array([px, py, pz, hgt, wid])
-	var rec := {"xf": xf, "tint": tint, "trunks": trunks, "occ": occ}
+	var rec := {"xf": xf, "tint": tint, "trunks": trunks, "occ": occ, "birch": [[], []], "bush": [[], []]}
+	_young(rec, o, span)
 	_trees[k] = rec
 	_trees_order.append(k)
 	while _trees_order.size() > TREES_CACHE_MAX:
 		_trees.erase(_trees_order.pop_front())
 	return rec
+
+func _young(rec: Dictionary, o: Vector3, span: float) -> void:
+	var bare := true                         # most chunks lie off the road: no search for them
+	for q in range(25):
+		if area.near_road(o.x + span * float(q % 5) * 0.25, o.z + span * float(q / 5) * 0.25):
+			bare = false
+			break
+	if bare:
+		return
+	for j in range(int(floor(o.z / YOUNG_CELL)), int(floor((o.z + span) / YOUNG_CELL)) + 1):
+		for i in range(int(floor(o.x / YOUNG_CELL)), int(floor((o.x + span) / YOUNG_CELL)) + 1):
+			var h1: int = _hash(i, j, _seed ^ 0x2c1b3c6d)
+			var px: float = (float(i) + _u(h1)) * YOUNG_CELL
+			var pz: float = (float(j) + _u(h1 >> 7 ^ h1 * 31)) * YOUNG_CELL
+			if px < o.x or px >= o.x + span or pz < o.z or pz >= o.z + span:
+				continue
+			# it comes up in groups, where light reaches the ground
+			var h2: int = _hash(i, j, _seed ^ 0x297a2d39)
+			var group: float = smoothstep(-0.25, 0.35, _noise.get_noise_2d(px * 4.0, pz * 4.0))
+			if _u(h2) > 0.10 + 0.55 * group or not area.near_road(px, pz):
+				continue
+			var shut := false
+			for p in _ends:
+				shut = shut or Vector2(p.x - px, p.z - pz).length_squared() < 70.0 * 70.0
+			for c in clearings:
+				shut = shut or (c.x - px) * (c.x - px) + (c.y - pz) * (c.y - pz) < c.z * c.z
+			if shut:
+				continue
+			var smp: Vector3 = area.sample_at(px, pz)
+			var ed: float = smp.z
+			if ed < 3.2 or ed > 15.0:
+				continue
+			var h3: int = _hash(i, j, _seed ^ 0x7a1e9f35)
+			var size: float = _u(h3)
+			var kind: float = _u(_hash(h2, 1, 5))
+			var yaw: float = _u(_hash(h2, 2, 5)) * TAU
+			var val: float = lerpf(0.80, 1.12, _u(_hash(h2, 3, 5)))
+			var hue: float = _u(_hash(h2, 4, 5))
+			var col := Color(lerpf(0.90, 1.12, hue) * val, val, lerpf(1.04, 0.84, hue) * val)
+			var at := Vector3(px, smp.x - 0.04, pz)
+			# Nearer than the trunks' clearance only bushes, which a car drives through. A tree tall enough to
+			# look solid is solid, and stands where the big ones may.
+			if ed < clearance + 0.3 or kind > 0.62:
+				var bh: float = lerpf(0.8, 2.1, size) * smoothstep(1.5, 5.5, ed)
+				var bw: float = bh * lerpf(1.0, 1.45, _u(_hash(h2, 6, 5)))
+				rec["bush"][0].append(Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(bw, bh, bw)), at - Vector3(0, 0.08 * bh, 0)))
+				rec["bush"][1].append(col)
+				continue
+			var hgt: float
+			if kind > 0.40:
+				hgt = lerpf(5.0, 10.5, size)
+				var w: float = hgt * lerpf(0.85, 1.15, _u(_hash(h2, 6, 5)))
+				rec["birch"][0].append(Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(w, hgt, w)), at))
+				rec["birch"][1].append(col)
+			else:
+				# young spruces are the big ones' own shape and go in the same list: shadows, far outline and all
+				hgt = lerpf(2.2, 10.0, size * size)
+				var w2: float = hgt * lerpf(1.25, 1.6, _u(_hash(h2, 6, 5)))
+				rec["xf"].append(Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(w2, hgt, w2)), at))
+				rec["tint"].append(col * 1.08)
+				(rec["occ"] as PackedFloat32Array).append_array([px, smp.x, pz, hgt, w2])
+			if hgt > 4.0:
+				(rec["trunks"] as PackedVector4Array).append(Vector4(px, smp.x, pz, maxf(hgt * 0.014, 0.10)))
+
+func _leafy_mesh(birch: bool, far: bool) -> ArrayMesh:
+	## A birch (pale banded stem, airy crown) or a bush (widest at the ground), at UNIT height. Both are the spruce's
+	## own build, ragged drooping layers in flat facets, only rounder and lighter: light tips, dark underneath.
+	## `far` keeps the outline with a fraction of the triangles; it also casts the near one's shadow.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# per layer: radius, height of its tips, height of its top
+	var layers: Array = [[0.125, 0.27, 0.52], [0.165, 0.384, 0.616], [0.160, 0.498, 0.712], [0.130, 0.612, 0.808],
+			[0.090, 0.726, 0.904], [0.050, 0.84, 1.0]] if birch else [[0.56, 0.04, 0.58], [0.47, 0.30, 0.80], [0.29, 0.58, 1.0]]
+	var green := Color(0.37, 0.50, 0.22) if birch else Color(0.33, 0.46, 0.22)
+	var droop: float = 0.045 if birch else 0.10
+	var lean: float = 0.018 if birch else 0.07
+	for t in range(0, layers.size(), 2 if far else 1):
+		var r: float = layers[t][0]
+		var y: float = layers[t][1]
+		var top: float = layers[t][2]
+		var mid := Vector3(lean * sin(t * 2.4), 0.0, lean * cos(t * 2.4))
+		var lit: Color = green * lerpf(0.68, 1.0, float(t) / float(layers.size() - 1))
+		var ring: Array = []
+		var bend: Array = []
+		for i in range(12):
+			var ang: float = TAU * float(i) / 12.0 + float(t) * 0.8
+			var long: float = (1.0 if i % 2 == 0 else 0.66) * lerpf(0.84, 1.16, _u(_hash(i, t, 977)))
+			ring.append(mid + Vector3(cos(ang) * r * long, y - (droop if i % 2 == 0 else 0.0), sin(ang) * r * long))
+			bend.append(mid + Vector3(cos(ang) * r * 0.62, lerpf(y, top, 0.56), sin(ang) * r * 0.62))
+		var hub := mid + Vector3(0, y - 0.06, 0)
+		var tip := mid + Vector3(0, top, 0)
+		for i in range(0, 12, 2 if far else 1):
+			var k: int = (i + (2 if far else 1)) % 12
+			var face: Vector3 = (ring[i] + ring[k]) * 0.5 - hub
+			if far:
+				_facet(st, tip, ring[i], ring[k], face + Vector3(0, r, 0), lit * 0.66, lit * 0.84, lit * 0.84)
+				continue
+			var ci: Color = lit if i % 2 == 0 else lit * 0.72
+			var ck: Color = lit if k % 2 == 0 else lit * 0.72
+			_facet(st, tip, bend[i], bend[k], face + Vector3(0, r, 0), lit * 0.8, lit * 0.62, lit * 0.62)
+			_facet(st, bend[i], ring[i], ring[k], face, lit * 0.62, ci, ck)
+			_facet(st, bend[i], ring[k], bend[k], face, lit * 0.62, ck, lit * 0.62)
+			if birch:                        # nobody sees a bush from below
+				_facet(st, mid + Vector3(0, y + 0.03, 0), ring[i], ring[k], Vector3.DOWN, lit * 0.22, lit * 0.35, lit * 0.35)
+	var sides: int = 3 if far else 5
+	for b in range((3 if far else 9) if birch else 0):           # from far only the bare stem shows
+		var y0: float = 0.08 * float(b) - 0.01
+		var y1: float = y0 + 0.08
+		var c: Color = Color(0.25, 0.22, 0.19) if b == 0 else Color(0.74, 0.73, 0.68) if b % 2 == 0 else Color(0.52, 0.50, 0.46)
+		for i in range(sides):
+			var d0 := Vector3(cos(TAU * i / sides), 0.0, sin(TAU * i / sides))
+			var d1 := Vector3(cos(TAU * (i + 1) / sides), 0.0, sin(TAU * (i + 1) / sides))
+			var r0: float = 0.013 * (1.0 - y0 * 0.8)
+			var r1: float = 0.013 * (1.0 - y1 * 0.8)
+			_facet(st, d0 * r0 + Vector3(0, y0, 0), d1 * r0 + Vector3(0, y0, 0), d1 * r1 + Vector3(0, y1, 0), d0 + d1, c, c, c)
+			_facet(st, d0 * r0 + Vector3(0, y0, 0), d1 * r1 + Vector3(0, y1, 0), d0 * r1 + Vector3(0, y1, 0), d0 + d1, c, c, c)
+	var m: ArrayMesh = st.commit()
+	m.surface_set_material(0, _mat)
+	return m
+
+func _facet(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, out: Vector3, ca: Color, cb: Color, cc: Color) -> void:
+	## One flat triangle facing `out`, whichever way round its corners were given (front faces are clockwise).
+	var n := (c - a).cross(b - a)
+	if n.length_squared() < 1e-12:
+		return
+	n = n.normalized()
+	if n.dot(out) < 0.0:
+		n = -n
+		_v(st, a, n, ca); _v(st, c, n, cc); _v(st, b, n, cb)
+	else:
+		_v(st, a, n, ca); _v(st, b, n, cb); _v(st, c, n, cc)
 
 func instances(xf: Array, tint: Array, mesh: Mesh, shadows: bool, vis: PackedFloat32Array = PackedFloat32Array()) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
@@ -348,7 +490,12 @@ func attach(mi: Node3D, g: Dictionary, lod: int) -> void:
 	## Hang this chunk's trees off its ground mesh. A full-detail chunk carries both meshes and lets
 	## the renderer swap them by camera distance (visibility ranges, measured to the chunk's centre);
 	## a coarse chunk is only ever far away, so it carries the silhouettes alone.
-	var xf: Array = g["xf"]
+	_hang(mi, "Trees", g["xf"], g["tint"], mesh_near, mesh_far, g.get("vis", PackedFloat32Array()), lod, 0.0)
+	for kind in [["Birches", "birch", mesh_birch], ["Bushes", "bush", mesh_bush]]:
+		_hang(mi, kind[0], g[kind[1]][0], g[kind[1]][1], kind[2][0], kind[2][1],
+				g.get(kind[1] + "_vis", PackedFloat32Array()), lod, LEAFY_RANGE)
+
+func _hang(mi: Node3D, called: String, xf: Array, tint: Array, m_near: Mesh, m_far: Mesh, vis: PackedFloat32Array, lod: int, end: float) -> void:
 	if xf.is_empty():
 		return
 	if lod == 1:
@@ -356,25 +503,26 @@ func attach(mi: Node3D, g: Dictionary, lod: int) -> void:
 		# shadow map only. A spruce's shadow on the road is its outline, which the 24-triangle
 		# silhouette already has, so this costs a tenth of the shadow triangles for the same picture.
 		# MEASURED (chase view, 300 m into SHAKEDOWN): see CHANGELOG 2026-11-17.
-		var vis: PackedFloat32Array = g.get("vis", PackedFloat32Array())
-		var near := instances(xf, g["tint"], mesh_near, false, vis)
-		near.name = "TreesNear"
+		var near := instances(xf, tint, m_near, false, vis)
+		near.name = called + "Near"
 		near.visibility_range_end = detail_m
 		mi.add_child(near)
-		var shadow := instances(xf, g["tint"], mesh_far, true)
-		shadow.name = "TreesShadow"
+		var shadow := instances(xf, tint, m_far, true)
+		shadow.name = called + "Shadow"
 		shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		shadow.visibility_range_end = detail_m
 		mi.add_child(shadow)
-		var far := instances(xf, g["tint"], mesh_far, false, vis)
-		far.name = "TreesFar"
+		var far := instances(xf, tint, m_far, false, vis)
+		far.name = called + "Far"
 		far.visibility_range_begin = detail_m
+		far.visibility_range_end = end
 		mi.add_child(far)
 		# Born with NO margin, given it a few frames later - see settle() for why.
 		_fresh.append([Engine.get_frames_drawn(), near, shadow, far])
 	else:
-		var far2 := instances(xf, g["tint"], mesh_far, false, g.get("vis", PackedFloat32Array()))
-		far2.name = "TreesFar"
+		var far2 := instances(xf, tint, m_far, false, vis)
+		far2.name = called + "Far"
+		far2.visibility_range_end = end
 		mi.add_child(far2)
 
 ## THE NEAR/FAR SWAP'S DEAD BAND (fixed 2026-11-26). The near trees end and the silhouettes begin

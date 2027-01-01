@@ -20,6 +20,22 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2027-01-01, night (SHAKEDOWN's small trees: real shapes, no more growing out of the ground)
+
+Grep words: *trees pop up*, *trees grow out of the ground*, *small trees look flat*, *small trees out of place*, *bush looks like a green boulder*,
+*grass dissolves in the distance*.
+
+- **sagi's drive verdict on PR 29: "the scenery adds to the visuals but the growing trees pop up are a distracting and the small trees look a bit
+  out of place next to the big 3d ones".** Cause: young spruces, birches and bushes were flat pictures that rose out of the ground 56 to 72 m ahead.
+- Now they are plain 3D shapes built like the big spruces (ragged drooping layers), and belong to the forest (`StageForest._young`), so they are in a
+  ground chunk at every detail level and come into view with it. Birches and bushes stop at 450 m. Trees over 4 m have a solid trunk; they stand no
+  nearer the road than the big ones. Bushes can be driven through.
+- Grass, ferns and flowers stay pictures, but fade in leaf by leaf at their full size, each at its own distance (43 to 78 m), instead of rising.
+- The first birches and bushes were made of round clumps: balloons on sticks and floating boulders. Don't go back to clumps.
+- Tab "Stage plants" and the `PLANTS` bench row now cover the grass, ferns and flowers only.
+- Cost in the cloud, against PR 29 at six spots: +15k to 27k triangles (4 to 6 %), +27 to 48 draw calls, streaming 0.84 -> 0.86 ms a tick, worst 1 %
+  3.2 -> 3.7 ms, no holes. **M1 frame time not measured.**
+
 ## 2027-01-01, evening (WRC97 v6 is the default car; `git pull` refused on the Mac)
 
 Grep words: *pull did not work*, *new scenery not there after the pull*, *local changes would be overwritten*, *which car does it start in*,

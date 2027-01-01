@@ -585,6 +585,7 @@ func _warm_shaders() -> void:
 	if ch.forest != null:
 		meshes.append(ch.forest.mesh_near)
 		meshes.append(ch.forest.mesh_far)
+		meshes.append_array(ch.forest.mesh_birch + ch.forest.mesh_bush)
 	var holder := Node3D.new()
 	holder.name = "ShaderWarmup"
 	_chase_cam.add_child(holder)

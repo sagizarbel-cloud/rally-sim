@@ -1,6 +1,6 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2027-01-01, WRC97 v6 as the default car
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2027-01-01, 3D small trees on SHAKEDOWN (Tab "Stage plants" is now grass, ferns and flowers only), after WRC97 v6 as the default car
 (`--car=astra` for the one before), after foliage, rocks,
 braking boards and spectators on SHAKEDOWN (Tab: Stage plants, Stage braking boards, Stage spectators; bench rows `SCENERY` and
 `PLANTS`; one new test), after normal maps on the
@@ -36,7 +36,7 @@ Paste that line once per Terminal window, or type the full path each time.
 | Bring them back | `git stash pop` (`git stash list` shows what's parked) |
 | `git pull` says "local changes would be overwritten": park them, then pull again | `git stash push -m "before pull" && git pull` |
 
-To test: `claude/project-thread-iwtq8q` (WRC97 v6 as the default car, with SHAKEDOWN's new scenery; run the import once first). Once it is merged, play `main`.
+To test: `claude/project-thread-iwtq8q` (WRC97 v6 as the default car, with SHAKEDOWN's scenery and its new small trees; run the import once first). Once it is merged, play `main`.
 
 ## Run the game
 

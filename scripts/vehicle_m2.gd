@@ -177,7 +177,7 @@ const WORKS_BLUE := Color(0.01, 0.30, 0.60)   # the works cars' darker blue, und
 @export var stage_band_chunks := 2.0     # STAGE: road window half-width, whole chunks (45 m each)
 @export var stage_track_grip := 0.25     # STAGE: extra grip in SHAKEDOWN's two worn wheel tracks (share)
 @export var stage_forest := true         # STAGE: roadside spruces on SHAKEDOWN (applies on rebuild)
-@export var stage_plants := true         # STAGE: grass, ferns, bushes and young trees along SHAKEDOWN's road
+@export var stage_plants := true         # STAGE: grass, ferns and flowers along SHAKEDOWN's road
 @export var stage_boards := true         # STAGE: 150 / 100 / 50 m boards before the hard braking zones
 @export var stage_spectators := true     # STAGE: people behind tape at the start, the finish and the tight bends
 # ARC E: the screen-space extras whose GPU cost cannot be priced from the cloud machine: ambient

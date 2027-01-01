@@ -2,7 +2,8 @@ extends Node3D
 class_name StageScenery
 ## SHAKEDOWN's roadside (sagi, 2027-01-01: "add some more foliage, rocks, distance posts to hard breaking
 ## zones (150m,100m,50m), maybe some spectators"). Four things, all flat pictures or a few triangles:
-##   plants      crossed picture cards (assets/stage/plants.png), grown per ground chunk
+##   plants      grass, ferns, flowers: crossed picture cards (assets/stage/plants.png), grown per ground chunk.
+##               Young trees and bushes are real shapes and belong to the forest (StageForest._young)
 ##   rocks       one lumpy stone, scaled and turned; the big ones are solid
 ##   boards      150 / 100 / 50 m before the bends you brake hard for
 ##   spectators  picture cards that turn to the camera, behind tape
@@ -17,13 +18,13 @@ class_name StageScenery
 
 const PLANT_CELL := 1.0                  ## m: at most one plant per cell
 const ROCK_CELL := 4.0
-const PLANT_FADE := 72.0                 ## m: a plant has sunk into the ground by here (see PLANT_SHADER)
+const PLANT_FADE := 78.0                 ## m: the last plant has faded out by here (see PLANT_SHADER)
 const ROCK_RANGE := 115.0
 const SOLID_ROCK := 0.42                 ## m: a stone with this radius stops a wheel, so it is solid
 const TAPE_GAP := 6.5                    ## m from the road edge to the tape
 ## tile -> [width, height] in metres
 const PLANTS := [Vector2(1.0, 0.62), Vector2(1.0, 0.85), Vector2(1.35, 0.85), Vector2(1.0, 1.35),
-		Vector2(1.3, 0.65), Vector2(2.5, 2.1), Vector2(3.4, 5.2), Vector2(2.1, 3.4)]
+		Vector2(1.3, 0.65), Vector2(1.1, 0.55), Vector2(1.1, 0.95), Vector2(1.5, 0.8)]
 
 var area                                 ## StageArea
 var car                                  ## for the Tab switches and for knocking boards over
@@ -68,8 +69,9 @@ shader_type spatial;
 render_mode cull_disabled;
 // INSTANCE_CUSTOM: r = the sun this plant gets in the BAKED shadow mode (1 in LIVE), g = tile, b = phase
 uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_disable;
-uniform float fade = 72.0;
+uniform float fade = 78.0;
 varying float sun;
+varying float gone;
 void vertex() {
 	sun = INSTANCE_CUSTOM.r;
 	float tile = floor(INSTANCE_CUSTOM.g + 0.5);
@@ -77,15 +79,19 @@ void vertex() {
 	vec3 at = MODEL_MATRIX[3].xyz;
 	float h = VERTEX.y;
 	VERTEX.x += sin(TIME * 1.7 + INSTANCE_CUSTOM.b * 6.28 + at.x * 0.2) * 0.035 * h * h;
-	// far away it sinks into the ground instead of blinking out; the big ones last, the grass first
-	float tall = length(MODEL_MATRIX[1].xyz);
-	float last = fade * mix(0.62, 1.0, smoothstep(0.5, 2.0, tall));
-	VERTEX.y -= smoothstep(last - 16.0, last, distance(at, CAMERA_POSITION_WORLD)) * 1.05;
+	// It comes into view leaf by leaf, standing still at its full size: growing out of the ground caught the eye
+	// (sagi, 2027-01-01). Each plant has its own distance, so there is no line where the verge begins.
+	float last = fade * mix(0.55, 1.0, fract(INSTANCE_CUSTOM.b * 7.13));
+	gone = smoothstep(last * 0.55, last, distance(at, CAMERA_POSITION_WORLD));
+	if (gone >= 1.0) { VERTEX = vec3(0.0); }
 }
 """ + CARD_ALPHA + """
 void fragment() {
 	vec4 c = texture(tex, UV);
-	if (card_alpha(c.a, UV, vec2(2048.0, 1024.0)) < 0.5) { discard; }
+	// which leaves are missing is fixed on the plant, not on the screen, so it does not crawl as the car moves
+	vec3 g3 = fract(vec3(floor(UV * vec2(256.0, 128.0)).xyx) * 0.1031);
+	g3 += dot(g3, g3.yzx + 33.33);
+	if (card_alpha(c.a, UV, vec2(2048.0, 1024.0)) < 0.5 || fract((g3.x + g3.y) * g3.z) < gone) { discard; }
 	ALBEDO = c.rgb * COLOR.rgb;
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	ROUGHNESS = 1.0;
@@ -390,19 +396,19 @@ func _grow(data: Dictionary) -> void:
 			var k: float = _more(r2, 6)
 			var tile: int
 			if ed < 4.0:
-				tile = 1 if k < 0.30 else 0
+				tile = 1 if k < 0.18 else 6 if k < 0.32 else 5 if k < 0.62 else 0
 				if k > 0.90 and wild > 0.1 and ed > 2.0:
 					tile = 3
 			elif ed < 8.5:
-				tile = 0 if k < 0.30 else 1 if k < 0.45 else 4 if k < 0.66 else 2 if k < 0.82 else 3 if k < 0.89 else 5 if k < 0.955 else 7 if k < 0.98 else 6
+				tile = 5 if k < 0.20 else 0 if k < 0.34 else 6 if k < 0.50 else 4 if k < 0.70 else 2 if k < 0.80 else 7 if k < 0.90 else 3
 				if tile == 3 and wild < 0.0:
 					tile = 4
 			else:
-				tile = 2 if k < 0.45 else 4 if k < 0.84 else 5 if k < 0.90 else 7
+				tile = 2 if k < 0.28 else 7 if k < 0.54 else 4
 			var wx: float = x + o.x
 			var wz: float = z + o.z
 			if _open(wx, wz):                 # people stand here: the grass is short and nothing grows tall
-				if tile != 0 or k < 0.15:
+				if (tile != 0 and tile != 5) or k < 0.15:
 					continue
 			var r3: int = StageForest._hash(i, j, _seed ^ 0x7ed558cc)
 			var sc: float = lerpf(0.6, 1.2, StageForest._u(r3))
