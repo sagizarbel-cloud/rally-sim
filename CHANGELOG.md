@@ -20,6 +20,19 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2027-01-01, evening (WRC97 v6 is the default car; `git pull` refused on the Mac)
+
+Grep words: *pull did not work*, *new scenery not there after the pull*, *local changes would be overwritten*, *which car does it start in*,
+*tiny spectator in front of the car at the start*.
+
+- **Default car: WRC97 v6**, in the works 1998 Monte Carlo livery (sagi: "make the monte carlo realistic wrx the default car"). It was Astra's WRC97.
+  Same geometry and physics, so handling is unchanged. `--car=astra` starts the old one. Bench runs now draw v6 too: compare with older numbers
+  only after adding `--car=astra`.
+- **sagi after PR 29 was merged: "trying it didnt work".** The Mac was still 8 commits behind. `git pull` had refused, because two tracked files were
+  changed there: `vehicle_m2.gd` (the import turns the leading spaces of two comment lines into tabs) and `project.godot` (left over from trying
+  Godot 4.6). The two comment lines are now saved the way the import writes them, so that it has nothing left to change there.
+- The shader warm-up drew one tiny spectator, stone and board in front of the chase camera for the first half second. Now too small to see.
+
 ## 2027-01-01 (foliage, rocks, braking boards and spectators on SHAKEDOWN)
 
 Grep words: *verge is bare*, *no bushes*, *no stones beside the road*, *distance boards*, *braking marker*, *150 100 50*, *spectators*,

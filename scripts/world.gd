@@ -597,7 +597,7 @@ func _warm_shaders() -> void:
 		holder.add_child(mi)
 		x += 0.04
 	for n in _stage_area.scenery.warm_up():
-		n.scale = Vector3.ONE * 0.05
+		n.scale = Vector3.ONE * 0.004       # a spectator at 0.05 was plainly seen in front of the car at the start
 		n.position = Vector3(x, 0.0, -1.5)
 		holder.add_child(n)
 		x += 0.04
