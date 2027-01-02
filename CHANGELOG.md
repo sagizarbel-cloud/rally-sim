@@ -27,6 +27,8 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 - Part 3. Hitting the bank uphill at 130 km/h gave up to 8.24 m/s upward speed even without the berm. The old hillside rose under the first 6 m. Carry the road bed out 7 m before blending it back. Bumper, sump and sill now clear the snow, with horizontal pressure and a shared 2.65 g limit. 72 entries at 88/112/125/175 m, measured until 30% speed loss or 2.5 m beyond edge (before solid trees). On the 7% uphill bend compare vertical speed with grade, see test. A 0.4 s coast from 80 lost 0.96 km/h on driven snow, 7.76 fresh, 1.69 on the repeat. Rolling cut 24 mm, total swept width 0.50 vs 1.05 m sliding.
 
+- Part 4. Snow spray, snow powder and a procedural crunch follow the volume worked per second. No gravel on sealed winter sections.
+
 ## 2027-01-02 (the road no longer launches the car or stops it dead, both shakedown stages)
 
 Grep words: *launches the car in the air*, *stops completely for no reason*, *tires clip the road*, *invisible kerb*, *hits nothing and stops*, *rolls on a smooth road*,
