@@ -44,6 +44,23 @@ All of it is `scripts/stage_scenery.gd`; the pictures are painted by `tools/stag
 - **Trap:** `StageForest._u(hash >> 9)` never passes 0.25, because a hash has 31 bits and `_u` reads 24. It made every stone small. The scenery uses
   `_more()` instead. The spruces still have it in their width and brightness, left alone because fixing it changes every tree.
 
+## 2026-12-31 (the car pulls away at part throttle again)
+
+Grep words: *car doesn't move at part throttle*, *stuck in first gear*, *engine hums at 1100 rpm and nothing happens*,
+*only drives off at full throttle*, *hill start stuck*, *standstill hold*.
+
+- **Symptom:** from a stop, 30 to 65% throttle often left the car standing in first gear, the engine at about
+  1050 to 1156 rpm, mostly uphill and on tarmac. Full throttle drove off, so it showed on a pad trigger and not
+  on the keyboard. Came in with the standstill hold (PR 20, 2026-12-29).
+- **Cause:** the hold stops a wheel when friction can absorb everything that turns it. It weighed the LIVE road
+  force, which balances the engine as soon as the wheel slips a little, so a gentle start always looked "at rest".
+- **Fix:** weigh the road force on a wheel at rest (`Fx_rest`). Distance after 4 s, 15% hill on tarmac, 65% throttle:
+  0.21 m before, 6.89 m now, 6.81 m with the hold off. Flat tarmac at 30%: 0.01, 4.06, 4.07 m.
+- **Unchanged:** brake and handbrake hold an 18% slope (0.00 m), with no pedals the car rolls down it (9.65 m in
+  4 s, in gear and in neutral), and after braking from 60 km/h nothing shakes. 30% throttle on a hill of 8% or more
+  is too little to climb, with or without the hold.
+- **New test:** `tests/test_standstill.gd` covers all of this. The old code fails 8 of its cases.
+
 ## 2026-12-29, night (normal maps on the whole starting map)
 
 Grep words: *starting map looks flat*, *rally loop has no stones*, *dirt circle flat colour*, *grass is one colour*, *drag strip plain*,

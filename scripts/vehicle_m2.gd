@@ -2284,6 +2284,7 @@ func _physics_process(delta: float) -> void:
 			# longitudinal force from the slip ratio (0 while airborne); k_stiff collects how hard
 			# the torques push BACK per rad/s so the update below can be semi-implicit
 			var Fx := 0.0
+			var Fx_rest := 0.0                       # what the road would put on this wheel if it stood still
 			var k_stiff := dx.y
 			if _drive_mode == 0:
 				k_stiff += k_centre
@@ -2299,6 +2300,8 @@ func _physics_process(delta: float) -> void:
 				# tarmac tyres peak at low slip, gravel much later: blend the derived B by surface grip
 				var bxw := lerpf(bx_gravel, bx_tarmac, clampf((sgrip - 1.15) / 0.25, 0.0, 1.0))
 				Fx = _mf(sr, bxw, Cx, Ex, mux * Fz)
+				if tyre_hold and absf(w.omega) < 0.6:
+					Fx_rest = _mf(-vlong / den, bxw, Cx, Ex, mux * Fz)
 				var k_tyre := maxf(_mf_slope(sr, bxw, Cx, Ex, mux * Fz), 0.0) * wheel_radius * wheel_radius / den
 				# The tangent is flat once the curve saturates, and at walking pace one substep of a
 				# saturated tyre is enough to throw the wheel PAST rolling speed and back again: the
@@ -2332,6 +2335,9 @@ func _physics_process(delta: float) -> void:
 			# Dry friction HOLDS a stopped wheel: if pads + rolling resistance can absorb everything
 			# that would turn it this substep, it stays at zero. The smooth law above needs the wheel
 			# to turn before it resists, so on its own a braked wheel crept round for ever.
+			# The road force to weigh is the one on a wheel at REST. The live Fx balances the engine
+			# as soon as the wheel slips a little, so with it every gentle start looked "at rest" and
+			# was stopped again: at 30-65% throttle the car stood still in first gear.
 			var t_hold := t_brk + t_roll
 			# On a hill the car's own weight tries to roll the wheel. Counting it here is what lets a
 			# stopped car roll away as soon as the pedals are released: rolling resistance alone only
@@ -2340,7 +2346,7 @@ func _physics_process(delta: float) -> void:
 			if info.has(w):
 				var fw: Vector3 = info[w]["fwd"]
 				t_grade = -fw.y / maxf(w.contact_normal.y, 0.1) * Fz * wheel_radius
-			if tyre_hold and absf(w.omega) < 0.6 and absf(w.omega * i_eff / dt_sub + t_wheel + t_grade - Fx * wheel_radius) <= t_hold:
+			if tyre_hold and absf(w.omega) < 0.6 and absf(w.omega * i_eff / dt_sub + t_wheel + t_grade - Fx_rest * wheel_radius) <= t_hold:
 				w.omega = 0.0
 			else:
 				w.omega = clampf(w.omega + (t_wheel - Fx * wheel_radius - t_resist) * dt_sub / (i_eff + dt_sub * k_stiff), -400.0, 400.0)

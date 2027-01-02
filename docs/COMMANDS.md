@@ -2,7 +2,7 @@
 
 **Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2027-01-01, foliage, rocks,
 braking boards and spectators on SHAKEDOWN (Tab: Stage plants, Stage braking boards, Stage spectators; bench rows `SCENERY` and
-`PLANTS`; one new test), after normal maps on the
+`PLANTS`; one new test), after a stopped car pulls away at part throttle again (one new test), after normal maps on the
 whole starting map (Tab "Graphics ground detail" turns them off too), after normal maps on SHAKEDOWN's asphalt and
 start tunnel (PR 26),
 after cockpit steering wheel
@@ -55,6 +55,7 @@ To test: `claude/project-thread-iwtq8q` (SHAKEDOWN's foliage, rocks, braking boa
 | Test the WRC97 lights (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_lights.gd` |
 | Test SHAKEDOWN's boards, rocks, plants and spectators (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_stage_scenery.gd` |
 | Test the punctures (prints PASS) | `"$G" --headless --fixed-fps 120 --path ~/rally-sim --script res://tests/test_puncture.gd` |
+| Test that a stopped car pulls away, holds and rolls (prints PASS) | `"$G" --headless --fixed-fps 120 --path ~/rally-sim --script res://tests/test_standstill.gd` |
 
 ## Benchmarks (measure frame cost, nobody driving)
 
