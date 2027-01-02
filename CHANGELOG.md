@@ -29,6 +29,8 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 - Part 4. Snow spray, snow powder and a procedural crunch follow the volume worked per second. No gravel on sealed winter sections.
 
+- Part 5. Night snowfall is world-space with projected relative motion and a car exclusion volume. Tab −1 follows time of day.
+
 ## 2027-01-02 (the road no longer launches the car or stops it dead, both shakedown stages)
 
 Grep words: *launches the car in the air*, *stops completely for no reason*, *tires clip the road*, *invisible kerb*, *hits nothing and stops*, *rolls on a smooth road*,

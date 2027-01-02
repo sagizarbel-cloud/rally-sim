@@ -18,6 +18,7 @@ class_name StageArea
 
 const SnowField := preload("res://scripts/snow_field.gd")
 var snow: SnowField
+var snowfall: MultiMeshInstance3D
 var gen: StageGen                        ## owns the centreline and the elevation field
 var def: StageDef
 
@@ -92,6 +93,10 @@ func _process(delta: float) -> void:
 	# GDScript int and float are both 64-bit, so an Array carries all four exactly.
 	if snow != null and in_area(car.global_position.x,car.global_position.z):
 		snow.upload(car.global_position)
+		if snowfall == null and (car._stage_night or car.snow_fall > 0) and DisplayServer.get_name() != "headless":
+			snowfall = preload("res://scripts/snowfall.gd").new()
+			snowfall.car = car
+			add_child(snowfall)
 	var now: Array = _params()
 	if _last_params.is_empty():
 		# First tick: the area is ALREADY built from these values by _ready(). Recording them without
@@ -182,6 +187,7 @@ func _adopt() -> void:
 	_gb = def.ground_bounds()
 	grass_color = def.grass_color
 	road_color = def.road_color
+	snowfall = null
 	snow = SnowField.new(self) if def.snow else null
 	hill = Hillside.new(def, gen) if def.hillside else null
 	_coarse.clear()

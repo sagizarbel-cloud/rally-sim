@@ -571,6 +571,10 @@ func _ready() -> void:
 			.replace("\tSPECULAR = 0.35;\n}", "\tSPECULAR = 0.35;\n\tAO = bao * car_ao(wpos);\n\tAO_LIGHT_AFFECT = 0.0;\n}") \
 			.replace("void fragment() {", CAR_GLSL + "void fragment() {") \
 			+ SunCache.GROUND_GLSL + BAKED_LIGHT
+	if area.snow != null:
+		# Filmic shoulder on bright headlamp pools. Keep blue ambient in
+		# the shadows while the near-white diffuse snow reflects warm bulbs.
+		shb.code = shb.code.replace("a = ATTENUATION;", "a = ATTENUATION; if (!LIGHT_IS_DIRECTIONAL) { a /= 1.0 + 0.18*a*LIGHT_COLOR.r; }")
 	_mat_baked = ShaderMaterial.new()
 	_mat_baked.shader = shb
 	sun_cache = SunCache.new()
