@@ -25,7 +25,7 @@ const CREST := 14.0                      ## ...top of the hill, behind the last 
 const APRON_SIGHT := 18.0
 const APRON_MAX := 2.2
 const ARCH_SHARE := 0.85                 ## of the stage has oaks reaching over the road...
-const ARCH_EVERY := 6.0                  ## ...one every so many metres, left and right in turn
+const ARCH_EVERY := 14.0                 ## ...a pair every so many metres, one from each side
 const SHELF := 3.2                       ## ...where the downhill side starts to fall
 
 ## tiles of assets/stage/greece.png, and each card's [width, height] in metres
@@ -198,13 +198,15 @@ func in_grove(s: float) -> bool:
 
 func plan_arches(s_from: float, s_to: float) -> Array:
 	## The oaks that make a tunnel of leaves here and there (sagi, 2027-01-01: "overarching oaks that cover 1/3 to 1/2 of the
-	## way between the top like a subtle tunnel", then 2027-01-02: "lower and crowd the view more"). In groves over ARCH_SHARE of the stage, one
-	## side and then the other, each reaching to about the middle of the road: [x, z, yaw, road height, size, shade].
+	## way between the top like a subtle tunnel", then 2027-01-02: lower, "but also make way for the sky to show - the main thing they should
+	## block is the trees and banks which are further then 100-200m"). In groves over ARCH_SHARE of the stage, in pairs that meet over
+	## the road. Each is a thin band of leaves, 3.5 to 5.7 m up: the arches 15 to 60 m ahead lie one behind the other just above the
+	## road's far end, and the sky is open above the nearest. Closer together they close into a roof again: [x, z, yaw, road height, size, shade].
 	var out: Array = []
 	var every := ARCH_EVERY
-	for i in range(int(s_from / every) + 1, int(s_to / every)):
+	for i in range(2 * int(s_from / every) + 2, 2 * int(s_to / every)):
 		var h: int = StageForest._hash(i, 11, def.seed)
-		var s: float = (float(i) + (StageForest._u(h) - 0.5) * 0.4) * every
+		var s: float = (float(i >> 1) + (StageForest._u(StageForest._hash(i >> 1, 12, def.seed)) - 0.5) * 0.4 + (StageForest._u(h) - 0.5) * 0.12) * every
 		if not in_grove(s):
 			continue
 		var side: float = 1.0 if i % 2 == 0 else -1.0

@@ -363,7 +363,7 @@ func _wall_part(rim: bool) -> ArrayMesh:
 
 func _arch_mesh(rim: bool) -> ArrayMesh:
 	## The wood and the solid middles of the leaf clumps, or the clumps' ragged rims (see WALL_OUTLINE).
-	## In metres, trunk at the origin, +X = over the road. The lowest leaves over the road hang about 4.5 m above the trunk's foot.
+	## In metres, trunk at the origin, +X = over the road. The lowest leaves over the road hang about 3.5 m above the trunk's foot.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var limb := func(path: Array, r0: float, r1: float, sides: int):
@@ -386,20 +386,17 @@ func _arch_mesh(rim: bool) -> ArrayMesh:
 					st.set_uv2(Vector2(0, 0))
 					st.add_vertex(c[0])
 	if not rim:
-		limb.call([Vector3(0, -0.6, 0), Vector3(-0.15, 1.3, 0.05), Vector3(0.1, 2.7, 0), Vector3(0.7, 4.0, -0.1)], 0.36, 0.21, 7)
-		limb.call([Vector3(0.7, 4.0, -0.1), Vector3(1.9, 5.2, 0.1), Vector3(3.3, 5.9, 0.0), Vector3(4.8, 6.2, 0.2)], 0.19, 0.05, 5)
-		limb.call([Vector3(0.55, 3.7, -0.05), Vector3(0.9, 5.0, 0.9), Vector3(1.9, 6.0, 1.8)], 0.11, 0.03, 4)
-		limb.call([Vector3(0.65, 3.9, -0.1), Vector3(0.9, 5.3, -1.0), Vector3(2.0, 6.3, -1.7)], 0.11, 0.03, 4)
-		limb.call([Vector3(0.25, 3.2, 0), Vector3(-0.5, 4.7, 0.2), Vector3(-1.2, 5.9, 0.1)], 0.12, 0.03, 4)
+		limb.call([Vector3(0, -0.6, 0), Vector3(-0.15, 1.0, 0.05), Vector3(0.1, 2.1, 0), Vector3(0.6, 3.0, -0.1)], 0.34, 0.20, 7)
+		limb.call([Vector3(0.6, 3.0, -0.1), Vector3(1.8, 3.9, 0.1), Vector3(3.3, 4.5, 0.0), Vector3(5.0, 4.8, 0.2)], 0.18, 0.05, 5)
+		limb.call([Vector3(0.5, 2.8, -0.05), Vector3(0.9, 3.7, 0.7), Vector3(2.0, 4.4, 1.3)], 0.11, 0.03, 4)
+		limb.call([Vector3(0.2, 2.4, 0), Vector3(-0.5, 3.4, 0.2), Vector3(-1.2, 4.2, 0.1)], 0.12, 0.03, 4)
 	var outline := [Vector2(0.919, 0.396), Vector2(0.919, 0.729), Vector2(0.670, 0.978), Vector2(0.246, 0.978), Vector2(0.020, 0.752),
 			Vector2(0.020, 0.336), Vector2(0.314, 0.042), Vector2(0.565, 0.042)]
 	# [middle, width, height, turned about the upright, tipped back from upright]
-	# The first four hang over the road and face along it, as the driver looks; the rest is the crown over the verge, which
-	# comes down to the hedge and closes the gap between it and the roof. None lies flat: from below that is a plate.
-	for c in [[Vector3(5.0, 6.2, 0.9), 4.6, 3.2, 0.2, 0.2], [Vector3(4.0, 6.3, -1.0), 5.2, 3.5, -0.3, 0.35], [Vector3(3.4, 7.3, 0.2), 6.2, 3.8, 0.12, 0.5],
-			[Vector3(2.3, 6.3, 1.7), 5.2, 3.9, 0.45, 0.2], [Vector3(1.7, 7.5, -1.8), 6.0, 4.4, -0.25, 0.15],
-			[Vector3(0.6, 5.7, 1.2), 5.2, 4.8, 0.7, 0.1], [Vector3(0.4, 5.4, -1.4), 5.2, 5.0, -0.6, 0.1],
-			[Vector3(-0.9, 5.6, 0.2), 5.4, 5.4, 0.15, 0.05], [Vector3(0.7, 7.2, 0.0), 5.6, 4.6, 1.5, 0.1]]:
+	# A thin arch, highest over the middle of the road and coming down to the hedge. All face along the road, as the driver
+	# looks; none lies flat, which from below is a plate. Nothing stands above it: that is where the sky shows.
+	for c in [[Vector3(5.6, 4.75, 0.5), 3.9, 2.1, 0.15, 0.15], [Vector3(4.3, 4.75, -0.6), 4.3, 2.3, -0.25, 0.25], [Vector3(2.9, 4.45, 0.3), 4.4, 2.5, 0.2, 0.15],
+			[Vector3(1.6, 3.95, -0.5), 4.2, 2.8, -0.3, 0.1], [Vector3(0.4, 3.5, 0.6), 4.0, 3.0, 0.5, 0.1], [Vector3(-0.8, 3.4, -0.2), 4.0, 3.2, 0.1, 0.05]]:
 		var b := Basis(Vector3.UP, c[3]) * Basis(Vector3.RIGHT, c[4])
 		var mid := Vector2(0.63, 0.48)
 		for i in range(8):

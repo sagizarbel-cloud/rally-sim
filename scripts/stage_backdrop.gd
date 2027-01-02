@@ -1,7 +1,7 @@
 extends RefCounted
 ## GREECE SHAKEDOWN's far view: dry limestone mountains, a bay with islands, and white villages on the slopes
 ## (sagi, 2027-01-02: "make the some better backgrounds/backdrops for the greece stage"). Seen in the gaps between the
-## trees and from the outside of the hairpins. One sheet and one village mesh, no shadows: two draw calls.
+## trees and from the outside of the hairpins. One sheet and one village mesh, no shadows: three draw calls.
 ## StageChunks builds the sheet's grid and owns both nodes; SHAKEDOWN never makes one.
 
 const CELLS := 128
@@ -45,9 +45,9 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	if (wpos.y < sea_y + 0.5) {
 		float wind = vnoise(p * 0.006) * 0.6 + vnoise(p * 0.021 + 5.0) * 0.4;      // streaks of ruffled water
-		ALBEDO = mix(vec3(0.012, 0.085, 0.135), vec3(0.030, 0.150, 0.195), wind);
+		ALBEDO = mix(vec3(0.012, 0.085, 0.135), vec3(0.030, 0.150, 0.195), wind) * (1.0 - 0.8 * night());
 		ROUGHNESS = mix(0.22, 0.38, wind);
-		SPECULAR = 0.5;
+		SPECULAR = 0.5 * (1.0 - 0.9 * night());           // a dark sky to mirror
 		NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	} else {
 		vec2 r = (texture(relief, p / 900.0).rg - 0.5) * 1.5 + (texture(relief, p.yx / 260.0).rg - 0.5) * 0.9;
@@ -85,16 +85,30 @@ void fragment() {
 	if (UV.y > 0.0) {
 		vec2 q = abs(fract(UV) - vec2(0.5, 0.55));
 		float pane = step(max(q.x / 0.14, q.y / 0.24), 1.0);
-		c = mix(c, vec3(0.055, 0.105, 0.17), pane);
+		c = mix(c, vec3(0.045, 0.060, 0.075), pane);
 		float lit = step(0.45, fract(sin(dot(floor(UV) + floor(COLOR.r * 300.0), vec2(12.99, 78.23))) * 43758.5));
 		EMISSION = vec3(1.0, 0.55, 0.20) * pane * lit * night() * 2.0;      // lamps
 	}
+	// Little sky reaches the foot of a wall in a narrow street, or the strip under the eaves.
+	// UV2 is metres above the ground and metres below the eaves.
+	c *= mix(0.42, 1.0, smoothstep(-0.5, 4.5, UV2.x)) * mix(0.55, 1.0, smoothstep(0.0, 1.1, UV2.y));
 	ALBEDO = c * (1.0 - 0.6 * night());
 	// whitewash in the shade is lit by the sunlit street and its neighbours, not by blue sky alone
-	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(0.0, 0.75, 0.0, 0.0)).xyz);
+	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(0.0, 0.40, 0.0, 0.0)).xyz);
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.1;
 	FOG = haze(length(VERTEX), 0.0);
+}
+"""
+
+const SHADE_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, blend_mix, depth_draw_never, shadows_disabled, fog_disabled;
+""" + HAZE + """
+void fragment() {
+	// the ground round a house sees less of the sky: contact shade, fading out with the haze like everything there
+	ALBEDO = vec3(0.030, 0.026, 0.020);
+	ALPHA = UV.x * UV.x * 0.80 * (1.0 - haze(length(VERTEX), 0.0).a);
 }
 """
 
@@ -172,11 +186,17 @@ static func villages(hs: PackedFloat32Array, n: int, c0: Vector3, step: float, a
 	## White houses with tiled roofs around a church, where a gap in the trees or the outside of a hairpin looks at them.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var shade := SurfaceTool.new()
+	shade.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var ground := func(x: float, z: float) -> float:
 		var fx: float = clampf((x - c0.x) / step, 0.0, float(n) - 1.001)
 		var fz: float = clampf((z - c0.z) / step, 0.0, float(n) - 1.001)
 		var a: int = int(fz) * n + int(fx)
-		return lerpf(lerpf(hs[a], hs[a + 1], fx - floorf(fx)), lerpf(hs[a + n], hs[a + n + 1], fx - floorf(fx)), fz - floorf(fz))
+		fx -= floorf(fx)
+		fz -= floorf(fz)
+		if fx + fz <= 1.0:                    # on the drawn triangle itself, so that shade can lie on it
+			return hs[a] + fx * (hs[a + 1] - hs[a]) + fz * (hs[a + n] - hs[a])
+		return hs[a + n + 1] + (1.0 - fx) * (hs[a + n] - hs[a + n + 1]) + (1.0 - fz) * (hs[a + 1] - hs[a + n + 1])
 	var cl = area.gen.centreline
 	var placed: Array = []
 	for s in range(200, int(cl.length()) - 200, 10):
@@ -208,7 +228,7 @@ static func villages(hs: PackedFloat32Array, n: int, c0: Vector3, step: float, a
 				or absf(float(cl.nearest_point(best.x, best.z)["lateral"])) < 300.0:
 			continue
 		placed.append(best)
-		_village(st, best, ground, placed.size())
+		_village(st, shade, best, ground, placed.size())
 	if placed.is_empty():
 		return null
 	var mi := MeshInstance3D.new()
@@ -219,12 +239,18 @@ static func villages(hs: PackedFloat32Array, n: int, c0: Vector3, step: float, a
 	var m := ShaderMaterial.new()
 	m.shader = sh
 	mi.mesh.surface_set_material(0, m)
+	shade.commit(mi.mesh)
+	var ssh := Shader.new()
+	ssh.code = SHADE_SHADER
+	var sm := ShaderMaterial.new()
+	sm.shader = ssh
+	mi.mesh.surface_set_material(1, sm)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.set_meta("sites", placed)
 	return mi
 
-static func _village(st: SurfaceTool, at: Vector3, ground: Callable, no: int) -> void:
-	var white := Color(0.80, 0.78, 0.72)
+static func _village(st: SurfaceTool, shade: SurfaceTool, at: Vector3, ground: Callable, no: int) -> void:
+	var white := Color(0.63, 0.60, 0.53)
 	var tile := Color(0.46, 0.19, 0.10)
 	for i in range(64):
 		var h: int = StageForest._hash(i, no, 771)
@@ -234,10 +260,13 @@ static func _village(st: SurfaceTool, at: Vector3, ground: Callable, no: int) ->
 		var z: float = at.z + sin(a) * r * 0.75
 		if absf(ground.call(x, z) - at.y) > 20.0:
 			continue
-		var v: float = lerpf(0.84, 1.0, StageForest._u(h >> 5))
-		_house(st, Vector3(x, ground.call(x, z), z), Vector3(lerpf(7.0, 11.0, v), 3.2 * (1 + h % 2) + 0.6, lerpf(6.0, 8.0, StageForest._u(h >> 9))),
-				StageForest._u(h >> 3) * 0.7 + (PI * 0.5 if i % 3 == 0 else 0.0), white * v, tile * lerpf(0.8, 1.15, v))
+		var v: float = lerpf(0.78, 1.0, StageForest._u(h >> 5))
+		var size := Vector3(lerpf(6.0, 11.0, v), 3.2 * (1 + h % 2) + 0.6, lerpf(6.0, 8.0, StageForest._u(h >> 9)))
+		var yaw: float = StageForest._u(h >> 3) * 0.7 + (PI * 0.5 if i % 3 == 0 else 0.0)
+		_shade(shade, Vector3(x, 0, z), size, yaw, ground)
+		_house(st, Vector3(x, ground.call(x, z), z), size, yaw, white * v, tile * lerpf(0.8, 1.15, v))
 	# the church: a white hall, a bell tower, a blue dome
+	_shade(shade, at, Vector3(11, 8, 17), 0.3, ground)
 	_house(st, at, Vector3(11, 8, 17), 0.3, white, tile)
 	_house(st, at + Vector3(9, 0, 8), Vector3(4, 17, 4), 0.3, white, tile)
 	for j in range(4):
@@ -251,7 +280,23 @@ static func _village(st: SurfaceTool, at: Vector3, ground: Callable, no: int) ->
 				st.set_color(Color(0.035, 0.13, 0.34))
 				st.set_normal(d)
 				st.set_uv(Vector2(0, -1))
+				st.set_uv2(Vector2(9, 9))
 				st.add_vertex(at + Vector3(0, 9.5, 0) + d * 5.0)
+
+static func _shade(st: SurfaceTool, at: Vector3, size: Vector3, yaw: float, ground: Callable) -> void:
+	## A dark patch on the ground under a house, full at the walls and gone a storey's height away from them.
+	var b := Basis(Vector3.UP, yaw)
+	var put := func(r: float, k: int):           # corner k of 8 round the house, r metres out from the wall
+		var d := Vector2(cos(TAU * (k + 0.5) / 8.0), sin(TAU * (k + 0.5) / 8.0))
+		var q: Vector3 = at + b * Vector3(signf(d.x) * size.x * 0.5 + d.x * r, 0.0, signf(d.y) * size.z * 0.5 + d.y * r)
+		st.set_uv(Vector2(1.0 - r / (size.y + 1.0), 0.0))
+		st.add_vertex(Vector3(q.x, ground.call(q.x, q.z) + 0.25, q.z))
+	for ring in [[0.0, 0.4], [0.4, 1.0]]:
+		var r0: float = ring[0] * (size.y + 1.0)
+		var r1: float = ring[1] * (size.y + 1.0)
+		for k in range(8):
+			for c in [[r0, k], [r1, k], [r1, k + 1], [r0, k], [r1, k + 1], [r0, k + 1]]:
+				put.call(c[0], c[1])
 
 static func _house(st: SurfaceTool, at: Vector3, size: Vector3, yaw: float, wall: Color, roof: Color) -> void:
 	var b := Basis(Vector3.UP, yaw)
@@ -266,6 +311,7 @@ static func _house(st: SurfaceTool, at: Vector3, size: Vector3, yaw: float, wall
 			st.set_color(col)
 			st.set_normal(nrm)
 			st.set_uv(uv[i] if windows.y > 0.0 else Vector2(0, -1))
+			st.set_uv2(Vector2(pts[i].y, 9.0 if col == roof or pts.size() == 3 else top - pts[i].y))
 			st.add_vertex(at + b * (pts[i] as Vector3))
 	var floors: float = maxf(roundf(top / 3.3), 1.0)
 	var foot := -5.0                        # into the slope

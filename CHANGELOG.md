@@ -27,8 +27,13 @@ Grep words: *backdrop*, *background*, *far view*, *oaks too high*, *see the sky 
 - **sagi:** "i want the oaks to be lower and crowd the view more to help improve the performance / also make the some better backgrounds/backdrops for the greece stage".
 - **Oaks:** lowest leaves over the road 4.5 m (was 6.4), one every 6 m (was 8.5) on 85 % of the stage (was 45 %). Where they close the sky, the last row of tall spruces is
   left out. **They closed the view but saved no measurable drawing time** in the cloud (same within noise at six spots).
+- **Oaks, second round the same day.** sagi, with a drawing: "the oaks should be a bit lower like i drew but also make way for the sky to show - the main thing they should
+  block is the trees and banks which are further then 100-200m". Now pairs every 14 m that meet over the road as a thin band of leaves, with open sky above; trees on the
+  bank lean out so that they meet the others. Lowest leaf over the road: 3.0 m, median 3.7 (544 oaks). Cloud frame time again the same within noise.
+- **Houses** ("a bit too bright with no ambiant occlusion"; the rest of the far view: "extremely good"): darker whitewash, shade at the foot of the walls and under the eaves,
+  a soft dark patch on the ground round each house. The sea is dark at night.
 - **Far view** (`scripts/stage_backdrop.gd`, GREECE SHAKEDOWN only): ridged limestone mountains with scrub and olive groves, a bay with islands on the -z side, and up to five white
-  villages placed where a gap in the trees or the outside of a hairpin looks at them (windows lit at night). Two draw calls, no shadows. Its haze follows the time of day. The open
+  villages placed where a gap in the trees or the outside of a hairpin looks at them (windows lit at night). Three draw calls, no shadows. Its haze follows the time of day. The open
   valley side near the road has dry grass and scrub instead of green. Checked in pictures at noon, morning, evening and night.
 - The start and finish tunnels showed as white slabs on the mountains once the old fog no longer hid them: on this stage they are drawn only within 600 m of their middle.
 - **Why the chase view is the slow one:** in the cloud about 40 % of its frame is the ground's detail pictures, because it shows far more ground than the dash.
