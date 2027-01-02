@@ -143,6 +143,10 @@ func _init(a) -> void:
 	mesh_far = _spruce_mesh(3, 4, false)
 	mesh_birch = [_leafy_mesh(true, false), _leafy_mesh(true, true)]
 	mesh_bush = [_leafy_mesh(false, false), _leafy_mesh(false, true)]
+	if area.hill != null:
+		clearance = 3.5                    # where the grass gives way to litter
+		max_h = 17.0
+		_plan_wall()
 
 var lit_for := Vector3.ZERO              ## the sun direction set_sun() was last called for (world.gd)
 func set_sun(toward: Vector3, col: Color, energy: float) -> void:
@@ -261,6 +265,8 @@ const TREES_CACHE_MAX := 4096
 func chunk_trees(k: Vector2i, o: Vector3, span: float) -> Dictionary:
 	if _trees.has(k):
 		return _trees[k]
+	if area.hill != null:
+		return _keep(k, _wall_trees(k))
 	var xf: Array = []
 	var tint: Array = []
 	var trunks := PackedVector4Array()
@@ -328,6 +334,116 @@ func chunk_trees(k: Vector2i, o: Vector3, span: float) -> Dictionary:
 			occ.append_array([px, py, pz, hgt, wid])
 	var rec := {"xf": xf, "tint": tint, "trunks": trunks, "occ": occ, "birch": [[], []], "bush": [[], []]}
 	_young(rec, o, span)
+	return _keep(k, rec)
+
+# ---------------------------------------------------------------- the tree wall of a hillside stage
+
+var _wall: Dictionary = {}               ## chunk key -> the plants of StageHillside.plan_wall() standing in it
+
+var _arches: Dictionary = {}             ## chunk key -> oaks reaching over the road: [x, z, yaw, road height, size, shade]
+
+func _plan_wall() -> void:
+	var span: float = float(area.def.chunk_cells) * area._cs
+	var cl = area.gen.centreline
+	# the pads in front of the tunnels stay open
+	for t in area.hill.plan_wall(55.0, cl.length() - 55.0):
+		var k := Vector2i(int(floor(float(t[0]) / span)), int(floor(float(t[1]) / span)))
+		if not _wall.has(k):
+			_wall[k] = []
+		_wall[k].append(t)
+	for t in area.hill.plan_arches(140.0, cl.length() - 140.0):
+		var k := Vector2i(int(floor(float(t[0]) / span)), int(floor(float(t[1]) / span)))
+		if not _arches.has(k):
+			_arches[k] = []
+		_arches[k].append(t)
+
+func _wall_trees(k: Vector2i) -> Dictionary:
+	## The same record chunk_trees() gives, plus "cards": the plants that are pictures, in MultiMesh buffer layout.
+	## Spruces come first in "occ", then the cards, so that the baked sun can be handed to each.
+	var xf: Array = []
+	var tint: Array = []
+	var trunks := PackedVector4Array()
+	var occ := PackedFloat32Array()
+	var occ_cards := PackedFloat32Array()
+	var cards := PackedFloat32Array()
+	for t in _wall.get(k, []):
+		var x: float = t[0]
+		var z: float = t[1]
+		var tile: int = t[2]
+		var smp: Vector3 = area.sample_at(x, z)
+		# the road may come back past here: no tree on its other leg
+		if smp.z < 1.5 or _in_clearing(x, z):
+			continue
+		var wide: float = t[3]
+		var tall: float = t[4]
+		var shade: float = t[6]
+		var y: float = smp.x - 0.1
+		var b := Basis(Vector3.UP, t[5]) * Basis.from_scale(Vector3(wide, tall, wide))
+		if tile < 0:
+			xf.append(Transform3D(b, Vector3(x, y, z)))
+			var v: float = lerpf(0.85, 1.15, shade)
+			tint.append(Color(1.04 * v, v, 0.88 * v))
+			occ.append_array([x, y, z, tall, wide])
+			trunks.append(Vector4(x, y, z, 0.2))
+		else:
+			var v: float = lerpf(0.80, 1.08, shade)
+			StageScenery._put(cards, b, Vector3(x, y, z), Color(v * lerpf(0.97, 1.08, shade), v, v * 0.92), Color(1.0, float(tile), shade, 0.0))
+			occ_cards.append_array([x, y, z, tall, wide / 0.34 * 0.8])      # the bake's cone is 0.17 of its width in radius
+			if tile == StageArea.Hillside.BIRCH or tile == StageArea.Hillside.OAK or tile == StageArea.Hillside.PINE:
+				trunks.append(Vector4(x, y, z, 0.18))
+	occ.append_array(occ_cards)
+	var arches := PackedFloat32Array()
+	for t in _arches.get(k, []):
+		var x: float = t[0]
+		var z: float = t[1]
+		var smp: Vector3 = area.sample_at(x, z)
+		if smp.z < 1.5 or _in_clearing(x, z):
+			continue
+		# one that stands on the bank is that much shorter, so that all of them meet at the same height over the road
+		var tall: float = maxf(1.0 - maxf(smp.x - float(t[3]), 0.0) * 0.075, 0.7) * float(t[4])
+		var shade: float = t[5]
+		var v: float = lerpf(0.88, 1.12, shade)
+		StageScenery._put(arches, Basis(Vector3.UP, t[2]) * Basis.from_scale(Vector3(float(t[4]), tall, float(t[4]))), Vector3(x, smp.x, z),
+				Color(v * 1.03, v, v * 0.92), Color(1.0, 0.0, shade, 0.0))
+		occ.append_array([x, smp.x, z, 10.0 * tall, 9.0])
+		trunks.append(Vector4(x, smp.x, z, 0.30))
+	return {"arches": arches, "xf": xf, "tint": tint, "trunks": trunks, "occ": occ, "cards": cards, "birch": [[], []], "bush": [[], []]}
+
+func _in_clearing(x: float, z: float) -> bool:
+	for c in clearings:
+		if (c.x - x) * (c.x - x) + (c.y - z) * (c.y - z) < c.z * c.z:
+			return true
+	return false
+
+func _attach_cards(mi: Node3D, g: Dictionary, vis: PackedFloat32Array) -> void:
+	var buf: PackedFloat32Array = g.get("cards", PackedFloat32Array())
+	var arches: PackedFloat32Array = g.get("arches", PackedFloat32Array())
+	var first: int = (g["xf"] as Array).size()
+	for part in [buf, arches]:
+		var n: int = part.size() / 20
+		for q in range(n if vis.size() >= first + n else 0):
+			part[q * 20 + 16] = vis[first + q]
+		first += n
+		if n == 0:
+			continue
+		if part == arches:
+			var a: MultiMeshInstance3D = area.scenery._instances(arches, area.scenery.arch_mesh, Vector3.ZERO, 0.0)
+			a.name = "Arches"
+			mi.add_child(a)
+			var leaves: MultiMeshInstance3D = area.scenery._instances(arches, area.scenery.arch_rim, Vector3.ZERO, 0.0)
+			leaves.name = "ArchesRim"
+			leaves.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.add_child(leaves)
+			continue
+		var solid: MultiMeshInstance3D = area.scenery._instances(buf, area.scenery.wall_solid, Vector3.ZERO, 0.0)
+		solid.name = "WallSolid"
+		mi.add_child(solid)
+		var rim: MultiMeshInstance3D = area.scenery._instances(buf, area.scenery.wall_mesh, Vector3.ZERO, 0.0)
+		rim.name = "WallRim"
+		rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.add_child(rim)
+
+func _keep(k: Vector2i, rec: Dictionary) -> Dictionary:
 	_trees[k] = rec
 	_trees_order.append(k)
 	while _trees_order.size() > TREES_CACHE_MAX:
@@ -490,7 +606,12 @@ func attach(mi: Node3D, g: Dictionary, lod: int) -> void:
 	## Hang this chunk's trees off its ground mesh. A full-detail chunk carries both meshes and lets
 	## the renderer swap them by camera distance (visibility ranges, measured to the chunk's centre);
 	## a coarse chunk is only ever far away, so it carries the silhouettes alone.
-	_hang(mi, "Trees", g["xf"], g["tint"], mesh_near, mesh_far, g.get("vis", PackedFloat32Array()), lod, 0.0)
+	var xf: Array = g["xf"]
+	var sun: PackedFloat32Array = g.get("vis", PackedFloat32Array())
+	_attach_cards(mi, g, sun)
+	if sun.size() > xf.size():
+		sun = sun.slice(0, xf.size())      # the rest were the cards'
+	_hang(mi, "Trees", xf, g["tint"], mesh_near, mesh_far, sun, lod, 0.0)
 	for kind in [["Birches", "birch", mesh_birch], ["Bushes", "bush", mesh_bush]]:
 		_hang(mi, kind[0], g[kind[1]][0], g[kind[1]][1], kind[2][0], kind[2][1],
 				g.get(kind[1] + "_vis", PackedFloat32Array()), lod, LEAFY_RANGE)

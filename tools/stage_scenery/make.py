@@ -1,11 +1,13 @@
 """Paints SHAKEDOWN's flat scenery pictures into assets/stage: plants, people and boards .png (numpy, opencv).
 
-    python3 tools/stage_scenery/make.py [plants] [people] [boards]
+    python3 tools/stage_scenery/make.py [plants] [people] [boards] [greece]
 
 plants.png  4 x 2 tiles: grass, dry grass, fern, fireweed / blueberry, and a second grass, dry grass and fern
 people.png  8 x 2 tiles: eight spectators, standing (top) and with their arms up (bottom). Each is a small solid
             figure, drawn with light and shade by stepping rays through it, so the flat card looks round
 boards.png  4 x 1 tiles: 150, 100, 50, bare wood
+greece.png  4 x 2 tiles for GREECE SHAKEDOWN: dry grass, gold seeded grass, hedge, oak / low scrub, bush, birch, young pine.
+            Hedge, oak and pine are leafy down to the ground and as good as solid: they are there to hide what is behind them
 Alpha is the outline. Colour runs on past it, so that the small mipmaps do not get dark rims."""
 import os
 import sys
@@ -178,6 +180,93 @@ def plants():
     row = lambda *f: np.hstack(f)
     save("plants.png", np.vstack([row(grass(False), grass(True), fern(), fireweed()),
                                   row(blueberry(), grass(False), grass(True), fern())]))
+
+
+def sward(gold):
+    """grass right across the tile, so that a few wide cards make a closed verge"""
+    t = Tile()
+    for i in range(330):
+        k = i / 330.
+        x = u(.06, .94)
+        edge = min(1, 5 * min(x - .02, .98 - x)) ** .5
+        h = u(.45, .97) * (1 - .45 * k) * edge
+        tip = (np.clip(x + rng.normal(0, .07), .02, .98), h)
+        c1 = np.array([.66, .58, .34] if gold else [.55, .55, .28]) * u(.78, 1.12)
+        t.blade((x, 0), tip, rng.normal(0, .12), u(.003, .006), np.array([.35, .34, .18]), c1)
+        if gold and k > .2 and rng.random() < .4:
+            for j in range(8):
+                t.leaf((tip[0] + rng.normal(0, .004), h - j * .012), np.pi / 2 + rng.normal(0, .6), .026, .005, np.array([.64, .50, .29]) * u(.8, 1.1))
+    return t.done()
+
+
+def solid(t, prof, col, n, rad, size):
+    """leaf balls filling everything under the outline prof(x), back to front, lower ones darker"""
+    for i in range(n):
+        x = u(.07, .93)
+        top = prof(x) - rad * .6
+        if top < .03:
+            continue
+        y = u(.02, top)
+        c = np.asarray(col) * (.58 + .55 * y / max(top, .1)) * u(.88, 1.12)
+        leaves(t, (x, y), rad, 62, size, c, 1.0)
+    return t.done()
+
+
+def hedge():
+    # kermes oak and lentisk: waist-deep holes at the sides only, so that neighbours close up
+    f = lambda x: (.80 + .10 * np.sin(x * 11) + .06 * np.sin(x * 23 + 1)) * min(1, 9 * min(x, 1 - x)) ** .4
+    return solid(Tile(), f, [.30, .36, .17], 300, .085, .026)
+
+
+def oak():
+    t = Tile()
+    for i in range(9):
+        t.blade((.5 + rng.normal(0, .02), 0), (u(.25, .75), u(.5, .85)), u(-.1, .1), .009, [.20, .16, .11], [.22, .19, .12])
+    f = lambda x: .97 * max(0., 1 - (abs(x - .5) / .47) ** 2.6) ** .6 + .03 * np.sin(x * 31)
+    return solid(t, f, [.27, .36, .15], 330, .080, .022)
+
+
+def pine():
+    t = Tile()
+    t.blade((.5, 0), (.5, .97), 0, .014, [.24, .17, .11], [.26, .2, .12])
+    f = lambda x: .98 * max(0., 1 - abs(x - .5) / .44) ** .62
+    for i in range(330):
+        x = u(.08, .92)
+        top = f(x) - .03
+        if top < .05:
+            continue
+        y = u(.03, top)
+        c = np.array([.20, .30, .15]) * (.55 + .6 * y / top) * u(.85, 1.15)
+        for k in range(46):                # tufts of needles, turned up at the ends
+            a = u(0, 6.283)
+            q = np.array([x, y]) + np.array([np.cos(a), np.sin(a) * .6]) * .055 * np.sqrt(rng.random())
+            t.leaf(q, np.pi / 2 + rng.normal(0, 1.1), .036, .0034, c * u(.75, 1.25) * (1.1 if np.sin(a) > 0 else .8))
+    return t.done()
+
+
+def scrub():
+    f = lambda x: .62 * max(0., 1 - (abs(x - .5) / .48) ** 2.2) ** .6
+    return solid(Tile(), f, [.35, .37, .20], 120, .075, .022)
+
+
+def greece():
+    row = lambda *f: np.hstack(f)
+    save("greece.png", np.vstack([row(sward(False), sward(True), hedge(), oak()),
+                                  row(scrub(), bush(), birch(), pine())]))
+
+
+def bough():
+    """one clump of an oak's crown, ragged all the way round: GREECE SHAKEDOWN's oaks that reach over the road"""
+    t = Tile()
+    for i in range(7):
+        t.blade((.5, .42), (u(.12, .88), u(.35, .8)), u(-.1, .1), .010, [.20, .16, .11], [.22, .19, .12])
+    for i in range(150):
+        a, r = u(0, 6.283), np.sqrt(rng.random())
+        k = 1 + .16 * np.sin(a * 3 + .6) + .10 * np.sin(a * 7)
+        p = np.array([.5 + .37 * k * r * np.cos(a), .53 + .33 * k * r * np.sin(a)])
+        c = np.array([.27, .36, .15]) * (.62 + .55 * (p[1] - .2)) * u(.88, 1.12)
+        leaves(t, p, .085, 42, .034, c, 1.0)
+    save("bough.png", t.done())
 
 
 # ------------------------------------------------------------------ people

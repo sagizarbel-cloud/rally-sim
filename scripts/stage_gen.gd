@@ -83,6 +83,12 @@ func generate() -> void:
 	## terminates on the constraint being satisfied, not on a pass count - a fixed iteration count
 	## is how the _mf_peak_u bisection silently produced wrong geometry (§9 B4 of the drivetrain
 	## plan), and the cap below exists only to catch non-convergence and say so.
+	if def.paced:
+		_relax_used = 0
+		_control = _plan_road()
+		_worst_curvature = _worst_k(_control)
+		_build_centreline(_control)
+		return
 	_control = _route()
 	var pts := _fit_spline(_control)
 	_relax_used = 0
@@ -104,6 +110,180 @@ func generate() -> void:
 	push_warning("StageGen: min-radius relaxation did not converge in %d passes (worst R=%.1f m, limit %.1f m)"
 			% [RELAX_PASSES_MAX, 1.0 / maxf(_worst_curvature, 1e-6), def.min_radius_m()])
 	_build_centreline(pts)
+
+# ---------------------------------------------------------------- a road planned bend by bend
+
+## What a bend of each grade is: [centreline radius from, to, turn in degrees from, to]. The weaving road above has one
+## habitual radius, so every bend of it is a 3 or a 4 (sagi, 2027-01-01: "every turn feels like a 3-4"). Here the
+## road is laid out the way a real one is, straight - easing - arc - easing - straight, with the radius drawn per bend.
+const BENDS := {6: [150.0, 210.0, 14.0, 26.0], 5: [90.0, 115.0, 22.0, 42.0], 4: [55.0, 72.0, 32.0, 58.0],
+		3: [34.0, 44.0, 45.0, 80.0], 2: [20.0, 25.0, 60.0, 95.0], 1: [12.5, 15.0, 80.0, 115.0]}
+## A passage is a few bends with one pace: [grade, straight before it in metres]. 32 = a 3 that tightens to a 2. Each
+## fast passage ends in something to brake for; each slow one lets the car go again.
+const FAST := [[[6, 60], [5, 50], [6, 40], [2, 130]], [[6, 110], [6, 60], [5, 30], [31, 90]], [[5, 70], [6, 60], [1, 150]],
+		[[6, 50], [6, 70], [5, 40], [32, 100]]]
+const SLOW := [[[3, 25], [2, 15], [3, 20], [1, 30]], [[2, 30], [2, 15], [4, 30], [1, 40], [3, 20]], [[1, 25], [3, 25], [2, 10], [5, 30]],
+		[[4, 20], [31, 20], [2, 20], [4, 25]]]
+const FLOW := [[[6, 30], [5, 25], [3, 30], [5, 20]], [[5, 40], [32, 30], [6, 20], [4, 30]], [[3, 40], [6, 15], [5, 30], [2, 40]]]
+const PLAN_STEP := 1.25                  ## m between the points of the planned road
+const LEG_TURN := [0.0, 156.0, -152.0, 158.0]     ## degrees: the hairpins that join the legs, right positive
+const LEGS_APART := 46.0                 ## m: two parts of the road come no nearer than this, except around a hairpin
+
+func _plan_road() -> PackedVector2Array:
+	## Four legs joined by three hairpins: out, a switchback, out again, and all the way back to the edge the stage
+	## started from. Each leg is a run of passages, FLOW - FAST - SLOW, drawn without repeating. The turn in hand always
+	## leaves the road within 80 degrees of its leg's direction, so a leg cannot cross itself. Whether two legs come too
+	## near each other is checked, and if they do the plan is drawn again from the next number of the seed's own sequence.
+	var half: float = def.area_size * 0.5
+	var inset: float = maxf(half - 20.0 - def.width_m * 0.5 - maxf(def.start_runup_m, def.finish_runoff_m), half * 0.3)
+	var best := PackedVector2Array()
+	var best_off := INF
+	for attempt in range(60):
+		var draw: int = _rng.randi()
+		var lo := 0.35
+		var hi := 1.9
+		var pts := PackedVector2Array()
+		var off := INF
+		for i in range(11):                        # leg lengths that give the length asked for; a little jumpy, so keep the best
+			var mid: float = (lo + hi) * 0.5
+			var p := _lay_road(draw, mid, inset)
+			var l := _polyline_length(p)
+			if absf(l - def.length_m) < off:
+				off = absf(l - def.length_m)
+				pts = p
+			if l < def.length_m:
+				lo = mid
+			else:
+				hi = mid
+		if off < best_off and _legs_apart(pts):
+			best_off = off
+			best = pts
+		if best_off < def.length_m * 0.03:
+			break
+	if best.is_empty():
+		push_warning("StageGen: no plan kept the legs apart; using a plain road")
+		return _fit_spline(_route())
+	return best
+
+func _lay_road(draw: int, scale: float, inset: float) -> PackedVector2Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = draw
+	var size: float = def.min_radius_m() / 30.8                    # the design speed still sets the scale of every bend
+	var gap_gain: float = lerpf(1.7, 0.7, clampf(def.sinuosity, 0.0, 1.0)) / 0.85
+	var x0: float = def.origin.x - inset
+	var road := {"p": Vector2(x0, def.origin.z - inset * 0.32), "h": deg_to_rad(-4.0), "pts": PackedVector2Array(), "k": 0.0, "s": 0.0}
+	road["pts"].append(road["p"])
+	var leg_h: float = road["h"]
+	var lengths := [900.0 * scale, 330.0, 620.0 * scale, INF]
+	var decks := {"fast": [], "slow": [], "flow": []}
+	var mood := 0
+	for leg in range(4):
+		if leg > 0:
+			var turn: float = deg_to_rad(float(LEG_TURN[leg]))
+			_hairpin_r = def.hairpin_radius_m() * 0.78
+			_hairpin_sweep = absf(turn)
+			leg_h += turn
+			_bend(road, _hairpin_r, leg_h - float(road["h"]), 9.0)
+		var from: Vector2 = road["p"]
+		var dir := Vector2.from_angle(leg_h)
+		_straight(road, 70.0 if leg == 0 else 45.0)
+		var todo: Array = []
+		var guard := 0
+		while guard < 200:
+			guard += 1
+			var gone: float = ((road["p"] as Vector2) - from).dot(dir)
+			var left: float = float(lengths[leg]) - gone if leg < 3 else ((road["p"] as Vector2).x - x0) / maxf(-dir.x, 0.1)
+			if left < 190.0:
+				break
+			if todo.is_empty():
+				var kind: String = ["flow", "fast", "slow"][mood % 3]
+				mood += 1
+				if decks[kind].is_empty():
+					decks[kind] = ({"fast": FAST, "slow": SLOW, "flow": FLOW}[kind] as Array).duplicate()
+				var pick: int = rng.randi() % (decks[kind] as Array).size()
+				todo = (decks[kind][pick] as Array).duplicate()
+				(decks[kind] as Array).remove_at(pick)
+			var step: Array = todo.pop_front()
+			var grade: int = step[0]
+			if left < 330.0 and grade < 3:
+				grade = 5 if rng.randf() < 0.6 else 6  # the hairpin at the end of the leg is the thing to brake for
+			_straight(road, minf(float(step[1]) * gap_gain * rng.randf_range(0.8, 1.25), left * 0.4))
+			var end_grade: int = grade if grade < 10 else grade % 10
+			var b: Array = BENDS[end_grade]
+			var r: float = rng.randf_range(b[0], b[1]) * size
+			var turn: float = deg_to_rad(rng.randf_range(b[2], b[3]))
+			var rel: float = float(road["h"]) - leg_h
+			# turn back toward the leg's own line; when near it, either way
+			var side: float = ((road["p"] as Vector2) - from).dot(Vector2(-dir.y, dir.x))
+			var lean: float = rel + side / 90.0
+			var way: float = -signf(lean) if absf(lean) > 0.35 else (1.0 if rng.randf() < 0.5 else -1.0)
+			if absf(rel + way * turn) > deg_to_rad(80.0):
+				way = -way
+			turn = minf(turn, deg_to_rad(80.0) - way * rel)
+			if turn < 0.15:
+				continue
+			if grade > 10:                             # eases in on a third of the turn, then closes
+				var first: float = rng.randf_range(0.45, 0.58)
+				_bend(road, lerpf(BENDS[3][0], BENDS[3][1], rng.randf()) * 1.35 * size, way * turn * first, 14.0, 1.0 / r)
+				turn *= 1.0 - first
+			_bend(road, r, way * turn, clampf(r * 0.45, 6.0, 40.0))
+		# line up with the leg again, then a straight to brake on
+		var rest: float = wrapf(leg_h - float(road["h"]), -PI, PI)
+		if absf(rest) > 0.02:
+			_bend(road, (100.0 if absf(rest) < 0.7 else rng.randf_range(24.0, 40.0)) * size, rest, 12.0)
+		if leg < 3:
+			_straight(road, rng.randf_range(70.0, 130.0))
+		else:
+			_straight(road, clampf((road["p"] as Vector2).x - x0, 30.0, 220.0))
+	return road["pts"]
+
+func _advance(road: Dictionary, k: float, ds: float) -> void:
+	# the middle of the step's heading: exact for an arc to third order
+	var h: float = float(road["h"]) + k * ds * 0.5
+	road["p"] = (road["p"] as Vector2) + Vector2.from_angle(h) * ds
+	road["h"] = float(road["h"]) + k * ds
+	road["s"] = float(road["s"]) + ds
+	road["pts"].append(road["p"])
+
+func _straight(road: Dictionary, m: float) -> void:
+	var n: int = maxi(int(round(m / PLAN_STEP)), 1)
+	for i in range(n):
+		_advance(road, 0.0, PLAN_STEP)
+
+func _bend(road: Dictionary, r: float, turn: float, ease_m: float, k_out := 0.0) -> void:
+	## Turns by exactly `turn` radians: curvature rises evenly over `ease_m`, holds at 1/r, and falls evenly again to
+	## `k_out` (0 = a straight follows; otherwise the next bend starts from there).
+	var k: float = 1.0 / r
+	var k_in: float = float(road["k"])
+	var e: float = minf(ease_m, absf(turn) * r * 0.9)
+	var eased: float = 0.5 * (k_in + k) * e + 0.5 * (k + k_out) * e
+	var hold: float = maxf((absf(turn) - eased) / k, 0.0)
+	var total: float = e + hold + e
+	var n: int = maxi(int(round(total / PLAN_STEP)), 4)
+	var ks := PackedFloat32Array()
+	var sum := 0.0
+	for i in range(n):
+		var s: float = (float(i) + 0.5) * total / float(n)
+		var v: float = lerpf(k_in, k, s / e) if s < e else (k if s < e + hold else lerpf(k, k_out, (s - e - hold) / e))
+		ks.append(v)
+		sum += v * total / float(n)
+	var ds: float = total / float(n)
+	for v in ks:
+		_advance(road, v * turn / sum, ds)        # the sum of the steps is the turn asked for, whatever the rounding
+	road["k"] = k_out
+
+func _legs_apart(pts: PackedVector2Array) -> bool:
+	var every: int = int(round(10.0 / PLAN_STEP))
+	var n: int = pts.size() / every
+	var half: float = def.area_size * 0.5 - 60.0
+	for i in range(n):
+		var a: Vector2 = pts[i * every]
+		if absf(a.y - def.origin.z) > half or a.x - def.origin.x > half:
+			return false
+		for j in range(i + 4, n):
+			if a.distance_to(pts[j * every]) < minf(LEGS_APART, float(j - i) * 10.0 * 0.28):
+				return false
+	return true
 
 func _violations(pts: PackedVector2Array) -> PackedInt32Array:
 	## Corners tighter than the design speed allows - EXCLUDING the hairpin, which is built at a

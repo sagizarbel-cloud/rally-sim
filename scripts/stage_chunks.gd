@@ -47,6 +47,9 @@ var v_max := 66.0                         ## m/s the ground must stay ahead of (
 var r_solid := 0.0                        ## full detail + COLLIDER out to here
 var r_detail := 0.0                       ## full detail, mesh only
 var r_view := 0.0                         ## coarsest LOD ends here
+var r_open := 0.0                         ## ground this near is built wherever it lies, further out only in the road window.
+                                          ## r_detail, except between a hillside stage's tree walls: one chunk
+var _sight := INF                         ## hillside stages: the longest view along the road (StageHillside)
 var _tick := 1.0 / 120.0
 
 # measured, and fed straight back into the lead distance
@@ -197,9 +200,12 @@ uniform float track_depth = 0.05;    // metres a track LOOKS pressed in; light o
 uniform sampler2D gravel_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform sampler2D verge_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform sampler2D asphalt_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;   // 2.5 m
+uniform float hillside = 0.0;        // 1: a cut bank of bare earth, a ditch, and a gravel edge that wanders
 uniform float detail = 1.0;          // Tab panel "Ground detail": 0 = the plain ground from before 2026-12-28
 varying float edge_d;
 varying float mix_t;
+varying float bank;                  // 1 on the hill side of the road (StageArea.lattice_at)
+varying vec3 up_n;
 varying float line_d;                // metres from the driven line, signed (StageArea.line_offset_at)
 varying vec3 wpos;
 // Cheap value noise. Surface DETAIL with no textures: the ground is one colour per surface type,
@@ -219,6 +225,8 @@ void vertex() {
 	edge_d = UV.x;
 	mix_t = UV.y;
 	line_d = UV2.x;
+	bank = UV2.y;
+	up_n = NORMAL;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 void fragment() {
@@ -257,6 +265,18 @@ void fragment() {
 	float wood = smoothstep(forest_edge - 1.0, forest_edge + 4.0, edge_d);
 	vec3 floor_c = mix(litter_col, moss_col, smoothstep(0.35, 0.7, n_mid)) * mix(0.8, 1.15, n_fine);
 	g = mix(g, floor_c, wood * 0.85);
+	float edge = edge_d;
+	if (hillside > 0.5) {
+		// too steep for grass: bare earth in beds, with the stones of the gravel picture in it
+		float cut = 1.0 - smoothstep(0.74, 0.86, up_n.y + (n_mid - 0.5) * 0.12 + (ve.a - 0.5) * 0.12);
+		float beds = vnoise(vec2(wpos.y * 2.6 + n_mid * 2.0, (p.x + p.y) * 0.16));
+		vec3 earth = mix(vec3(0.36, 0.235, 0.125), vec3(0.47, 0.37, 0.25), beds) * mix(0.75, 1.15, n_fine);
+		earth *= 1.0 + (gr.b - 0.5) * 1.6;
+		g = mix(g, earth, cut);
+		float dd = (edge_d - 1.15 + (n_mid - 0.5) * 0.4) / 0.6;              // the ditch's damp floor
+		g = mix(g, earth * vec3(0.52, 0.55, 0.58), exp(-dd * dd) * 0.9 * bank);
+		edge += 0.22 + (vnoise(p * 0.8) - 0.5) * 1.1;
+	}
 	// --- the road ---
 	vec3 gravel = road_col * mix(0.86, 1.10, n_big) * mix(0.84, 1.12, n_fine);
 	// The two wheel tracks of the driven line: traffic sweeps the loose stones off them, so they are
@@ -277,7 +297,7 @@ void fragment() {
 	vec3 surf = mix(gravel, seal, mix_t);
 	// the grass ends in tufts and the gravel runs in between them: the higher of the two shows
 	float ragged = (ve.a - gr.a) * 0.9;
-	float t = 1.0 - smoothstep(0.0, blend_m, edge_d + (n_mid - 0.5) * 0.8 + ragged);
+	float t = 1.0 - smoothstep(0.0, blend_m, edge + (n_mid - 0.5) * 0.8 + ragged);
 	ALBEDO = mix(g, surf, t);
 	vec2 s2 = (gr2.rg - 0.5) * 1.5;
 	vec2 turned = vec2(-s2.x * 0.31 - s2.y, s2.x - s2.y * 0.31);     // back out of the turned tile
@@ -459,6 +479,8 @@ func _build_backdrop() -> void:
 			var real: float = area.def.elevation_at(c0.x + (float(i) + 0.5) * step, c0.z + (float(j) + 0.5) * step)
 			drop = maxf(drop, mid - real)
 	drop += 1.0
+	if area.hill != null:
+		_raise_hills(hs, n, c0, step)
 	var verts := PackedVector3Array(); verts.resize(n * n)
 	var norms := PackedVector3Array(); norms.resize(n * n)
 	for j in range(n):
@@ -499,6 +521,39 @@ func _build_backdrop() -> void:
 
 var _backdrop_info := {}
 
+func _raise_hills(hs: PackedFloat32Array, n: int, c0: Vector3, step: float) -> void:
+	## GREECE SHAKEDOWN's far view: the sheet goes down under the valley beside the road, and rises into mountains
+	## away from it. `hs` is changed in place. Distance to the road is counted in cells, outward from the road.
+	var ring := PackedInt32Array()
+	ring.resize(n * n)
+	ring.fill(99)
+	var front: Array = []
+	var cl = area.gen.centreline
+	var s := 0.0
+	while s <= cl.length():
+		var p: Vector3 = cl.point_at(s)["pos"]
+		var k := Vector2i(int(round((p.x - c0.x) / step)), int(round((p.z - c0.z) / step)))
+		if k.x >= 0 and k.y >= 0 and k.x < n and k.y < n and ring[k.y * n + k.x] != 0:
+			ring[k.y * n + k.x] = 0
+			front.append(k)
+		s += step * 0.4
+	while not front.is_empty():
+		var k: Vector2i = front.pop_front()
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var q: Vector2i = k + d
+			if q.x >= 0 and q.y >= 0 and q.x < n and q.y < n and ring[q.y * n + q.x] == 99:
+				ring[q.y * n + q.x] = ring[k.y * n + k.x] + 1
+				front.append(q)
+	var ridge := FastNoiseLite.new()
+	ridge.seed = int(area.def.seed) + 11
+	ridge.frequency = 0.0016
+	ridge.fractal_octaves = 4
+	for j in range(n):
+		for i in range(n):
+			var far: int = ring[j * n + i]
+			hs[j * n + i] += -22.0 if far < 3 else smoothstep(2.0, 11.0, float(far)) \
+					* (95.0 + 190.0 * ridge.get_noise_2d(c0.x + float(i) * step, c0.z + float(j) * step))
+
 func _ready() -> void:
 	var sh := Shader.new()
 	# LIVE's ground gets the car's sky occlusion too (sagi, 2026-11-23: "add it for the live shadows
@@ -525,6 +580,10 @@ func _ready() -> void:
 	_set_u("grass_col", area.grass_color)
 	_set_u("road_col", area.road_color)
 	_set_u("seal_col", area.seal_color)
+	if area.hill != null:
+		_sight = area.hill.longest_sight()
+		_set_u("hillside", 1.0)
+		_set_u("blend_m", 0.9)
 
 # ---------------------------------------------------------------- derived sizes
 
@@ -585,6 +644,7 @@ func _derive() -> void:
 	r_solid = minf(span + v_max * t_chunk * queue_depth, r_max)
 	# Beyond the solid shell the ground is scenery: no collider, and detail falls off in strides.
 	r_detail = minf(r_solid * 2.0, r_max)
+	r_open = r_detail if area.hill == null else minf(span, r_detail)
 	# (r_view used to be derived from a TRIANGLE budget for a disc of rings. Arc E bounds the far
 	# field by the chunk budget along a road window instead - see _mark_window - and r_view is now
 	# just the straight-line ceiling of that window, set below.)
@@ -604,6 +664,8 @@ func _derive() -> void:
 	# continuation arriving in front of you. Everything LEFT of the budget after that then goes into
 	# how WIDE the far field is, because a narrow band shows its own edge.
 	var disc_chunks: float = PI * (r_detail + span) * (r_detail + span) / (span * span)
+	if area.hill != null:
+		disc_chunks = 0.0                  # no disc between tree walls: near or far, all of it is road window
 	# ARC E - the budget left after the disc buys ROAD LENGTH. A window `band_chunks` wide either side
 	# covers (2 * reach + 1) chunks per chunk-span of road, so that is the price of a metre of road.
 	# Ahead gets the driving horizon (twelve seconds at the car's top speed, as before); behind gets
@@ -612,8 +674,8 @@ func _derive() -> void:
 	var reach: int = maxi(band_chunks, 1)
 	var per_m: float = float(2 * reach + 1) / span
 	var road_len: float = maxf((chunk_budget - disc_chunks) / per_m, span * 4.0)
-	road_ahead = minf(v_max * 12.0, road_len * 0.8)
-	road_behind = clampf(road_len - road_ahead, span, road_ahead * 0.25)
+	road_ahead = minf(minf(v_max * 12.0, road_len * 0.8), _sight + span)     # behind the next bend's trees nothing shows
+	road_behind = clampf(road_len - road_ahead, span, maxf(road_ahead * 0.25, span))
 	# clampf(value, MIN, MAX) returns MIN when MIN > MAX - verified: clampf(791, 7893, 2000) = 7893.
 	# So writing the area's edge as the MAX here did not bound anything once r_detail passed it; the
 	# ceiling quietly stopped applying exactly when it was needed. r_detail is now bounded above, so
@@ -702,9 +764,13 @@ func _mark_window(p: Vector3) -> void:
 		var inner: bool = ds >= -road_behind and ds <= road_ahead
 		var pri: float = ds if ds >= 0.0 else -ds * 2.0
 		var c := key_at(pos.x, pos.z)
+		# between tree walls only what stands in front of them, and behind them by a few metres, is ever seen
+		var wide: float = INF if area.hill == null else area.hill.seen_from_road(s)
 		for dz in range(-reach, reach + 1):
 			for dx in range(-reach, reach + 1):
 				var kk := Vector2i(c.x + dx, c.y + dz)
+				if wide < INF and _dist_to_chunk(kk, pos) > wide:
+					continue
 				var old: float = _win.get(kk, -2.0)
 				if inner:
 					if old < 0.0 or pri < old:
@@ -721,7 +787,7 @@ func _want_lod(k: Vector2i, d: float, have: int) -> int:
 	var l := lod_for(d, have)
 	if l == 0:
 		return 0
-	if d > r_detail:
+	if d > r_open:
 		var w: float = _win.get(k, -2.0)
 		if w == -2.0:
 			return 0
@@ -749,6 +815,8 @@ func prime(p: Vector3) -> void:
 	# is void: this changes what is resident behind its back.
 	_pq = _cell_centre(_cell_of(p))
 	_scan_valid = false
+	if r_open < r_solid:
+		_mark_window(p)
 	var r := int(ceil(r_solid / span)) + 1
 	var c := key_at(p.x, p.z)
 	var want: Array = []
@@ -756,7 +824,7 @@ func prime(p: Vector3) -> void:
 		for dx in range(-r, r + 1):
 			var k := Vector2i(c.x + dx, c.y + dz)
 			var d := _dist_to_chunk(k, p)
-			if d > r_solid or not _in_area(k):
+			if d > r_solid or not _in_area(k) or (d > r_open and not _win.has(k)):
 				continue
 			if _live.has(k) and int(_live[k]["lod"]) == 1:
 				continue          # already full detail; re-priming must not rebuild it
@@ -874,7 +942,7 @@ func _scan(q: Vector2i) -> void:
 		var dk: float = _dist_to_chunk(k, p)
 		if dk > r_view + span:
 			_drops.append(k)
-		elif dk > r_detail + span and not _win.has(k):
+		elif dk > r_open + span and not _win.has(k):
 			_drops.append(k)      # off the road window: behind the forest, or road long gone
 	var c := key_at(p.x, p.z)
 	if not _live.is_empty():
@@ -1065,7 +1133,10 @@ func _start_job(k: Vector2i, lod: int) -> void:
 	var e := PackedFloat32Array(); e.resize(ax * ax)
 	var m := PackedFloat32Array(); m.resize(ax * ax)     # D6 surface mix, 0 gravel .. 1 sealed
 	var q := PackedFloat32Array(); q.resize(ax * ax)     # metres from the driven line, signed
-	_job = {"k": k, "lod": lod, "n": n, "ax": ax, "h": h, "b": b, "e": e, "m": m, "q": q, "i": 0, "us": 0,
+	var v := PackedFloat32Array()                        # hillside stages: 1 on the bank side of the road
+	if area.hill != null:
+		v.resize(ax * ax)
+	_job = {"k": k, "lod": lod, "n": n, "ax": ax, "h": h, "b": b, "e": e, "m": m, "q": q, "v": v, "i": 0, "us": 0,
 		"gen": _bake_gen}
 
 func _build_chunk(k: Vector2i, lod: int) -> void:
@@ -1088,6 +1159,8 @@ func _step_job(budget_us: int = -1) -> void:
 	var e: PackedFloat32Array = _job["e"]
 	var m: PackedFloat32Array = _job["m"]
 	var q: PackedFloat32Array = _job["q"]
+	var v: PackedFloat32Array = _job["v"]
+	var hilly: bool = not v.is_empty()
 	var i: int = _job["i"]
 	var total: int = ax * ax
 	var base_x: int = k.x * chunk_cells
@@ -1098,6 +1171,18 @@ func _step_job(budget_us: int = -1) -> void:
 		# apron index -1 .. n, so the lattice offset is (ii - 1) * lod
 		var x: float = float(base_x + (ii - 1) * lod) * cell
 		var z: float = float(base_z + (jj - 1) * lod) * cell
+		if hilly:
+			var g: Vector3 = area.lattice_at(base_x + (ii - 1) * lod, base_z + (jj - 1) * lod)
+			h[i] = g.x
+			b[i] = g.y
+			e[i] = g.z
+			m[i] = 0.0 if g.z > 0.0 else area.road_mix_at(x, z)
+			q[i] = area.lattice_line
+			v[i] = area.lattice_bank
+			i += 1
+			if (i & 63) == 0 and Time.get_ticks_usec() - t0 >= budget_us:
+				break
+			continue
 		var s: Vector3 = area.sample_at(x, z)
 		h[i] = s.x
 		b[i] = s.y
@@ -1439,6 +1524,8 @@ func _solid_at(x: float, z: float) -> bool:
 	var k := key_at(x, z)
 	if not _in_area(k):
 		return true                       # no stage ground there to build
+	if r_open < r_solid and not _win.has(k):
+		return true                       # behind the tree wall: none is meant to be built
 	return _live.has(k) and _live[k]["col"] != null
 
 const URGENT_AHEAD_S := 1.0               ## ...and inside this, the shell job runs at urgent_budget_ms
@@ -1593,6 +1680,8 @@ func _finalise() -> void:
 	var e: PackedFloat32Array = _job["e"]
 	var m: PackedFloat32Array = _job["m"]
 	var q: PackedFloat32Array = _job["q"]
+	var v: PackedFloat32Array = _job["v"]
+	var hilly: bool = not v.is_empty()
 	var step: float = cell * float(lod)
 	var o := chunk_origin(k)
 	# Vertex positions come from the INTEGER lattice index, exactly as _step_job sampled them, not
@@ -1627,7 +1716,7 @@ func _finalise() -> void:
 				cols[idx] = Color(clampf(bao[idx], 0.3, 1.0), 0.0, 0.0, bvis[idx])
 			# the edge distance field and the D6 surface mix, both thresholded per pixel
 			uvs[idx] = Vector2(e[aj * ax + ai], m[aj * ax + ai])
-			uv2s[idx] = Vector2(q[aj * ax + ai], 0.0)
+			uv2s[idx] = Vector2(q[aj * ax + ai], v[aj * ax + ai] if hilly else 0.0)
 			# TRUE central difference at every vertex INCLUDING the border, because the apron
 			# supplies the neighbour that lives in the next chunk. Without it the edge row falls
 			# back to a one-sided difference and every seam reads as a crease under a low sun -
@@ -1683,7 +1772,7 @@ func _finalise() -> void:
 		trunks = g["trunks"]
 	var rocks := PackedVector4Array()
 	if lod == 1:
-		rocks = area.scenery.dress(mi, h, e, ax, step, o, span, bvis)
+		rocks = area.scenery.dress(mi, h, e, ax, step, o, span, bvis, v)
 
 	# Collider only where a wheel can REACH, which is r_solid - not everywhere the ground is drawn at
 	# full detail. Cooking one for every full-detail chunk put 79 heightfields in the physics world

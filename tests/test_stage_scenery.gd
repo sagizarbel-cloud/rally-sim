@@ -19,11 +19,12 @@ func _init() -> void:
 	var cl = area.gen.centreline
 	# --- boards
 	var stops: Array = w.get_node("PaceNotes").notes_of("SHAKEDOWN").filter(func(c): return bool(c.get("stop", false)))
-	ok(sc.boards.size() >= 6, "only %d boards" % sc.boards.size())
+	ok(sc.boards.size() >= 3, "only %d boards" % sc.boards.size())
 	var marked := {}
 	for b in sc.boards:
 		var next: Dictionary = stops.filter(func(c): return float(c["s0"]) > float(b["s"]))[0]
 		ok(absf(float(next["s0"]) - float(b["s"]) - float(b["m"])) < 0.01, "board %d at %.0f is not %d m from its bend" % [b["m"], b["s"], b["m"]])
+		ok(StageScenery.heavy(next), "a board for a bend that is not a hairpin, a 1 or a 2, at %.0f m" % next["s0"])
 		marked[next["s0"]] = marked.get(next["s0"], []) + [b["m"]]
 		var at: Vector3 = (b["xf"] as Transform3D).origin
 		var np: Dictionary = cl.nearest_point(at.x, at.z)

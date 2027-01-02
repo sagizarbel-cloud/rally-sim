@@ -20,6 +20,56 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2027-01-01, late (GREECE SHAKEDOWN after the first drive: new road, chase view frames, oaks)
+
+Grep words: *every turn feels the same*, *every turn is a 3 or a 4*, *hairpin feels like a 2*, *no room at the apex*, *chase view drops frames*, *45 fps*,
+*braking signs too big*, *too many braking boards*, *rocks on the cliff*, *tunnel of trees*, *branches over the road*, *trees cost fps*.
+
+- **sagi's drive verdict:** "runs very well on the cokcpit view and dash view, on all times of day, the chase view tho does drop frames to about 45fps most
+  of the time. it looks good but im not sure about the turn generation, every turn feels like a 3-4 and the hairpin feels more like a 1 or a 2".
+- **Turns.** Counted: 48 of 67 bends were a 3 or a 4, none a 1 or a 2. The generator weaves along a line with one wavelength, so it has one radius.
+  Stages with `StageDef.paced` are now planned bend by bend (`StageGen._plan_road`): passages of fast, flowing and slow bends, and four legs joined by
+  three hairpins. Now 33 bends: 3 hairpins, three 1s, five 2s, eight 3s, two 4s, seven 5s, five 6s, at 34 to 144 km/h by the co-driver's
+  speed estimate. Hairpins turn 152 to 158 degrees at 10.7 m (was one, 41 km/h). SHAKEDOWN's road is the same as before.
+- **Apex:** the gravel reaches up to 2.2 m further on the inside of a tight bend, from the sight distance a cut road is built for (`apron_at`). Bank, ditch
+  and trees stand back with it. Widening elsewhere stops at 3.4 m, or a hairpin is cut straight.
+- **Boards, both stages:** 62 % of the size, and only for a hairpin, a 1, a 2, or a bend that tightens to one. SHAKEDOWN keeps three, for its hairpin.
+- **Rocks:** on top of the bank, none in its face. **Oaks:** boughs over the road on about 45 % of the stage, 6.4 m up, from alternate sides.
+- **Chase view frames.** The tree wall's leaf pictures were full squares tested for holes all over, which also hides nothing behind them from the GPU, and
+  they were tested again for shadows. Cut along their outline now, with a solid middle and only the rim tested. Same road, same camera, software
+  renderer: the wall 580 -> 165 ms of a 2010 ms frame (-70 %), before the oaks. With the oaks the whole frame is about 30 % below the old wall with none. The dash view
+  gains the same. The view along the road is shorter too: 294 m (was 402), so 324 m is loaded and 31 to 43 ground chunks (was 48 to 54).
+  **Not measured on the M1**; the software renderer shows which part costs, not the fps.
+- Streaming (cloud): no hole and no missing road at 150 and 190 km/h.
+
+## 2027-01-01, evening (GREECE SHAKEDOWN: a second stage, narrow, walled in by trees)
+
+Grep words: *new stage*, *greece*, *narrow road*, *road too wide*, *too much background*, *trees too close*, *valley side*, *steep bank*,
+*ditch*, *LOADING when changing map*, *wrong pace notes after changing map*, *stage ends in the sky*, *dark upright line in a tree*.
+
+sagi, on the mock-up: "looks great- i think crowding the trees much closer to the road would help reduce the amount of background visible thus
+rendering less object at all times ... or making hedges/shorter trees behind the main row". So the trees hide the far ground, and what they hide
+is not built. `scripts/stage_hillside.gd`.
+
+- **Road:** 5.1 km, 3.9 m wide on the straights (SHAKEDOWN 7.5), 5.3 m in the bends, up to 8.9 m at the hairpin. Unsealed all the way.
+- **Sides:** ditch, 3 to 4 m earth bank and rising ground on the uphill side, loose lip, grass shelf and valley on the other. The sides follow the
+  landform: hill on one side for 2140 m, on the other for 1620 m, level in between. No crash barrier: the valley is a real drop.
+- **Wall:** a front row of birch, oak and pine from 1.9 m off the gravel, a hedge, then spruces and pines. 6005 solid trunks, 1227 within 3 m of the
+  gravel. Short gaps open on the valley (4 % of the stage), with plain mountain shapes behind them.
+- **Less drawn, by design:** the longest view along the road is measured from the wall (402 m), so 432 m of road is loaded and not 725 m. Chase view
+  at 800 / 1500 / 2600 / 4000 m, same car: **277-292 draw calls against SHAKEDOWN's 435-474 (-37 %), 255k-295k triangles against 440k-566k (-45 %)**,
+  48-54 ground chunks against 148-163. The ground grid is finer (0.94 m) so that the ditch shows. **M1 frame time not measured**; many overlapping leaf
+  pictures can cost the GPU more than the triangle count says.
+- **Streaming (cloud):** 150 and 190 km/h without a hole or a missing piece of road; 1.4 and 1.8 ms a tick, SHAKEDOWN 1.2 at 150. Past 20 m from the road
+  only every fourth ground point is computed, the rest blended (40-80 -> 16-26 us a point).
+- **Two stages, one StageArea:** `load_stage()` swaps them in place (3.3 to 3.7 s in the cloud, "LOADING" shown). Pace notes, timing and the Tab stage sliders
+  follow. SHAKEDOWN's road, ground, trees and boards hash the same as before.
+- **Trees as crossed pictures:** one seen end-on is a dark upright line, so a card thins out as it turns end-on (`thin` in `PLANT_SHADER`, wall only).
+  The wall never fades or grows in with distance; only the grass does, leaf by leaf, out to 110 m.
+- Found on the way: the hill's outer end stood in the sky seen from across the valley (the ground now falls again behind a crest); a 6 cm
+  step at the gravel's edge where the ditch began (both shapes now start from the gravel's own height).
+- Not judged yet: grip, pace and whether the trees are too close. That is sagi's drive.
+
 ## 2027-01-01, night (SHAKEDOWN's small trees: real shapes, no more growing out of the ground)
 
 Grep words: *trees pop up*, *trees grow out of the ground*, *small trees look flat*, *small trees out of place*, *bush looks like a green boulder*,

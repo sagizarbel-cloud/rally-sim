@@ -15,7 +15,8 @@ var stage   # RallyStage (for get_spawn_for on toggle)
 # D3: SHAKEDOWN is the generated point-to-point stage - the first ROUTE in a project that until now
 # had only closed circuits, and the first thing to actually exercise D2's open-road timing path
 # (start once, splits in order, finish TERMINATES the run). The three circuits keep their canon.
-const NAMES := ["DIRT CIRCLE", "RALLY LOOP", "ASPHALT RING", "SHAKEDOWN"]
+const NAMES := ["DIRT CIRCLE", "RALLY LOOP", "ASPHALT RING", "SHAKEDOWN", "GREECE SHAKEDOWN"]
+const FIRST_STAGE := 3                                 # from here on the entries share one StageArea: one is loaded at a time
 const SECTORS := 3                                     # M10: split each run into 3 sectors
 
 # D2: how far off a circuit's centreline you can be and still be considered ON it. This replaces
@@ -25,12 +26,12 @@ const SECTORS := 3                                     # M10: split each run int
 # just a sanity bound. The values are the legacy bands restated as a corridor half-width
 # ((RMAX-RMIN)/2 per circuit), so a lap that timed before still times now.
 # D3 replaces this with the stage's own corridor width.
-const LAT_MAX := [42.0, 75.0, 55.0, 30.0]
+const LAT_MAX := [42.0, 75.0, 55.0, 30.0, 30.0]
 
 var centrelines: Array = []                            # one Centreline per entry, set by world.gd
 var area                                               # D3: StageArea for the generated stage
 
-const MAP_FLAGS := {"dirt-circle": 0, "rally-loop": 1, "asphalt-ring": 2, "shakedown": 3}   # launch option: -- --map=shakedown
+const MAP_FLAGS := {"dirt-circle": 0, "rally-loop": 1, "asphalt-ring": 2, "shakedown": 3, "greece-shakedown": 4}   # launch option: -- --map=shakedown
 var _active := 1                                       # matches the startup spawn (the RALLY LOOP)
 var _boot_map := -1                                    # from --map=, applied once the ghost mesh is posed
 
@@ -124,6 +125,14 @@ func _physics_process(delta: float) -> void:
 		return
 	var cp: Vector3 = car.global_position
 
+	if _load >= 0:
+		if _load_in <= 0:
+			var which := _load
+			_load = -1
+			_active = which
+			area.load_stage(NAMES[which])                # world.gd re-points everything on `regenerated`
+			_switch_circuit(which)
+		return
 	if _boot_map >= 0 and _ghost != null:
 		_switch_circuit(_boot_map)
 		_boot_map = -1
@@ -188,6 +197,11 @@ func _physics_process(delta: float) -> void:
 
 # ---------------------------------------------------------------- arc-length triggers (D2)
 
+func _process(_delta: float) -> void:
+	if _load >= 0:
+		_load_in -= 1                                  # drawn frames, so the message really was on the screen
+		_show_msg()
+
 func build_triggers() -> void:
 	## Split positions are the arc lengths at the OLD theta-thirds, not equal thirds of the total.
 	## That distinction is the whole reason sector times survive the rewrite: arc length is not
@@ -196,11 +210,14 @@ func build_triggers() -> void:
 	_trig.clear()
 	for i in range(centrelines.size()):
 		var cl: Centreline = centrelines[i]
+		if cl == null:                                     # a stage that is not loaded
+			_trig.append([0.0, 0.0, 0.0, 0.0])
+			continue
 		# A generated stage is TIMED between its gates, not end to end: the run-up before the start
 		# line and the runoff past the finish are road you drive but not road you are scored on.
 		var s0 := 0.0
 		var s1 := cl.length()
-		if not cl.is_loop() and area != null and i == 3:
+		if not cl.is_loop() and area != null and i >= FIRST_STAGE:
 			s0 = float(area.gen.timed_start_s)
 			s1 = float(area.gen.timed_end_s)
 		var t: Array = [s0]
@@ -303,10 +320,22 @@ func _begin_run() -> void:
 	_sector_start_t = 0.0
 	_clear_cur()
 
+var _load := -1                                        # a stage to load...
+var _load_in := 0                                      # ...once its name has been on the screen for this many frames
+
 func _switch_circuit(which: int) -> void:
+	if which >= FIRST_STAGE and area != null and area.def.name != NAMES[which]:
+		# Building a stage takes a moment in which nothing is drawn, so say so first.
+		_load = which
+		_load_in = 3
+		_flash = 30.0
+		_flash_text = "LOADING " + NAMES[which]
+		_flash_color = Color(1.0, 0.9, 0.4)
+		return
+	_load = -1
 	_active = which
 	if car != null:
-		if which == 3 and area != null:
+		if which >= FIRST_STAGE and area != null:
 			car.spawn_transform = area.spawn_transform()   # generated stage: on its start line
 		elif stage != null:
 			car.spawn_transform = stage.get_spawn_for(which)   # so [R] also respawns on this circuit

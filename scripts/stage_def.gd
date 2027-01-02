@@ -13,6 +13,32 @@ class_name StageDef
 
 var seed: int = 20260828                  ## the whole stage derives from this; change it, change everything
 var name: String = "SHAKEDOWN"
+var hillside: bool = false                ## the road is cut into a slope, bank one side and valley the other, with a wall
+                                          ## of trees along it: scripts/stage_hillside.gd
+var paced: bool = false                   ## the road is planned bend by bend (StageGen._plan_road) instead of weaving along a line
+var grass_color := Color(0.40, 0.42, 0.25)
+var road_color := Color(0.58, 0.51, 0.39)
+
+static func named(stage: String) -> StageDef:
+	## The stages of the [B] list, by the names time_trial.gd shows.
+	var d := StageDef.new()
+	if stage == "GREECE SHAKEDOWN":
+		# sagi, 2027-01-01: "the road is thinner and goes a little wider at corners", "about half as the current one",
+		# "a valley on one side and steep bank on the other", trees "much closer to the gravel".
+		d.name = stage
+		d.seed = 20270101
+		d.hillside = true
+		d.paced = true                    # "every turn feels like a 3-4 ... i would like more dynamic pace"
+		d.width_m = 3.9
+		d.width_var = 0.10
+		d.design_vehicle_wheelbase = 11.0 # the same widening law for a longer truck: +1.7 m at R 36, +4.4 m at the hairpin
+		d.widening_max_m = 3.4            # "the hairpin feels more like a 1 or a 2": a wide one is cut straight
+		d.elevation_character = 1.0
+		d.sealed_spacing_m = 1.0e9        # gravel from end to end
+		d.cell_size_m = 0.9375            # a 4 m road and its ditch need finer ground than a 7.5 m one...
+		d.grass_color = Color(0.43, 0.43, 0.24)
+		d.road_color = Color(0.66, 0.60, 0.49)
+	return d                              # ...and the chunks stay 32 cells, so they are 30 m instead of 45
 
 # --- shape -------------------------------------------------------------------------------------
 # Target TIMED length (start gate to finish gate; the run-up and runoff are extra). Defaulted to
@@ -85,6 +111,8 @@ var hairpin_design_speed_kmh: float = 20.0
 # up them. At 8 m and the hairpin's 13.7 m radius that is +2.34 m of road; through the ordinary
 # 36 m weave it is +0.89 m. Derived, not decorative.
 var design_vehicle_wheelbase: float = 8.0
+
+var widening_max_m: float = 1.0e9         ## ...and no more than this, so that a hairpin stays a hairpin
 
 var superelevation: float = 0.07          ## e, the banking the road is built with (7% is a normal max)
 var side_friction: float = 0.16           ## f, the side-friction factor a road is designed against
@@ -224,7 +252,7 @@ func hairpin_radius_m() -> float:
 func curve_widening_m(curvature: float) -> float:
 	## Off-tracking widening W = L^2/(2R) = L^2*k/2, total across the carriageway.
 	var l := maxf(design_vehicle_wheelbase, 0.0)
-	return l * l * absf(curvature) * 0.5
+	return minf(l * l * absf(curvature) * 0.5, widening_max_m)
 
 func max_vertical_curvature() -> float:
 	var v := maxf(design_speed_kmh, 5.0) / 3.6      # m/s
@@ -236,6 +264,7 @@ func max_curvature() -> float:
 func duplicate_def() -> StageDef:
 	var d := StageDef.new()
 	d.seed = seed; d.name = name
+	d.hillside = hillside; d.paced = paced; d.grass_color = grass_color; d.road_color = road_color
 	d.length_m = length_m; d.sinuosity = sinuosity
 	d.elevation_character = elevation_character
 	d.width_m = width_m; d.width_var = width_var
@@ -245,6 +274,7 @@ func duplicate_def() -> StageDef:
 	d.superelevation = superelevation; d.side_friction = side_friction
 	d.hairpin_design_speed_kmh = hairpin_design_speed_kmh
 	d.design_vehicle_wheelbase = design_vehicle_wheelbase
+	d.widening_max_m = widening_max_m
 	d.max_grade = max_grade
 	d.vertical_comfort_accel = vertical_comfort_accel
 	d.surface = surface
