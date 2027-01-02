@@ -69,6 +69,7 @@ func _ready() -> void:
 	_stage_area = _build_stage_area(stage)        # D3: the generated SHAKEDOWN stage, its own area
 	_circuit_cls.append(null)                     # SHAKEDOWN and GREECE SHAKEDOWN: whichever is loaded
 	_circuit_cls.append(null)
+	_circuit_cls.append(null)
 	_list_stage()
 	var rr: Node = load("res://scripts/road_reset.gd").new()   # off a stage by > 12 m: back on the road
 	rr.name = "RoadReset"
@@ -207,7 +208,7 @@ func _build_stage_area(stage) -> StageArea:
 	## untouched; this is purely additive. The ground map takes it as an extra LAYER, which is why
 	## nothing in stage.gd, sound.gd, effects.gd, roughness.gd or wear.gd needed changing for the
 	## car to grip, sound and throw dust correctly on a road none of them knew about.
-	var sdef := StageDef.named("GREECE SHAKEDOWN" if OS.get_cmdline_user_args().has("--map=greece-shakedown") else "SHAKEDOWN")
+	var sdef := StageDef.named("SNOW SHAKEDOWN" if OS.get_cmdline_user_args().has("--map=snow-shakedown") else "GREECE SHAKEDOWN" if OS.get_cmdline_user_args().has("--map=greece-shakedown") else "SHAKEDOWN")
 	var g := StageGen.new(sdef)
 	g.generate()
 	var area := StageArea.new()

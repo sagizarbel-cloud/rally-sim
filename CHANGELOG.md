@@ -20,6 +20,10 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2027-01-02 SNOW SHAKEDOWN
+
+- Part 1. Same route and width as SHAKEDOWN. No hidden hard berm under the soft verge. Estimated 35 mm driven, 200 mm fresh, 540 mm bank. Seeded hollows and existing traffic set local depth. Drive verdict pending.
+
 ## 2027-01-02 (the road no longer launches the car or stops it dead, both shakedown stages)
 
 Grep words: *launches the car in the air*, *stops completely for no reason*, *tires clip the road*, *invisible kerb*, *hits nothing and stops*, *rolls on a smooth road*,

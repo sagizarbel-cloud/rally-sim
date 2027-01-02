@@ -132,11 +132,17 @@ func _init(a) -> void:
 	if cl != null:
 		_ends = [cl.point_at(0.0)["pos"], cl.point_at(cl.length())["pos"]]
 	var sh := Shader.new()
-	sh.code = FOREST_SHADER
+	var forest := FOREST_SHADER
+	if area.def.snow:
+		forest = forest.replace("ROUGHNESS = 0.92;", """
+	float snow = smoothstep(-0.08,0.44,(INV_VIEW_MATRIX*vec4(NORMAL,0.0)).y) * smoothstep(0.08,0.24,crown);
+	ALBEDO = mix(ALBEDO*vec3(0.62,0.72,0.8),vec3(0.65,0.73,0.82),snow);
+	ROUGHNESS = 0.92;""").replace("through_light * (toward", "through_light * (1.0-snow) * (toward")
+	sh.code = forest
 	_mat = ShaderMaterial.new()
 	_mat.shader = sh
 	var shb := Shader.new()
-	shb.code = FOREST_SHADER.replace("uniform float sway", "varying float ivis;\nvarying float iself;\nuniform float sway").replace("void vertex() {", "void vertex() {\n\tivis = INSTANCE_CUSTOM.r;\n\tiself = smoothstep(0.25, 0.85, length(VERTEX.xz) / max(0.17 * (1.0 - VERTEX.y * 0.92), 0.01));") + BAKED_LIGHT
+	shb.code = forest.replace("uniform float sway", "varying float ivis;\nvarying float iself;\nuniform float sway").replace("void vertex() {", "void vertex() {\n\tivis = INSTANCE_CUSTOM.r;\n\tiself = smoothstep(0.25, 0.85, length(VERTEX.xz) / max(0.17 * (1.0 - VERTEX.y * 0.92), 0.01));") + BAKED_LIGHT
 	mat_baked = ShaderMaterial.new()
 	mat_baked.shader = shb
 	mesh_near = _spruce_mesh(8, 7, true)

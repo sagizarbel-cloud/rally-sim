@@ -21,9 +21,9 @@ class_name GroundMap
 
 ## The four surfaces. PATCH is the centre reactive-dirt skid-pad: it grips as dirt but terrain.gd
 ## owns real geometry there, which is why it is a surface in its own right rather than DIRT.
-enum Surface { GRASS, DIRT, ASPHALT, PATCH }
+enum Surface { GRASS, DIRT, ASPHALT, PATCH, SNOW }
 
-const SURFACE_NAMES: Array[StringName] = [&"grass", &"dirt", &"asphalt", &"dirt"]
+const SURFACE_NAMES: Array[StringName] = [&"grass", &"dirt", &"asphalt", &"dirt", &"snow"]
 
 var stage                        # RallyStage - owns the geometry every layer is a function of
 
@@ -92,6 +92,9 @@ func _resolve_area(a, x: float, z: float) -> void:
 	# grip, audio, dust, roughness - having to learn what a tunnel is.
 	if a.has_method("surface_at"):
 		_pure(int(a.surface_at(x, z)))
+		return
+	if a is StageArea and a.snow != null:
+		_pure(Surface.SNOW)
 		return
 	if not a.on_road(x, z):
 		_pure(Surface.GRASS)
@@ -176,6 +179,8 @@ func _line_gain(x: float, z: float) -> float:
 	## stones away. Exactly 1.0 on the legacy map, whose own worn line is wear.gd's.
 	for a in areas:
 		if a.in_area(x, z):
+			if _ra == Surface.SNOW:
+				return a.snow.grip(Vector2(x,z))
 			return float(a.line_gain_at(x, z)) if a.has_method("line_gain_at") else 1.0
 	return 1.0
 
@@ -226,7 +231,7 @@ func _grip_for(s: int) -> float:
 	# PATCH grips as dirt: the centre skid-pad has always returned dirt_grip, and terrain.gd's
 	# ruts are what make it feel different, not a separate coefficient.
 	match s:
-		Surface.ASPHALT:
+		Surface.ASPHALT, Surface.SNOW:
 			return float(stage.asphalt_grip)
 		Surface.DIRT, Surface.PATCH:
 			return float(stage.dirt_grip)

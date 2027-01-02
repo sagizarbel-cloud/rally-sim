@@ -13,6 +13,7 @@ class_name StageDef
 
 var seed: int = 20260828                  ## the whole stage derives from this; change it, change everything
 var name: String = "SHAKEDOWN"
+var snow := false
 var hillside: bool = false                ## the road is cut into a slope, bank one side and valley the other, with a wall
                                           ## of trees along it: scripts/stage_hillside.gd
 var paced: bool = false                   ## the road is planned bend by bend (StageGen._plan_road) instead of weaving along a line
@@ -22,6 +23,11 @@ var road_color := Color(0.58, 0.51, 0.39)
 static func named(stage: String) -> StageDef:
 	## The stages of the [B] list, by the names time_trial.gd shows.
 	var d := StageDef.new()
+	if stage == "SNOW SHAKEDOWN":
+		d.name = stage
+		d.snow = true
+		d.grass_color = Color(0.84,0.88,0.94)
+		d.road_color = Color(0.87,0.9,0.94)
 	if stage == "GREECE SHAKEDOWN":
 		# sagi, 2027-01-01: "the road is thinner and goes a little wider at corners", "about half as the current one",
 		# "a valley on one side and steep bank on the other", trees "much closer to the gravel".
@@ -264,6 +270,7 @@ func max_curvature() -> float:
 func duplicate_def() -> StageDef:
 	var d := StageDef.new()
 	d.seed = seed; d.name = name
+	d.snow = snow
 	d.hillside = hillside; d.paced = paced; d.grass_color = grass_color; d.road_color = road_color
 	d.length_m = length_m; d.sinuosity = sinuosity
 	d.elevation_character = elevation_character

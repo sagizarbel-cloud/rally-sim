@@ -31,6 +31,8 @@ in its own area well clear of the legacy map, which stays untouched as the calib
 one side, a valley on the other, and a wall of trees at its edge. The two stages share one `StageArea`, and only
 ONE is loaded at a time (`StageArea.load_stage`). Plain "SHAKEDOWN" always means the first one.
 
+**SNOW SHAKEDOWN** is the sixth [B] stage entry. It shares SHAKEDOWN’s route and adds a soft snow layer.
+
 ## Conventions
 - **Functions over constants**: improve realism/fun via physical functions, not by tuning magic-number constants. Always prefer a physical model, and say so.
 - Expose new tunables as `@export` vars; add sliders to `tuning_panel.gd` (Tab in-game) when useful.

@@ -175,6 +175,15 @@ const WORKS_BLUE := Color(0.01, 0.30, 0.60)   # the works cars' darker blue, und
 # ARC E: the far field is a ROAD WINDOW this many chunks either side of the road, made safe by the
 # roadside forest that hides everything behind it. See StageChunks._mark_window.
 @export var stage_band_chunks := 2.0     # STAGE: road window half-width, whole chunks (45 m each)
+# Winter estimates. Depths in metres, grip relative to dry asphalt.
+@export var snow_road := 0.035
+@export var snow_fresh := 0.2
+@export var snow_bank := 0.54
+@export var snow_packed := 0.45
+@export var snow_ice := 0.3
+@export var snow_loose := 0.35
+@export var snow_stiffness := 1.0
+@export var snow_fall := -1.0
 @export var stage_track_grip := 0.25     # STAGE: extra grip in SHAKEDOWN's two worn wheel tracks (share)
 @export var stage_forest := true         # STAGE: roadside spruces on SHAKEDOWN (applies on rebuild)
 @export var stage_plants := true         # STAGE: grass, ferns and flowers along SHAKEDOWN's road

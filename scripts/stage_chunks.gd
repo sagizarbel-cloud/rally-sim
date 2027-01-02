@@ -558,12 +558,15 @@ func _ready() -> void:
 	var sh := Shader.new()
 	# LIVE's ground gets the car's sky occlusion too (sagi, 2026-11-23: "add it for the live shadows
 	# too"); its sun shadow comes from the shadow map, so only car_ao is used here.
-	sh.code = EDGE_SHADER.replace("void fragment() {", CAR_GLSL + "void fragment() {") \
+	var ground := EDGE_SHADER
+	if area.snow != null:
+		ground = ground.left(ground.find("void vertex()")) + preload("res://shaders/snow.gdshaderinc").code
+	sh.code = ground.replace("void fragment() {", CAR_GLSL + "void fragment() {") \
 			.replace("\tSPECULAR = 0.35;\n}", "\tSPECULAR = 0.35;\n\tAO = car_ao(wpos);\n\tAO_LIGHT_AFFECT = 0.0;\n}")
 	_mat = ShaderMaterial.new()
 	_mat.shader = sh
 	var shb := Shader.new()
-	shb.code = EDGE_SHADER.replace("varying vec3 wpos;", "varying vec3 wpos;\nvarying float sunvis;\nvarying float bao;") \
+	shb.code = ground.replace("varying vec3 wpos;", "varying vec3 wpos;\nvarying float sunvis;\nvarying float bao;") \
 			.replace("\tmix_t = UV.y;", "\tmix_t = UV.y;\n\tsunvis = COLOR.a;\n\tbao = COLOR.r;") \
 			.replace("\tSPECULAR = 0.35;\n}", "\tSPECULAR = 0.35;\n\tAO = bao * car_ao(wpos);\n\tAO_LIGHT_AFFECT = 0.0;\n}") \
 			.replace("void fragment() {", CAR_GLSL + "void fragment() {") \
@@ -1191,7 +1194,9 @@ func _step_job(budget_us: int = -1) -> void:
 		# nearest_point search and StageArea memoises it per position, so asking for the surface mix
 		# here costs a float compare. Asking anywhere else would pay the 11.4 us search twice.
 		m[i] = area.road_mix_at(x, z)
-		q[i] = area.line_offset_at(x, z)         # free for the same reason
+		q[i] = area.line_offset_at(x, z)
+		if area.snow != null:
+			area.snow.vertex(x,z,s.z,q[i])
 		i += 1
 		if (i & 63) == 0 and Time.get_ticks_usec() - t0 >= budget_us:
 			break
@@ -1789,6 +1794,10 @@ func _finalise() -> void:
 			# the edge distance field and the D6 surface mix, both thresholded per pixel
 			uvs[idx] = Vector2(e[aj * ax + ai], m[aj * ax + ai])
 			uv2s[idx] = Vector2(q[aj * ax + ai], v[aj * ax + ai] if hilly else 0.0)
+			if area.snow != null:
+				var snow: Vector4 = area.snow.grid[Vector2i(bx+i*lod,bz+j*lod)]
+				uvs[idx] = Vector2(snow.x,snow.y)
+				uv2s[idx] = Vector2(snow.z,snow.w)
 			# TRUE central difference at every vertex INCLUDING the border, because the apron
 			# supplies the neighbour that lives in the next chunk. Without it the edge row falls
 			# back to a one-sided difference and every seam reads as a crease under a low sun -
