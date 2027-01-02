@@ -178,6 +178,7 @@ const WORKS_BLUE := Color(0.01, 0.30, 0.60)   # the works cars' darker blue, und
 # Winter estimates. Depths in metres, grip relative to dry asphalt.
 @export var snow_tread := 0.205 # m, winter tyre estimate
 @export var snow_modulus := 175000.0 # Pa at full compression, estimate
+@export var snow_yield := 3200.0 # Pa, estimated bank yield stress
 @export var snow_crush := 8500.0 # Pa, mean work pressure estimate
 @export var snow_density := 220.0 # kg/m³, settled loose snow estimate
 @export var snow_road := 0.035
@@ -1987,6 +1988,8 @@ func _physics_process(delta: float) -> void:
 		else:
 			w.sgrip = 1.0
 	_sgrip_live = true
+	if snow != null:
+		snow.plough(self,delta)
 
 	# anti-roll bars transfer load across each axle, then apply the roll-balanced vertical load
 	_apply_arb(0, 1, _arb_f)         # front pair (wheels FL, FR)

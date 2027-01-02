@@ -54,6 +54,7 @@ Previous test branch `claude/project-thread-iwtq8q` (WRC97 v6 as the default car
 | Both at once: WRC97 v6 on SHAKEDOWN | `"$G" --path ~/rally-sim -- --map=shakedown --car=v6` |
 | WRC97 v6 in a given livery | `"$G" --path ~/rally-sim -- --car=v6 --livery=555` (or `works` = 1998 Monte Carlo, the default; `plain` = no stickers) |
 | Check the code compiles (prints nothing when fine) | `./check.sh` |
+| Test SNOW SHAKEDOWN (add `--banks-only` after the map to skip full drives) | `"$G" --headless --path ~/rally-snow --fixed-fps 120 --script res://tests/test_snow_shakedown.gd -- --map=snow-shakedown` |
 | Test the pace notes on roads of known shape (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_pace_notes.gd` |
 | Test the WRC97's weight, wing and tyre heat (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_handling.gd` |
 | Test that every car lands on its roof and sides (prints PASS) | `"$G" --headless --path ~/rally-sim --fixed-fps 120 --script res://tests/test_car_collision.gd` |

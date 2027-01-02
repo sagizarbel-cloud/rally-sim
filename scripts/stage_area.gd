@@ -301,7 +301,7 @@ func sample_at(x: float, z: float) -> Vector3:
 	var lat: float = absf(float(np["lateral"]))
 	var half: float = _half_at(np)
 	var blend: float = 1.0 - smoothstep(half, half + 2.0, lat)
-	if hill == null and lat >= half + shoulder:
+	if hill == null and lat >= half + (14.0 if snow != null else shoulder):
 		return Vector3(base, blend, lat - half)
 	var s: float = float(np["s"])
 	var road: Dictionary = gen.centreline.point_at(s)
@@ -336,7 +336,9 @@ func sample_at(x: float, z: float) -> Vector3:
 	# INSIDE of every corner, against what this comment says it is for. Nothing else could see it:
 	# the berm was there, it was the right height, and it was on the wrong side.
 	if snow != null:
-		return Vector3(h, blend, lat-half)
+		# Extend the cut beneath the bank. The old 6 m tie-in to the hillside
+		# could put a 30% hard ramp right under a soft shoulder.
+		return Vector3(lerpf(road_y+bank,base,smoothstep(7,14,lat-half)),blend,lat-half)
 	var outside: float = 1.0 if signed * k > 0.0 else 0.0
 	var bh: float = berm_height * (1.0 + berm_corner_gain * outside * clampf(absf(k) / maxf(def.max_curvature(), 1e-5), 0.0, 1.0))
 	var bd: float = lat - half - berm_pos

@@ -243,3 +243,92 @@ func wheel(car,w,p: Vector2,dt: float) -> float:
 		var f := (-dir*drag+side*clampf(wall,-180,180))*smoothstep(0,1.5,speed)
 		resist(car,Vector3(f.x,0,f.y),w.contact_point-car.global_position)
 	return w.snow_height
+
+var body_flow := 0.0
+var spray_origin := Vector3.ZERO
+
+# Project the bumper and leading sill onto travel. Each face feels the
+# momentum flux through its own submerged section, at its centre of pressure.
+func plough(car,dt: float):
+	body_flow = 0
+	spray_origin = Vector3.ZERO
+	var vel: Vector3 = car.linear_velocity
+	var speed := Vector2(vel.x,vel.z).length()
+	if speed < 0.05 or car.global_basis.y.y < 0.5:
+		return
+	var right := Vector2(car.global_basis.x.x,car.global_basis.x.z).normalized()
+	var front := Vector2(right.y,-right.x)
+	var p := Vector2(car.global_position.x,car.global_position.z)
+	var half: Vector3 = car.body_size*0.5
+	var ride := 0.0
+	var contacts := 0
+	for w in car.get_wheels():
+		if w.contact:
+			ride += car.global_position.y-w.contact_point.y+w.snow_height
+			contacts += 1
+	if contacts == 0:
+		return
+	var clearance := maxf(0.08,ride/contacts-half.y)
+	var travel := Vector2(vel.x,vel.z)
+	var nose := front*signf(travel.dot(front))
+	var side := right*signf(travel.dot(right))
+	_face(car,p,nose,right,half.z,half.x,travel,clearance,dt,true)
+	_face(car,p,side,front,half.x,half.z,travel,clearance+0.035,dt,false)
+	if body_flow > 0:
+		spray_origin /= body_flow
+
+func _face(car,p: Vector2,n: Vector2,axis: Vector2,reach: float,half: float,vel: Vector2,h: float,dt: float,bumper: bool):
+	var speed := vel.dot(n)
+	if speed < 0.04:
+		return
+	var count := 8 if bumper else 16
+	var width := 2*half/count
+	var pressure: float = car.snow_stiffness*(car.snow_yield+0.5*car.snow_density*speed*speed)
+	var steps := ceili(speed*dt/DX)
+	var samples := ceili(width/DX)
+	var area_sum := 0.0
+	var moment := Vector2.ZERO
+	for i in count:
+		var x := width*(i+0.5)-half
+		var off := n*reach+axis*x
+		var at := p+off
+		var floor_h := h
+		if bumper and absf(x) < half*0.44:
+			floor_h -= 0.025 # sump below bumper, estimated 25 mm
+		var base := depth(profile(at))
+		var bite := base+change(at)-floor_h
+		if bite <= 0:
+			continue
+		area_sum += width*bite
+		moment += off*width*bite
+		var cut := 0.0
+		for j in steps:
+			var row := at-vel*(dt*j/steps)
+			for col in samples:
+				var q := row+axis*width*((col+0.5)/samples-0.5)
+				var dh := maxf(0,base+change(q)-floor_h)
+				if dh > 0:
+					change(q,-dh)
+					cut += dh
+		if cut == 0:
+			continue
+		# Half the bulk volume collapses. Spread the remainder in a fan
+		# outside the body, never into the next bumper sample.
+		var out := axis*signf(x) if bumper else n
+		var lip := p+off+(out*(half-absf(x)) if bumper else Vector2.ZERO)
+		var grains := maxi(4,ceili(cut/0.22))
+		for j in grains:
+			var t := (j+0.5)/grains
+			var target := lip+out*(0.18+t*0.86)-vel*dt*fmod(t*4.0,1.0)
+			change(target,cut*0.5/grains)
+			piled += 0.5*cut*DX*DX/grains
+		var volume := cut*DX*DX
+		removed += volume
+		packed += volume*0.5
+		body_flow += volume/dt
+		flow += volume
+		spray_origin += (car.global_position+Vector3(off.x,0,off.y))*(volume/dt)
+	if area_sum > 0:
+		moment /= area_sum
+		var drag := -n*pressure*area_sum*smoothstep(0,2,speed)
+		resist(car,Vector3(drag.x,0,drag.y),Vector3(moment.x,0,moment.y))
