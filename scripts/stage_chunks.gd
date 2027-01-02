@@ -577,7 +577,7 @@ func _ready() -> void:
 	if area.snow != null:
 		# Filmic shoulder on bright headlamp pools. Keep blue ambient in
 		# the shadows while the near-white diffuse snow reflects warm bulbs.
-		shb.code = shb.code.replace("a = ATTENUATION;", "a = ATTENUATION; if (!LIGHT_IS_DIRECTIONAL) { a /= 1.0 + 0.27*a*LIGHT_COLOR.r; }")
+		shb.code = shb.code.replace("a = ATTENUATION;", "a = ATTENUATION; if (!LIGHT_IS_DIRECTIONAL) { a /= 1.0 + 1.5*a*LIGHT_COLOR.r; }")
 	_mat_baked = ShaderMaterial.new()
 	_mat_baked.shader = shb
 	sun_cache = SunCache.new()

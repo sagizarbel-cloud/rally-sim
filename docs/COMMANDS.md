@@ -37,7 +37,7 @@ Paste that line once per Terminal window, or type the full path each time.
 | Bring them back | `git stash pop` (`git stash list` shows what's parked) |
 | `git pull` says "local changes would be overwritten": park them, then pull again | `git stash push -m "before pull" && git pull` |
 
-For SNOW SHAKEDOWN use branch `astra/snow-shakedown` in `~/rally-snow`. Run `"$G" --headless --path ~/rally-snow --import` once. Tab has driven, fresh and bank depths (m), three studded grip shares, bank stiffness and snowfall (-1 automatic, 0 off). R restores unworked snow.
+For SNOW SHAKEDOWN use `~/rally-snow` (Astra's work folder). Get the newest version with `cd ~/rally-snow && git fetch origin && git checkout --detach origin/claude/project-thread-290zhk`. Run `"$G" --headless --path ~/rally-snow --import` once. Tab has driven, fresh and bank depths (m), three studded grip shares, bank stiffness and snowfall (-1 automatic, 0 off). R restores unworked snow.
 
 Previous test branch `claude/project-thread-iwtq8q` (WRC97 v6 as the default car, with SHAKEDOWN's scenery and its new small trees; run the import once first). Once it is merged, play `main`.
 

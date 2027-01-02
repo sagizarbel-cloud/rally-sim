@@ -14,8 +14,8 @@ func emitter(haze: bool, body: bool) -> GPUParticles3D:
 	var node := GPUParticles3D.new()
 	node.name = "SnowPowder" if haze else "SnowSpray"
 	node.local_coords = false
-	node.lifetime = 1.65 if haze else 0.67
-	node.amount = (46 if haze else 145)*(2 if body else 1)
+	node.lifetime = 2.2 if haze else 0.85
+	node.amount = (90 if haze else 260)*(2 if body else 1)
 	node.amount_ratio = 0
 	node.fixed_fps = 0
 	node.visibility_aabb = AABB(Vector3(-75,-5,-75),Vector3(150,15,150))
@@ -25,10 +25,20 @@ func emitter(haze: bool, body: bool) -> GPUParticles3D:
 	pm.spread = 38
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	pm.emission_box_extents = Vector3(0.36 if body else 0.095,0.04,0.08)
-	pm.scale_min = 0.6 if haze else 0.025
-	pm.scale_max = 1.45 if haze else 0.14
+	pm.scale_min = 1.1 if haze else 0.03
+	pm.scale_max = 2.6 if haze else 0.12
+	if haze:
+		# A snow cloud leaves the tyre compact and opens as it slows down.
+		pm.damping_min = 1.2
+		pm.damping_max = 2.4
+		var grow := Curve.new()
+		grow.add_point(Vector2(0,0.28))
+		grow.add_point(Vector2(0.35,0.75))
+		grow.add_point(Vector2(1,1))
+		pm.scale_curve = CurveTexture.new()
+		pm.scale_curve.curve = grow
 	var gradient := Gradient.new()
-	var white := Color(0.86,0.91,1,0.11 if haze else 0.9)
+	var white := Color(0.90,0.94,1,0.42 if haze else 0.95)
 	gradient.colors = PackedColorArray([white,white,Color(white,0)])
 	gradient.offsets = PackedFloat32Array([0,0.19 if haze else 0.63,1])
 	pm.color_ramp = GradientTexture1D.new()
@@ -49,19 +59,31 @@ func emitter(haze: bool, body: bool) -> GPUParticles3D:
 	mat.albedo_texture = tex
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE if haze else Vector2(1.0,0.65)
-	quad.material = mat
-	node.draw_pass_1 = quad
+	# Light a clump like the snow it came from. A billboard's own normal
+	# faces the camera, which turned flying snow into grey dots at noon.
+	var arrays := quad.get_mesh_arrays()
+	var normals := PackedVector3Array()
+	normals.resize(4)
+	normals.fill(Vector3(0,0.92,0.39))
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	mesh.surface_set_material(0,mat)
+	node.draw_pass_1 = mesh
 	add_child(node)
 	return node
 
 func throw_snow(car, snow, delta: float):
 	var wheels: Array = car.get_wheels()
 	var speed: float = car.linear_velocity.length()
+	var span: float = maxf(snow.thrown_time,0.001)
+	# Thrown snow leaves with part of the car's own motion.
+	var carry: Vector3 = car.linear_velocity*0.34
 	for i in 5:
 		var body := i == 4
 		var w = null if body else wheels[i]
-		var rate: float = snow.body_flow if body else (w.snow_flow if w.contact else 0.0)
-		var at: Vector3 = snow.spray_origin if body else w.contact_point+Vector3.UP*0.08
+		var rate: float = snow.thrown[i]/span
+		var at: Vector3 = snow.thrown_at if body else w.contact_point+Vector3.UP*0.08
 		if body and rate <= 0:
 			at = car.global_position
 		var outward: Vector3 = car.global_basis.x*(-1 if i%2==0 else 1)
@@ -77,6 +99,12 @@ func throw_snow(car, snow, delta: float):
 			node.global_position = at
 			node.amount_ratio = rates[i]
 			var pm: ParticleProcessMaterial = node.process_material
-			pm.direction = (Vector3.UP+outward*(1.0 if body else 0.68)+car.global_basis.z*0.45).normalized()
-			pm.initial_velocity_max = 1.45 if haze else minf(7,1.7+speed*(0.09+0.14*slip))
-			pm.initial_velocity_min = pm.initial_velocity_max*0.42
+			var kick: float = 2.4+speed*0.07 if haze else minf(8,2.0+speed*(0.09+0.14*slip))
+			var toss: Vector3 = (Vector3.UP+outward*(1.0 if body else 0.68)+car.global_basis.z*0.45).normalized()*kick+carry
+			pm.direction = toss.normalized()
+			pm.spread = 38.0*kick/maxf(kick,toss.length())
+			pm.initial_velocity_max = toss.length()*1.15
+			pm.initial_velocity_min = toss.length()*0.55
+	if snow.thrown_time > 0:
+		snow.thrown.fill(0)
+		snow.thrown_time = 0

@@ -45,7 +45,7 @@ func sync(car) -> void:
 	bank = car.snow_bank
 	area.chunks._set_u("depths", Vector3(road, fresh, bank))
 
-const OUTSIDE := Vector4(0.88,0,10,0)
+const OUTSIDE := Vector4(0.76,0,10,0)
 
 func vertex(x: float, z: float, edge: float, line: float) -> Vector4:
 	var key := Vector2i(roundi(x/cell), roundi(z/cell))
@@ -60,7 +60,11 @@ func vertex(x: float, z: float, edge: float, line: float) -> Vector4:
 	var ridge := smoothstep(-0.45, 1.65, edge)
 	var lee := maxf(0, signf(np.lateral)*bend)
 	var crest := 1.0 + 0.28*lee + 0.09*sin(s*0.83) + 0.06*cos(s*1.7)
-	v = Vector4(ridge * lerpf(crest, 0.88, smoothstep(2,6,edge)), 0, line, absf(bend))
+	# The plough throws a lumpy windrow beside the road. Undisturbed snow
+	# behind it is lower, so the crest stands out from the driver's seat.
+	var lump := float(hash(key) & 1023)/1023.0 - 0.5
+	crest *= 1.24 + 0.34*lump
+	v = Vector4(ridge * lerpf(crest, 0.76+0.08*lump, smoothstep(1.7,4.2,edge)), 0, line, absf(bend))
 	for p in patches:
 		var d := minf(s-p.x,p.x+p.y-s)
 		if d > 0:
@@ -73,7 +77,7 @@ func profile(p: Vector2) -> Vector4:
 	var uv := p / cell
 	var k := Vector2i(uv.floor())
 	var f := uv - Vector2(k)
-	var a := Vector4(0.88,0,10,0)
+	var a := Vector4(0.76,0,10,0)
 	var b: Vector4 = grid.get(k+Vector2i.RIGHT,a)
 	var c: Vector4 = grid.get(k+Vector2i.DOWN,a)
 	if f.x+f.y <= 1:
@@ -243,6 +247,12 @@ func sweep(id, p: Vector2, direction: Vector2, width: float, floor_h: float, com
 	flow += total
 	return total
 
+# Snow thrown since the last drawn frame (m³): four wheels, then the body.
+# Cutting is lumpy from tick to tick, so the spray needs the sum, not a sample.
+var thrown := PackedFloat32Array([0,0,0,0,0])
+var thrown_time := 0.0
+var thrown_at := Vector3.ZERO
+
 func begin_tick():
 	flow = 0
 	force_sum = 0
@@ -276,6 +286,7 @@ func wheel(car,w,p: Vector2,dt: float) -> float:
 		var cut := maxf(0,h-residual)
 		var moved := sweep(w,p,dir,width,residual,0.76-0.32*slip)
 		w.snow_flow = moved/dt
+		thrown[car.get_wheels().find(w)] += moved
 		# Work per metre = compressed section times mean crush pressure,
 		# plus the momentum flux of displaced snow, including side thrust.
 		var drag: float = width*cut*(car.snow_crush+0.23*car.snow_density*speed*speed)
@@ -292,6 +303,7 @@ var spray_origin := Vector3.ZERO
 # momentum flux through its own submerged section, at its centre of pressure.
 func plough(car,dt: float):
 	body_flow = 0
+	thrown_time += dt
 	spray_origin = Vector3.ZERO
 	var vel: Vector3 = car.linear_velocity
 	var speed := Vector2(vel.x,vel.z).length()
@@ -317,6 +329,8 @@ func plough(car,dt: float):
 	_face(car,p,side,front,half.x,half.z,travel,clearance+0.035,dt,false)
 	if body_flow > 0:
 		spray_origin /= body_flow
+		thrown[4] += body_flow*dt
+		thrown_at = spray_origin
 
 func _face(car,p: Vector2,n: Vector2,axis: Vector2,reach: float,half: float,vel: Vector2,h: float,dt: float,bumper: bool):
 	var speed := vel.dot(n)

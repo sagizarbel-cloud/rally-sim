@@ -28,6 +28,8 @@ Four locations at 88, 112, 125 and 175 m, both sides, 10°, 25° and 45°, with 
 | 90 | 2.65 | 5.23–20.72 | 62.3–70.9 | 9.80 | 22.29–22.33 |
 | 130 | 2.65 | 5.31–27.51 | 90.3–116.6 | 19.27 | 35.29–35.39 |
 
+The table is Astra's first bank. The final bank has a higher, lumpy crest (about 0.55 to 0.78 m) and lower snow behind it. Stopping distance with it, same test: 50 km/h 11.4 to 11.6 m, 90 km/h 20.7 m, 130 km/h 33.8 to 34.6 m, still capped at 2.65 g.
+
 No rollover. The smallest vertical component of the car’s up axis was 0.982. On the first three sites the maximum vertical speed was 1.203 m/s. The 175 m site climbs and bends. Absolute upward speed reached 4.624 m/s there. The test subtracts the largest uphill velocity implied so far by the hard terrain grade across one wheelbase. The largest remaining rise was 1.057 m/s. This estimates the kick above the climb and does not establish an absolute 1.5 m/s world-space limit.
 
 ### Visual checks

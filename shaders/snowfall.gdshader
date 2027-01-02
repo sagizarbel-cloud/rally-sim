@@ -4,6 +4,7 @@ uniform mat4 car_inv;
 uniform vec3 velocity;
 uniform float daylight;
 varying float brightness;
+varying float glint;
 
 // Periodic world volume. Moving the window only wraps flakes at its
 // faded boundary. Use the same world positions in the rear-view mirror.
@@ -24,17 +25,19 @@ void vertex() {
 	float dist = length(view);
 	float fade = smoothstep(1.9,4.3,dist)*(1.0-smoothstep(17.0,24.9,dist));
 	brightness = fade*cabin*mix(0.022+beam*1.15,0.6,daylight);
+	glint = beam*(1.0-daylight);
 	vec3 motion = (VIEW_MATRIX*vec4(wind-velocity,0.0)).xyz;
 	vec2 tangent = motion.xy-motion.z*view.xy/min(-0.2,view.z);
 	float speed = length(tangent);
 	vec2 along = tangent/max(0.001,speed);
 	float size = (0.018+0.031*seed.z)*clamp(dist/7.0,0.65,1.6);
 	// Apparent motion during a short exposure, limited for readability.
-	view.xy += vec2(-along.y,along.x)*VERTEX.x*size + along*VERTEX.y*(size+min(0.25,speed*0.016));
+	view.xy += vec2(-along.y,along.x)*VERTEX.x*size + along*VERTEX.y*(size+min(0.42,speed*0.021));
 	POSITION = PROJECTION_MATRIX*vec4(view,1.0);
 }
 void fragment() {
 	vec2 q = UV*2.0-1.0;
-	ALBEDO = vec3(0.90,0.94,1.0);
+	// Flakes in the beam sit closer to the lamp than the road behind them.
+	ALBEDO = vec3(0.90,0.94,1.0)*(1.0+1.3*glint);
 	ALPHA = brightness*(1.0-smoothstep(0.08,1.0,dot(q,q)));
 }

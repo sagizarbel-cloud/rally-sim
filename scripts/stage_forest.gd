@@ -156,6 +156,8 @@ varying float crown;
 	_mat.shader = sh
 	var shb := Shader.new()
 	shb.code = forest.replace("uniform float sway", "varying float ivis;\nvarying float iself;\nuniform float sway").replace("void vertex() {", "void vertex() {\n\tivis = INSTANCE_CUSTOM.r;\n\tiself = smoothstep(0.25, 0.85, length(VERTEX.xz) / max(0.17 * (1.0 - VERTEX.y * 0.92), 0.01));") + BAKED_LIGHT
+	if area.def.snow: # same lamp shoulder as the snow on the ground
+		shb.code = shb.code.replace("a = ATTENUATION;", "a = ATTENUATION; if (!LIGHT_IS_DIRECTIONAL) { a /= 1.0 + 1.5*a*LIGHT_COLOR.r; }")
 	mat_baked = ShaderMaterial.new()
 	mat_baked.shader = shb
 	if area.def.snow:
