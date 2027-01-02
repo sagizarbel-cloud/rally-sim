@@ -2,7 +2,7 @@
 
     python3 tools/stage_scenery/make.py [plants] [people] [boards]
 
-plants.png  4 x 2 tiles: grass, dry grass, fern, fireweed / blueberry, willow bush, young birch, young spruce
+plants.png  4 x 2 tiles: grass, dry grass, fern, fireweed / blueberry, and a second grass, dry grass and fern
 people.png  8 x 2 tiles: eight spectators, standing (top) and with their arms up (bottom). Each is a small solid
             figure, drawn with light and shade by stepping rays through it, so the flat card looks round
 boards.png  4 x 1 tiles: 150, 100, 50, bare wood
@@ -174,63 +174,10 @@ def blueberry():
     return t.done()
 
 
-def bush():
-    t = Tile()
-    for i in range(16):
-        x = np.clip(rng.normal(.5, .22), .1, .9)
-        t.blade((.5 + rng.normal(0, .04), 0), (x, u(.5, .9)), u(-.1, .1), .007, [.22, .17, .12], [.25, .22, .13])
-    for i in range(46):
-        a, r = u(0, 6.28), rng.random() ** .6
-        c = (.5 + np.cos(a) * r * .36, .50 + np.sin(a) * r * .38)
-        leaves(t, c, .115, 62, .036, np.array([.33, .41, .20]) * (.72 + .5 * c[1]), 1.0)
-    return t.done()
-
-
-def birch():
-    t = Tile()
-    for st in (-.05, .06):
-        x0, x1 = .5 + st * .5, .5 + st * 2.0
-        p = lambda s: np.array([x0 + (x1 - x0) * s ** 1.4 + .012 * np.sin(s * 9 + st * 50), .88 * s])
-        bl = []
-        for s in np.linspace(.20, .97, 30):
-            sg = rng.choice([-1, 1])
-            L = .36 * (1.04 - s) ** .9 * u(.6, 1.05)
-            e = p(s) + [sg * L, L * u(.35, .9)]
-            t.blade(p(s), e, -sg * .1, .0035, [.25, .19, .15], [.28, .2, .14])
-            bl.append((p(s), e))
-        for a in np.linspace(0, .96, 40):
-            w = .015 * (1 - a) + .003
-            q, q2 = p(a), p(a + .026)
-            t.poly([q - [w, 0], q + [w * .2, 0], q2 + [w * .2, 0], q2 - [w, 0]], [.80, .79, .74])
-            t.poly([q + [w * .2, 0], q + [w, 0], q2 + [w, 0], q2 + [w * .2, 0]], [.52, .51, .49])
-            if rng.random() < .55:
-                t.poly([q - [w, 0], q + [w * u(-.3, .9), .003], q + [w * .5, .007], q - [w, -.006]], [.12, .11, .10])
-        for a, e in bl:
-            for s in np.linspace(.25, 1.05, 7):
-                leaves(t, a + (e - a) * s + [0, -.012], .050, 13, .024, np.array([.44, .48, .23]) * u(.8, 1.1), 1.2)
-    return t.done()
-
-
-def spruce():
-    t = Tile()
-    t.blade((.5, 0), (.5, .98), 0, .012, [.2, .14, .09], [.25, .2, .1])
-    for s in np.linspace(.03, .97, 30):
-        L = .43 * (1 - s) ** .85 + .015
-        for a in np.linspace(-1, 1, 9)[rng.permutation(9)]:
-            e = np.array([.5 + a * L * u(.85, 1.08), s * .97 - .05 * abs(a) * (1 - s) + .03])
-            o = np.array([.5, s * .97 + .02])
-            for q in np.linspace(.12, 1, int(8 + 20 * L)):
-                c = np.array([.17, .27, .15]) * (.45 + .75 * q) * (1.15 if abs(a) < .6 else .95)
-                pp = o + (e - o) * q
-                for sg in (-1, 1):
-                    t.leaf(pp, np.arctan2(*(e - o)[::-1]) + sg * u(.5, 1.0), .034 * (1.1 - .5 * s), .0042, c * u(.8, 1.2))
-    return t.done()
-
-
 def plants():
     row = lambda *f: np.hstack(f)
     save("plants.png", np.vstack([row(grass(False), grass(True), fern(), fireweed()),
-                                  row(blueberry(), bush(), birch(), spruce())]))
+                                  row(blueberry(), grass(False), grass(True), fern())]))
 
 
 # ------------------------------------------------------------------ people

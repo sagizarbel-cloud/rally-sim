@@ -97,5 +97,28 @@ func _init() -> void:
 					ok(area.sample_at(r.x, r.z).z > 4.0, "a solid stone lies %.1f m from the road" % area.sample_at(r.x, r.z).z)
 		ok(got[0] == got[1], "the same chunk grew differently the second time")
 	ok(solid > 0, "no solid stones in three chunks")
+	# --- young trees and bushes: there at every detail level (they must not appear in front of the car), off the road
+	var young := 0
+	for s in range(200, int(cl.length()) - 200, 400):
+		var p: Vector3 = cl.point_at(float(s))["pos"]
+		var k: Vector2i = area.chunks.key_at(p.x, p.z)
+		var o: Vector3 = area.chunks.chunk_origin(k)
+		var g: Dictionary = area.chunks.forest.chunk_trees(k, o, area.chunks.span)
+		for kind in ["birch", "bush"]:
+			young += g[kind][0].size()
+			for t in g[kind][0]:
+				var ed: float = area.sample_at(t.origin.x, t.origin.z).z
+				ok(ed >= (area.chunks.forest.clearance if kind == "birch" else 3.0), "a %s stands %.1f m from the road" % [kind, ed])
+		for t in g["trunks"]:
+			ok(area.sample_at(t.x, t.z).z >= area.chunks.forest.clearance, "a solid trunk stands %.1f m from the road" % area.sample_at(t.x, t.z).z)
+		for lod in [1, 2, 4]:
+			var host := Node3D.new()
+			area.chunks.forest.attach(host, g, lod)
+			for kind in [["birch", "BirchesFar"], ["bush", "BushesFar"]]:
+				var far := host.get_node_or_null(kind[1]) as MultiMeshInstance3D
+				ok((far.multimesh.instance_count if far != null else 0) == g[kind[0]][0].size(), "%s missing at detail level %d" % [kind[0], lod])
+			host.free()
+	ok(young > 100, "only %d birches and bushes" % young)
+	print("  %d birches and bushes along the road" % young)
 	print("PASS" if fails == 0 else "%d FAILED" % fails)
 	quit(1 if fails else 0)

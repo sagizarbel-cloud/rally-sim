@@ -1674,6 +1674,11 @@ func _finalise() -> void:
 		if baked:
 			g = g.duplicate()          # the cached tree list is sun-independent; vis is not
 			g["vis"] = _job["bake"]["tvis"]
+			for kind in ["birch", "bush"]:       # no crown walk for these: the sun on the ground they stand on
+				var kv := PackedFloat32Array()
+				for t in g[kind][0]:
+					kv.append(StageScenery._sun_at(bvis, n, step, (t as Transform3D).origin.x - o.x, (t as Transform3D).origin.z - o.z))
+				g[kind + "_vis"] = kv
 		forest.attach(mi, g, lod)
 		trunks = g["trunks"]
 	var rocks := PackedVector4Array()

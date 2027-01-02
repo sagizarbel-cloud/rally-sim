@@ -53,8 +53,9 @@ const WORKS_BLUE := Color(0.01, 0.30, 0.60)   # the works cars' darker blue, und
 @export var livery := 1                      ## index into LIVERIES
 @export var paint_flakes := 0.55             ## v6 paint: share of the base coat's light that comes off mica flakes
 @export var paint_mirror := 1.0              ## v6 paint: 1 = mirrors ground and trees, 0 = sky only
-# Default WRC97 since 2026-12-22: sagi wants its dash/cockpit to be the one the main build starts in.
-@export_enum("Box car (legacy)", "Astra stylised", "Astra WRC97 (real size)", "WRC97 v6 (from photos)") var car_model := 2
+# Default WRC97 v6 since 2027-01-01 (sagi: "make the monte carlo realistic wrx the default car"), in the works 1998
+# Monte Carlo livery. It was Astra's WRC97 from 2026-12-22: same geometry and physics, another body and cockpit.
+@export_enum("Box car (legacy)", "Astra stylised", "Astra WRC97 (real size)", "WRC97 v6 (from photos)") var car_model := 3
 ## Astra's WRC97 interior (cockpit_wrc97.glb + steering_wrc97.glb) with working pedals, shifter,
 ## handbrake and wheel. Missing or malformed assets fall back to the game's own cockpit.
 @export var use_wrc97_cockpit := true
@@ -70,7 +71,7 @@ const WORKS_BLUE := Color(0.01, 0.30, 0.60)   # the works cars' darker blue, und
 @export var wheelbase := 2.70            ## m, front axle to rear axle (axles symmetric about the origin)
 @export var track := 1.64                ## m, wheel centre to wheel centre across an axle
 @export var mount_height := -0.1         ## m, suspension top mounts in the body frame. Raising it
-                                         ## lowers the body on its wheels.
+										 ## lowers the body on its wheels.
 # B3 open item, settled 2026-08-13 (user's call): jacked up 5 cm, gravel-car style, to buy back the
 # bump travel B1's softer springs spent on sag (7.7 -> 12.7 cm of static compression, on a loop that
 # was already pegging all four corners at 100% travel at 100 km/h). The alternative was stiffening
@@ -176,7 +177,7 @@ const WORKS_BLUE := Color(0.01, 0.30, 0.60)   # the works cars' darker blue, und
 @export var stage_band_chunks := 2.0     # STAGE: road window half-width, whole chunks (45 m each)
 @export var stage_track_grip := 0.25     # STAGE: extra grip in SHAKEDOWN's two worn wheel tracks (share)
 @export var stage_forest := true         # STAGE: roadside spruces on SHAKEDOWN (applies on rebuild)
-@export var stage_plants := true         # STAGE: grass, ferns, bushes and young trees along SHAKEDOWN's road
+@export var stage_plants := true         # STAGE: grass, ferns and flowers along SHAKEDOWN's road
 @export var stage_boards := true         # STAGE: 150 / 100 / 50 m boards before the hard braking zones
 @export var stage_spectators := true     # STAGE: people behind tape at the start, the finish and the tight bends
 # ARC E: the screen-space extras whose GPU cost cannot be priced from the cloud machine: ambient
@@ -622,7 +623,7 @@ class Wheel:
 	var tyre_grip := 1.0                # M7: temp * wear * puncture grip multiplier (folds into mu)
 	var stick := Vector2.ZERO           # standstill hold: carcass stretch (m) along / across the wheel
 	var sgrip := 1.0                    # the GROUND's grip under this wheel, resolved once per tick
-	                                    # (see _surface_grip)
+										# (see _surface_grip)
 
 var _wheels: Array[Wheel] = []
 var _sgrip_live := false                # true only between the suspension pass and the end of the tick

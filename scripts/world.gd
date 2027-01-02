@@ -585,6 +585,7 @@ func _warm_shaders() -> void:
 	if ch.forest != null:
 		meshes.append(ch.forest.mesh_near)
 		meshes.append(ch.forest.mesh_far)
+		meshes.append_array(ch.forest.mesh_birch + ch.forest.mesh_bush)
 	var holder := Node3D.new()
 	holder.name = "ShaderWarmup"
 	_chase_cam.add_child(holder)
@@ -597,7 +598,7 @@ func _warm_shaders() -> void:
 		holder.add_child(mi)
 		x += 0.04
 	for n in _stage_area.scenery.warm_up():
-		n.scale = Vector3.ONE * 0.05
+		n.scale = Vector3.ONE * 0.004       # a spectator at 0.05 was plainly seen in front of the car at the start
 		n.position = Vector3(x, 0.0, -1.5)
 		holder.add_child(n)
 		x += 0.04

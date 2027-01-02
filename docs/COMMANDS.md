@@ -1,6 +1,7 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2027-01-01, foliage, rocks,
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2027-01-01, 3D small trees on SHAKEDOWN (Tab "Stage plants" is now grass, ferns and flowers only), after WRC97 v6 as the default car
+(`--car=astra` for the one before), after foliage, rocks,
 braking boards and spectators on SHAKEDOWN (Tab: Stage plants, Stage braking boards, Stage spectators; bench rows `SCENERY` and
 `PLANTS`; one new test), after a stopped car pulls away at part throttle again (one new test), after normal maps on the
 whole starting map (Tab "Graphics ground detail" turns them off too), after normal maps on SHAKEDOWN's asphalt and
@@ -33,9 +34,9 @@ Paste that line once per Terminal window, or type the full path each time.
 | Back to the main game | `git checkout main && git pull` |
 | Park your own unsaved edits before switching | `git stash push -m "what it is"` |
 | Bring them back | `git stash pop` (`git stash list` shows what's parked) |
-| Undo the whitespace change `--import` leaves in vehicle_m2.gd | `git checkout scripts/vehicle_m2.gd` |
+| `git pull` says "local changes would be overwritten": park them, then pull again | `git stash push -m "before pull" && git pull` |
 
-To test: `claude/project-thread-iwtq8q` (SHAKEDOWN's foliage, rocks, braking boards and spectators; run the import once first). Once it is merged, play `main`.
+To test: `claude/project-thread-iwtq8q` (WRC97 v6 as the default car, with SHAKEDOWN's scenery and its new small trees; run the import once first). Once it is merged, play `main`.
 
 ## Run the game
 
@@ -100,7 +101,7 @@ python3 tools/framelog_report.py "$HOME/Library/Application Support/Godot/app_us
 | V | look back |
 | F | close fog on / off: past 100 m, or 20 m below you (above you on a climb), nothing is seen or drawn. Distance and height are in the Tab panel |
 | L | time of day: noon, morning, evening, night (the WRC97's headlights come on at night) |
-| Tab | tuning panel (first rows: map, then car model - Box car, Astra stylised, Astra WRC97, WRC97 v6; the game starts in Astra WRC97 unless `--car=` says otherwise; then the livery, for WRC97 v6 only) |
+| Tab | tuning panel (first rows: map, then car model - Box car, Astra stylised, Astra WRC97, WRC97 v6; the game starts in WRC97 v6 unless `--car=` says otherwise; then the livery, for WRC97 v6 only) |
 | H | menu: map, HUD, resolution, and the tuning panel (its key can be rebound inside it) |
 | + / - | HUD bigger / smaller |
 | P | debug: a slow puncture in the next tyre, flat in about 40 s ("Puncture: time to flat" in the Tab panel). R gives fresh tyres |
