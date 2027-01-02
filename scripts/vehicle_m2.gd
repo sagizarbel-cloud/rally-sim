@@ -175,6 +175,20 @@ const WORKS_BLUE := Color(0.01, 0.30, 0.60)   # the works cars' darker blue, und
 # ARC E: the far field is a ROAD WINDOW this many chunks either side of the road, made safe by the
 # roadside forest that hides everything behind it. See StageChunks._mark_window.
 @export var stage_band_chunks := 2.0     # STAGE: road window half-width, whole chunks (45 m each)
+# Winter estimates. Depths in metres, grip relative to dry asphalt.
+@export var snow_tread := 0.205 # m, winter tyre estimate
+@export var snow_modulus := 175000.0 # Pa at full compression, estimate
+@export var snow_yield := 3200.0 # Pa, estimated bank yield stress
+@export var snow_crush := 8500.0 # Pa, mean work pressure estimate
+@export var snow_density := 220.0 # kg/m³, settled loose snow estimate
+@export var snow_road := 0.035
+@export var snow_fresh := 0.2
+@export var snow_bank := 0.54
+@export var snow_packed := 0.45
+@export var snow_ice := 0.3
+@export var snow_loose := 0.35
+@export var snow_stiffness := 1.0
+@export var snow_fall := -1.0
 @export var stage_track_grip := 0.25     # STAGE: extra grip in SHAKEDOWN's two worn wheel tracks (share)
 @export var stage_forest := true         # STAGE: roadside spruces on SHAKEDOWN (applies on rebuild)
 @export var stage_plants := true         # STAGE: grass, ferns and flowers along SHAKEDOWN's road
@@ -596,6 +610,8 @@ const DIFF_PRESETS := [
 ]
 
 class Wheel:
+	var snow_height := 0.0
+	var snow_flow := 0.0
 	var pos: Vector3
 	var steer: bool
 	var drive: bool
@@ -1880,6 +1896,9 @@ func _physics_process(delta: float) -> void:
 	# --- suspension + tire-frame pass ---
 	# HORIZONTAL ground speed, never linear_velocity.length(): the vertical component would inflate
 	# both the swept footprint and the road-velocity term on every crest and landing.
+	var snow = paint_area.snow if paint_area != null and paint_area.snow != null and paint_area.in_area(global_position.x,global_position.z) else null
+	if snow != null:
+		snow.begin_tick()
 	var hspeed := Vector2(linear_velocity.x, linear_velocity.z).length()
 	var info := {}
 	for w in _wheels:
@@ -1909,7 +1928,12 @@ func _physics_process(delta: float) -> void:
 		# load-sensitive grip, weight transfer, tyre heat/wear) inherits it for free and correctly.
 		# Offset contact_point the same way so dust/marks/terrain dig/audio stay consistent (C1.3).
 		var rough_rate := 0.0                # d(ground height)/dt under this wheel, m/s
-		if roughness_field != null and roughness_gain != 0.0:
+		if snow != null:
+			w.snow_flow = 0.0
+			w.contact_point = hit_pos
+			w.sgrip = surface_source.grip_at(hit_pos.x,hit_pos.z)
+			hit_pos.y += snow.wheel(self,w,Vector2(hit_pos.x,hit_pos.z),delta)
+		elif roughness_field != null and roughness_gain != 0.0:
 			var fwd0 := -global_transform.basis.z
 			if w.steer:
 				fwd0 = fwd0.rotated(up, steer_angle)
@@ -1957,11 +1981,15 @@ func _physics_process(delta: float) -> void:
 	# every contact point is final from here on: resolve the ground's grip under each wheel ONCE
 	# and let the rest of the tick read it (see _surface_grip for why that is exact)
 	for w in _wheels:
+		if snow != null and w.contact:
+			continue # sampled before this tyre packed the snow
 		if w.contact and surface_source != null:
 			w.sgrip = surface_source.grip_at(w.contact_point.x, w.contact_point.z)
 		else:
 			w.sgrip = 1.0
 	_sgrip_live = true
+	if snow != null:
+		snow.plough(self,delta)
 
 	# anti-roll bars transfer load across each axle, then apply the roll-balanced vertical load
 	_apply_arb(0, 1, _arb_f)         # front pair (wheels FL, FR)
@@ -2572,6 +2600,11 @@ func _physics_process(delta: float) -> void:
 	_sgrip_live = false             # the per-tick grip is only this tick's (see _surface_grip)
 
 func respawn() -> void:
+	if paint_area != null and paint_area.snow != null:
+		paint_area.snow.reset()
+		for w in _wheels:
+			w.snow_height = 0.0
+			w.snow_flow = 0.0
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	global_transform = spawn_transform

@@ -20,6 +20,7 @@ func check(ok: bool, what: String):
 func run():
 	var world = World.new()
 	world._setup_input()
+	world.free()
 	var ground := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
 	shape.shape = WorldBoundaryShape3D.new()

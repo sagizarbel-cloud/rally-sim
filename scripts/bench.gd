@@ -83,12 +83,29 @@ func _ready() -> void:
 		_build_smoke_configs()
 	else:
 		_build_configs()
+		if OS.get_cmdline_user_args().has("--map=snow-shakedown"):
+			# Use the existing prefix filter. Hold through both time-of-day
+			# changes to keep the shadow rebuild out of the samples.
+			_configs.append(["NIGHT clear",func(): _winter_night(0.0),func(): pass,true])
+			_configs.append(["NIGHT snowfall",func(): _winter_night(-1.0),func(): pass])
+			_configs.append(["NIGHT clear again",func(): _winter_night(0.0),func(): _winter_noon()])
 	# --bench-rows=a,b keeps only the rows whose names start with one of the given prefixes (plus
 	# their order): short A/B runs of a few rows, e.g. engine settings that need a restart
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--bench-rows="):
 			var keep: Array = Array(a.substr(13).split(","))
 			_configs = _configs.filter(func(c): return keep.any(func(k): return str(c[0]).begins_with(str(k))))
+
+func _winter_night(rate: float):
+	car.set("snow_fall",rate)
+	if world._tod != 3:
+		world._tod = 3
+		world._apply_tod(3)
+
+func _winter_noon():
+	car.set("snow_fall",-1.0)
+	world._tod = 0
+	world._apply_tod(0)
 
 func _build_smoke_configs() -> void:
 	# 2026-12-22: the fullscreen frame log blamed the dips on ASPHALT SMOKE at ~20 km/h (chase p95
@@ -387,7 +404,7 @@ func _report() -> void:
 	var base: float = _results[0]["median_ms"]
 	var lines := PackedStringArray()
 	lines.append("Rally Sim GPU benchmark%s  %s" % [" - DIRT/DUST PLUMES" if _plumes else (" - ASPHALT SMOKE" if _smoke else ""), Time.get_datetime_string_from_system()])
-	lines.append("renderer=%s  window=%s  path: %s s=%.0f.. at %.0f m/s, noon, chase cam, uncapped" % [
+	lines.append("renderer=%s  window=%s  path: %s s=%.0f.. at %.0f m/s, noon unless marked NIGHT, chase cam, uncapped" % [
 		ProjectSettings.get_setting("rendering/renderer/rendering_method"), str(get_tree().root.size), area.def.name, _s0, _speed])
 	lines.append("engine=%s  vsync_mode=%d (0 = disabled)  max_fps=%d  frame time = wall clock between frames" % [
 		Engine.get_version_info()["string"], DisplayServer.window_get_vsync_mode(), Engine.max_fps])
@@ -406,6 +423,10 @@ func _report() -> void:
 	var txt := "\n".join(lines)
 	print(txt)
 	var path := ("user://bench-plumes-%s.txt" if _plumes else ("user://bench-smoke-%s.txt" if _smoke else "user://bench-%s.txt")) % Time.get_datetime_string_from_system().replace(":", "-")
+	if OS.get_cmdline_user_args().has("--bench-stdout"):
+		if not OS.get_cmdline_user_args().has("--bench-stay"):
+			get_tree().quit()
+		return
 	var fa := FileAccess.open(path, FileAccess.WRITE)
 	if fa != null:
 		fa.store_string(txt + "\n")

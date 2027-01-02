@@ -132,13 +132,37 @@ func _init(a) -> void:
 	if cl != null:
 		_ends = [cl.point_at(0.0)["pos"], cl.point_at(cl.length())["pos"]]
 	var sh := Shader.new()
-	sh.code = FOREST_SHADER
+	var forest := FOREST_SHADER
+	if area.def.snow:
+		forest = forest.replace("varying float crown;", """
+uniform sampler2D snow_tex : filter_linear_mipmap, repeat_enable;
+varying vec2 bough;
+varying float crown;
+""").replace("crown = VERTEX.y;", """
+	crown = VERTEX.y;
+	vec3 p = (MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
+	bough = vec2(p.x+p.z*0.68,p.y+0.23*p.z-0.12*p.x)*0.24;
+""")
+		forest = forest.replace("ROUGHNESS = 0.92;", """
+	vec3 tuft = texture(snow_tex,bough).rgb;
+	float top = (INV_VIEW_MATRIX*vec4(NORMAL,0.0)).y;
+	float cover = tuft.r+0.28*tuft.g+0.20*top+0.22*COLOR.g;
+	float snow = smoothstep(0.47,0.83,cover)*smoothstep(0.01,0.40,top)*smoothstep(0.08,0.23,crown);
+	snow *= 0.54+0.44*tuft.r;
+	ALBEDO = mix(ALBEDO*vec3(0.62,0.72,0.8),vec3(0.68,0.76,0.84),snow);
+	ROUGHNESS = 0.92;""").replace("through_light * (toward", "through_light * (1.0-snow) * (toward")
+	sh.code = forest
 	_mat = ShaderMaterial.new()
 	_mat.shader = sh
 	var shb := Shader.new()
-	shb.code = FOREST_SHADER.replace("uniform float sway", "varying float ivis;\nvarying float iself;\nuniform float sway").replace("void vertex() {", "void vertex() {\n\tivis = INSTANCE_CUSTOM.r;\n\tiself = smoothstep(0.25, 0.85, length(VERTEX.xz) / max(0.17 * (1.0 - VERTEX.y * 0.92), 0.01));") + BAKED_LIGHT
+	shb.code = forest.replace("uniform float sway", "varying float ivis;\nvarying float iself;\nuniform float sway").replace("void vertex() {", "void vertex() {\n\tivis = INSTANCE_CUSTOM.r;\n\tiself = smoothstep(0.25, 0.85, length(VERTEX.xz) / max(0.17 * (1.0 - VERTEX.y * 0.92), 0.01));") + BAKED_LIGHT
+	if area.def.snow: # same lamp shoulder as the snow on the ground
+		shb.code = shb.code.replace("a = ATTENUATION;", "a = ATTENUATION; if (!LIGHT_IS_DIRECTIONAL) { a /= 1.0 + 1.5*a*LIGHT_COLOR.r; }")
 	mat_baked = ShaderMaterial.new()
 	mat_baked.shader = shb
+	if area.def.snow:
+		for mat in [_mat,mat_baked]:
+			mat.set_shader_parameter("snow_tex",load("res://assets/stage/snow.png"))
 	mesh_near = _spruce_mesh(8, 7, true)
 	mesh_far = _spruce_mesh(3, 4, false)
 	mesh_birch = [_leafy_mesh(true, false), _leafy_mesh(true, true)]
@@ -164,7 +188,7 @@ func _spruce_mesh(tiers: int, points: int, trunk: bool) -> ArrayMesh:
 	## crown is dark from below rather than hollow. Instances scale it to their height and width.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var crown_base := 0.10                # the lowest boughs start at a tenth of the height
+	var crown_base := 0.18 if area.def.snow else 0.10                # the lowest boughs start at a tenth of the height
 	var base_r := 0.17                    # crown radius at the bottom, in heights (width ~ 0.34 H)
 	for t in range(tiers):
 		var f0: float = float(t) / float(tiers)          # 0 at the bottom tier
@@ -525,6 +549,19 @@ func _leafy_mesh(birch: bool, far: bool) -> ArrayMesh:
 	var green := Color(0.37, 0.50, 0.22) if birch else Color(0.33, 0.46, 0.22)
 	var droop: float = 0.045 if birch else 0.10
 	var lean: float = 0.018 if birch else 0.07
+	if area.def.snow:
+		# Replace leafy crowns with bare stems and forks. Crossed strips
+		# are wound both ways so winter branches show against the sky.
+		layers = []
+		for i in (9 if far else 20):
+			var f := i/20.0
+			var angle := i*2.4
+			var base := Vector3.UP*(0.24+0.43*f if birch else 0.06)
+			var tip := Vector3(cos(angle),0,sin(angle))*(0.16*(1-f*0.65) if birch else 0.48)
+			tip += base + Vector3.UP*(0.24 if birch else 0.55+f*0.4)
+			_twig(st,base,tip,0.006 if birch else 0.018)
+			if not far:
+				_twig(st,base.lerp(tip,0.53),tip+Vector3(0.06*sin(angle),0.07,0.06*cos(angle)),0.003 if birch else 0.009)
 	for t in range(0, layers.size(), 2 if far else 1):
 		var r: float = layers[t][0]
 		var y: float = layers[t][1]
@@ -568,6 +605,14 @@ func _leafy_mesh(birch: bool, far: bool) -> ArrayMesh:
 	var m: ArrayMesh = st.commit()
 	m.surface_set_material(0, _mat)
 	return m
+
+func _twig(st: SurfaceTool, start: Vector3, end: Vector3, width: float):
+	var d := end-start
+	var side := d.cross(Vector3.UP).normalized()*width
+	var n := d.cross(side)
+	var bark := Color(0.35,0.30,0.27)
+	for sign_n in [-1,1]:
+		_facet(st,start-side,start+side,end,n*sign_n,bark,bark,bark)
 
 func _facet(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, out: Vector3, ca: Color, cb: Color, cc: Color) -> void:
 	## One flat triangle facing `out`, whichever way round its corners were given (front faces are clockwise).

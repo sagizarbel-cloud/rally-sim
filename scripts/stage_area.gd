@@ -16,6 +16,9 @@ class_name StageArea
 ## Static and short by design (§5): one heightmap, no streaming. D4 replaces the BUILD step, not
 ## the generator.
 
+const SnowField := preload("res://scripts/snow_field.gd")
+var snow: SnowField
+var snowfall: MultiMeshInstance3D
 var gen: StageGen                        ## owns the centreline and the elevation field
 var def: StageDef
 
@@ -88,6 +91,12 @@ func _process(delta: float) -> void:
 	#     startup - measured: the startup road and a rebuild with untouched sliders had different
 	#     centrelines. That also made returning to a seed unable to reproduce its own stage.
 	# GDScript int and float are both 64-bit, so an Array carries all four exactly.
+	if snow != null and in_area(car.global_position.x,car.global_position.z):
+		snow.upload(car.global_position)
+		if snowfall == null and (car._stage_night or car.snow_fall > 0) and DisplayServer.get_name() != "headless":
+			snowfall = preload("res://scripts/snowfall.gd").new()
+			snowfall.car = car
+			add_child(snowfall)
 	var now: Array = _params()
 	if _last_params.is_empty():
 		# First tick: the area is ALREADY built from these values by _ready(). Recording them without
@@ -178,6 +187,8 @@ func _adopt() -> void:
 	_gb = def.ground_bounds()
 	grass_color = def.grass_color
 	road_color = def.road_color
+	snowfall = null
+	snow = SnowField.new(self) if def.snow else null
 	hill = Hillside.new(def, gen) if def.hillside else null
 	_coarse.clear()
 	_quad_key = Vector2i(1 << 30, 0)
@@ -296,7 +307,7 @@ func sample_at(x: float, z: float) -> Vector3:
 	var lat: float = absf(float(np["lateral"]))
 	var half: float = _half_at(np)
 	var blend: float = 1.0 - smoothstep(half, half + 2.0, lat)
-	if hill == null and lat >= half + shoulder:
+	if hill == null and lat >= half + (14.0 if snow != null else shoulder):
 		return Vector3(base, blend, lat - half)
 	var s: float = float(np["s"])
 	var road: Dictionary = gen.centreline.point_at(s)
@@ -330,6 +341,10 @@ func sample_at(x: float, z: float) -> Vector3:
 	# nearest_point's curvature on the same samples. So the extra corner berm has been piling on the
 	# INSIDE of every corner, against what this comment says it is for. Nothing else could see it:
 	# the berm was there, it was the right height, and it was on the wrong side.
+	if snow != null:
+		# Extend the cut beneath the bank. The old 6 m tie-in to the hillside
+		# could put a 30% hard ramp right under a soft shoulder.
+		return Vector3(lerpf(road_y+bank,base,smoothstep(7,14,lat-half)),blend,lat-half)
 	var outside: float = 1.0 if signed * k > 0.0 else 0.0
 	var bh: float = berm_height * (1.0 + berm_corner_gain * outside * clampf(absf(k) / maxf(def.max_curvature(), 1e-5), 0.0, 1.0))
 	var bd: float = lat - half - berm_pos
@@ -352,6 +367,8 @@ func _half_at(np: Dictionary) -> float:
 	return half
 
 func colour_at(x: float, z: float) -> Color:
+	if snow != null:
+		return road_color
 	## D6: what the ground LOOKS like here, from the SAME blend factor that set its grip. effects.gd
 	## lifts dust colour from this, so a car on a sealed stretch must not throw gravel-coloured dust.
 	## The chunk shader draws the same three colours from the same two fields (see EDGE_SHADER); this
@@ -574,6 +591,8 @@ func _physics_process(_d: float) -> void:
 		return
 	# The Tab panel binds VEHICLE properties, so the streaming budget is mirrored on the car and
 	# pushed here - the same pattern stage_seed / stage_sinuosity use.
+	if snow != null:
+		snow.sync(car)
 	var b: float = float(car.stage_chunk_budget_ms)
 	if not is_equal_approx(b, chunks.build_budget_ms):
 		chunks.build_budget_ms = b

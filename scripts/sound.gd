@@ -26,6 +26,7 @@ var stage   # RallyStage, for the BASE surface type (dirt vs asphalt) independen
 var _eng_wav: AudioStreamWAV             # steady engine drone, seamless loop
 var _use_sample := false
 var _engine: AudioStreamPlayer
+var _crunch: AudioStreamPlayer
 var _roll: AudioStreamPlayer             # rolling rumble (gravelly)
 var _squeal: AudioStreamPlayer           # asphalt tonal squeal
 var _puncture: AudioStreamPlayer         # low flat-tyre flap/rumble when a tyre is punctured
@@ -146,6 +147,19 @@ func _process(_delta: float) -> void:
 
 	# rolling rumble: always there while moving (quiet), louder with slip; quieter on smooth asphalt
 	var roll_level := (0.3 * roll + 0.7 * tv) * (1.0 - 0.7 * asph)
+	var a = car.paint_area
+	if a != null and a.snow != null and a.in_area(car.global_position.x,car.global_position.z):
+		if _crunch == null:
+			_crunch = _player(_snow_noise())
+		var moving := 1.0-exp(-a.snow.flow*120.0*1.6)
+		var level := tyre_gain*(0.16*roll+0.85*moving+0.2*tv)
+		_crunch.volume_db = lerpf(_crunch.volume_db,linear_to_db(maxf(level,0.0001)),0.18)
+		_crunch.pitch_scale = 0.74+0.47*roll+0.15*tv
+		roll_level = 0.0
+		asph = 0.0
+	elif _crunch != null:
+		_crunch.queue_free()
+		_crunch = null
 	_roll.volume_db = lerpf(_roll.volume_db, linear_to_db(clampf(roll_level * tyre_gain, 0.001, 1.0)), 0.3)
 	_roll.pitch_scale = 0.8 + 0.5 * clampf(roll + tv, 0.0, 1.0)
 	# tyre slide on asphalt: level + pitch both driven by HOW MUCH the tyres slide (slip) -- not a
@@ -234,3 +248,20 @@ func _wav(data: PackedByteArray, rate: int, total: int) -> AudioStreamWAV:
 	w.loop_end = total
 	w.data = data
 	return w
+
+func _snow_noise() -> AudioStreamWAV:
+	# A low swish plus brief, irregular bursts of crust breaking.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1901
+	var samples := PackedByteArray()
+	samples.resize(44100)
+	var low := 0.0
+	var burst := 0.0
+	for i in 22050:
+		var n := rng.randf_range(-1,1)
+		low = lerpf(low,n,0.11)
+		burst *= 0.965
+		if rng.randf() < 0.006:
+			burst = rng.randf()
+		samples.encode_s16(i*2,int((low+burst*n*0.55)*16000))
+	return _wav(samples,22050,22050)

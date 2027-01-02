@@ -509,6 +509,9 @@ func _build_backdrop() -> void:
 	sh.code = BACKDROP_SHADER
 	var m := ShaderMaterial.new()
 	m.shader = sh
+	if area.def.snow:
+		m.set_shader_parameter("canopy_col",Color(0.36,0.44,0.53))
+		m.set_shader_parameter("canopy_hi",Color(0.73,0.80,0.88))
 	mesh.surface_set_material(0, m)
 	_backdrop = MeshInstance3D.new()
 	_backdrop.name = "Backdrop"
@@ -558,16 +561,23 @@ func _ready() -> void:
 	var sh := Shader.new()
 	# LIVE's ground gets the car's sky occlusion too (sagi, 2026-11-23: "add it for the live shadows
 	# too"); its sun shadow comes from the shadow map, so only car_ao is used here.
-	sh.code = EDGE_SHADER.replace("void fragment() {", CAR_GLSL + "void fragment() {") \
+	var ground := EDGE_SHADER
+	if area.snow != null:
+		ground = ground.left(ground.find("void vertex()")) + preload("res://shaders/snow.gdshaderinc").code
+	sh.code = ground.replace("void fragment() {", CAR_GLSL + "void fragment() {") \
 			.replace("\tSPECULAR = 0.35;\n}", "\tSPECULAR = 0.35;\n\tAO = car_ao(wpos);\n\tAO_LIGHT_AFFECT = 0.0;\n}")
 	_mat = ShaderMaterial.new()
 	_mat.shader = sh
 	var shb := Shader.new()
-	shb.code = EDGE_SHADER.replace("varying vec3 wpos;", "varying vec3 wpos;\nvarying float sunvis;\nvarying float bao;") \
+	shb.code = ground.replace("varying vec3 wpos;", "varying vec3 wpos;\nvarying float sunvis;\nvarying float bao;") \
 			.replace("\tmix_t = UV.y;", "\tmix_t = UV.y;\n\tsunvis = COLOR.a;\n\tbao = COLOR.r;") \
 			.replace("\tSPECULAR = 0.35;\n}", "\tSPECULAR = 0.35;\n\tAO = bao * car_ao(wpos);\n\tAO_LIGHT_AFFECT = 0.0;\n}") \
 			.replace("void fragment() {", CAR_GLSL + "void fragment() {") \
 			+ SunCache.GROUND_GLSL + BAKED_LIGHT
+	if area.snow != null:
+		# Filmic shoulder on bright headlamp pools. Keep blue ambient in
+		# the shadows while the near-white diffuse snow reflects warm bulbs.
+		shb.code = shb.code.replace("a = ATTENUATION;", "a = ATTENUATION; if (!LIGHT_IS_DIRECTIONAL) { a /= 1.0 + 1.5*a*LIGHT_COLOR.r; }")
 	_mat_baked = ShaderMaterial.new()
 	_mat_baked.shader = shb
 	sun_cache = SunCache.new()
@@ -605,6 +615,8 @@ func configure() -> void:
 	if area.gen != null:
 		_set_u("track_pos", area.gen.line_half_car_m)
 	_set_u("track_w", area.track_width)
+	if area.snow != null:
+		_set_u("snow_tex",load("res://assets/stage/snow.png"))
 	_set_u("gravel_tex", load("res://assets/ground/gravel.png"))
 	_set_u("verge_tex", load("res://assets/ground/verge.png"))
 	_set_u("asphalt_tex", load("res://assets/ground/asphalt.png"))
@@ -1191,7 +1203,9 @@ func _step_job(budget_us: int = -1) -> void:
 		# nearest_point search and StageArea memoises it per position, so asking for the surface mix
 		# here costs a float compare. Asking anywhere else would pay the 11.4 us search twice.
 		m[i] = area.road_mix_at(x, z)
-		q[i] = area.line_offset_at(x, z)         # free for the same reason
+		q[i] = area.line_offset_at(x, z)
+		if area.snow != null:
+			area.snow.vertex(x,z,s.z,q[i])
 		i += 1
 		if (i & 63) == 0 and Time.get_ticks_usec() - t0 >= budget_us:
 			break
@@ -1789,6 +1803,10 @@ func _finalise() -> void:
 			# the edge distance field and the D6 surface mix, both thresholded per pixel
 			uvs[idx] = Vector2(e[aj * ax + ai], m[aj * ax + ai])
 			uv2s[idx] = Vector2(q[aj * ax + ai], v[aj * ax + ai] if hilly else 0.0)
+			if area.snow != null:
+				var snow: Vector4 = area.snow.grid.get(Vector2i(bx+i*lod,bz+j*lod),area.snow.OUTSIDE)
+				uvs[idx] = Vector2(snow.x,snow.y)
+				uv2s[idx] = Vector2(snow.z,snow.w)
 			# TRUE central difference at every vertex INCLUDING the border, because the apron
 			# supplies the neighbour that lives in the next chunk. Without it the edge row falls
 			# back to a one-sided difference and every seam reads as a crease under a low sun -

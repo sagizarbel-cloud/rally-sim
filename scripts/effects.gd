@@ -268,6 +268,8 @@ func _process(_dt: float) -> void:
 
 func _toggle_effects() -> void:
 	enabled = not enabled
+	if is_instance_valid(winter_fx):
+		winter_fx.visible = enabled
 	var slots := 0
 	for lname in _em.keys():
 		for p in _em[lname]:
@@ -1005,10 +1007,21 @@ func _ground_color_g0(x: float, z: float, g0_known: float) -> Color:
 
 # --- per-frame ----------------------------------------------------------------------------
 
+var winter_fx
+
 func _physics_process(delta: float) -> void:
 	_fade_marks(delta)
 	if car == null or stage == null or not enabled or external_drive:
 		return
+	if stage_area != null and stage_area.snow != null and stage_area.in_area(car.global_position.x,car.global_position.z):
+		if not is_instance_valid(winter_fx):
+			winter_fx = preload("res://scripts/snow_effects.gd").new()
+			stage_area.add_child(winter_fx)
+		winter_fx.visible = true
+		winter_fx.throw_snow(car,stage_area.snow,delta)
+		return
+	if is_instance_valid(winter_fx):
+		winter_fx.visible = false
 	var wheels: Array = car.get_wheels()
 	if wheels.is_empty():
 		return

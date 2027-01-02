@@ -1,7 +1,7 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2027-01-02 (one new test, `test_ground_seams.gd`), after 2027-01-01, late (GREECE SHAKEDOWN has a new road, oaks over it, and fewer and smaller braking boards; no command changed), after the new stage GREECE SHAKEDOWN
-(`--map=greece-shakedown`, last entry of [B] and of the Tab map row; branch to test: `claude/project-thread-pae7o2`; one new test), after 3D small trees on SHAKEDOWN (Tab "Stage plants" is now grass, ferns and flowers only), after WRC97 v6 as the default car
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2027-01-02 (SNOW SHAKEDOWN, sixth map), after 2027-01-02 (one new test, `test_ground_seams.gd`), after 2027-01-01, late (GREECE SHAKEDOWN has a new road, oaks over it, and fewer and smaller braking boards; no command changed), after the new stage GREECE SHAKEDOWN
+(`--map=greece-shakedown`, fifth entry of [B] and of the Tab map row; branch to test: `claude/project-thread-pae7o2`; one new test), after 3D small trees on SHAKEDOWN (Tab "Stage plants" is now grass, ferns and flowers only), after WRC97 v6 as the default car
 (`--car=astra` for the one before), after foliage, rocks,
 braking boards and spectators on SHAKEDOWN (Tab: Stage plants, Stage braking boards, Stage spectators; bench rows `SCENERY` and
 `PLANTS`; one new test), after a stopped car pulls away at part throttle again (one new test), after normal maps on the
@@ -37,7 +37,9 @@ Paste that line once per Terminal window, or type the full path each time.
 | Bring them back | `git stash pop` (`git stash list` shows what's parked) |
 | `git pull` says "local changes would be overwritten": park them, then pull again | `git stash push -m "before pull" && git pull` |
 
-To test: `claude/project-thread-iwtq8q` (WRC97 v6 as the default car, with SHAKEDOWN's scenery and its new small trees; run the import once first). Once it is merged, play `main`.
+For SNOW SHAKEDOWN use `~/rally-snow` (Astra's work folder). Get the newest version with `cd ~/rally-snow && git fetch origin && git checkout --detach origin/claude/project-thread-290zhk`. Run `"$G" --headless --path ~/rally-snow --import` once. Tab has driven, fresh and bank depths (m), three studded grip shares, bank stiffness and snowfall (-1 automatic, 0 off). R restores unworked snow.
+
+Previous test branch `claude/project-thread-iwtq8q` (WRC97 v6 as the default car, with SHAKEDOWN's scenery and its new small trees; run the import once first). Once it is merged, play `main`.
 
 ## Run the game
 
@@ -47,10 +49,12 @@ To test: `claude/project-thread-iwtq8q` (WRC97 v6 as the default car, with SHAKE
 | Play | `"$G" --path ~/rally-sim` |
 | Play, starting in a given car | `"$G" --path ~/rally-sim -- --car=v6` (or `astra`, `stylised`, `box`) |
 | Play, starting on a given map | `"$G" --path ~/rally-sim -- --map=shakedown` (or `greece-shakedown`, `rally-loop`, `asphalt-ring`, `dirt-circle`) |
+| Play SNOW SHAKEDOWN | `"$G" --path ~/rally-snow -- --map=snow-shakedown` |
 | Play GREECE SHAKEDOWN (run the import above once first) | `"$G" --path ~/rally-sim -- --map=greece-shakedown` |
 | Both at once: WRC97 v6 on SHAKEDOWN | `"$G" --path ~/rally-sim -- --map=shakedown --car=v6` |
 | WRC97 v6 in a given livery | `"$G" --path ~/rally-sim -- --car=v6 --livery=555` (or `works` = 1998 Monte Carlo, the default; `plain` = no stickers) |
 | Check the code compiles (prints nothing when fine) | `./check.sh` |
+| Test SNOW SHAKEDOWN (add `--banks-only` after the map to skip full drives, or replace the map with `shakedown` or `rally-loop` to compare 720 ticks with the original path) | `"$G" --headless --path ~/rally-snow --fixed-fps 120 --script res://tests/test_snow_shakedown.gd -- --map=snow-shakedown` |
 | Test the pace notes on roads of known shape (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_pace_notes.gd` |
 | Test the WRC97's weight, wing and tyre heat (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_handling.gd` |
 | Test that every car lands on its roof and sides (prints PASS) | `"$G" --headless --path ~/rally-sim --fixed-fps 120 --script res://tests/test_car_collision.gd` |
@@ -72,6 +76,9 @@ Run them plugged in, on a cool Mac. Each goes fullscreen and quits by itself, an
 | Rendering systems (shadows, trees, sky, fog, SSAO, glow, resolution) | `"$G" --path ~/rally-sim -- --bench` | ~7 min |
 | Close fog only, off against on | `"$G" --path ~/rally-sim -- --bench "--bench-rows=baseline,CLOSE"` | ~2 min |
 | SHAKEDOWN's scenery only, on against off | `"$G" --path ~/rally-sim -- --map=shakedown --bench "--bench-rows=baseline,SCENERY,PLANTS"` | ~2 min |
+| Snow picture generator | `cd ~/rally-snow && python3 tools/snow/make.py` then repeat the import |
+| Snowfall cost against a clear night | `"$G" --path ~/rally-snow -- --map=snow-shakedown --bench "--bench-rows=NIGHT"` (add `--bench-stdout` to any bench for console output only) |
+| Snow baseline on mains, cool and idle | `"$G" --path ~/rally-snow -- --map=snow-shakedown --bench "--bench-rows=baseline"` and repeat with `--map=shakedown` |
 | GREECE SHAKEDOWN against SHAKEDOWN (run one, then the other) | `"$G" --path ~/rally-sim -- --map=greece-shakedown --bench "--bench-rows=baseline"`, then the same with `--map=shakedown` | ~1 min each |
 | Dust plumes (old material, Astra, game shader, square vs 8-sided, big vs normal) | `"$G" --path ~/rally-sim -- --bench --bench-plumes` | ~3 min |
 | Dust in the forward chase view only, trim off against on | `"$G" --path ~/rally-sim -- --bench --bench-plumes "--bench-rows=baseline,BIG: chase"` | ~1.5 min |
@@ -101,7 +108,7 @@ python3 tools/framelog_report.py "$HOME/Library/Application Support/Godot/app_us
 | T | drive mode |
 | 1 / 2 / 3 | diff presets: open / viscous / rally. The WRC97 starts with its centre diff coupled; 1 and 2 let the axles run free, 3 couples them again |
 | R | restart from the start line (fresh tyres). On a stage, going 12 m off the road puts you back on it by itself |
-| B | next circuit / stage: dirt circle, rally loop, asphalt ring, SHAKEDOWN, GREECE SHAKEDOWN (going to the other stage shows "LOADING" for a few seconds) |
+| B | next circuit / stage: dirt circle, rally loop, asphalt ring, SHAKEDOWN, GREECE SHAKEDOWN, SNOW SHAKEDOWN (going to another stage shows "LOADING" for a few seconds) |
 | C | camera: chase, cockpit, dash, hood |
 | V | look back |
 | F | close fog on / off: past 100 m, or 20 m below you (above you on a climb), nothing is seen or drawn. Distance and height are in the Tab panel |

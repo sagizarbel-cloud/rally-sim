@@ -20,6 +20,27 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2027-01-02 SNOW SHAKEDOWN
+
+- Part 1. Same route and width as SHAKEDOWN. No hidden hard berm under the soft verge. Estimated 35 mm driven, 200 mm fresh, 540 mm bank. Seeded hollows and existing traffic set local depth. Drive verdict pending.
+- Part 2. Wheels compress and displace snow on a persistent 5 cm grid. A 120 Hz straight launch moved 0.439 m³ by tick 600 (0.326 packed, 0.112 piled). R clears the tiles. Separate winter bests even when road fingerprints match.
+
+- Part 3. Hitting the bank uphill at 130 km/h gave up to 8.24 m/s upward speed even without the berm. The old hillside rose under the first 6 m. Carry the road bed out 7 m before blending it back. Bumper, sump and sill now clear the snow, with horizontal pressure and a shared 2.65 g limit. 72 entries at 88/112/125/175 m, measured until 30% speed loss or 2.5 m beyond edge (before solid trees). On the 7% uphill bend compare vertical speed with grade, see test. A 0.4 s coast from 80 lost 0.96 km/h on driven snow, 7.76 fresh, 1.69 on the repeat. Rolling cut 24 mm, total swept width 0.50 vs 1.05 m sliding.
+
+- Part 4. Snow spray, snow powder and a procedural crunch follow the volume worked per second. No gravel on sealed winter sections.
+
+- Part 5. Night snowfall is world-space with projected relative motion and a car exclusion volume. Tab −1 follows time of day.
+
+- Part 6. A deep bank let the car creep through cells the blade had just cleared. Sampling the leading edge and accounting for stopped momentum and wedge pressure brought 50/90/130 km/h down to walking speed in 14.3/22.3/35.3 m. The revised coast from 80 lost 0.96/12.61/2.68 km/h on driven/fresh/repeat snow. No rollover in 72 angled entries. The 175 m uphill reached 4.624 m/s vertical, 1.057 m/s above the estimated climb. Both timed runs finished in 424.442 s.
+- Smoothed dotted piles and gave GPU pages shared borders. The winter trees use a generated picture and bare forks. The M1 at 2880 × 1800 measured 16.99 ms SHAKEDOWN and 16.44 ms winter day. Night snowfall added 1.05–1.42 ms median, 2.30 ms p95. [Test details and limits](docs/SNOW-SHAKEDOWN.md).
+- After Astra's build, from pictures next to sagi's photos ("banks look flat", "ruts hard to see", "no snow flying", "headlights burn the road white"):
+  - Banks: the ploughed edge rose smoothly and stayed level, so it read as flat ground. It now has a lumpy crest and lower snow behind it, in the physics and the picture alike. Deep stops got shorter: 50 km/h 14.3 to 11.5 m, 90 km/h 22.3 to 20.7 m, 130 km/h 35.3 to 34 m.
+  - Ruts: two wandering pairs of ruts on the driven line, darker packed road, stronger shading on the ruts the car cuts. The even "ski piste" lines are broken up.
+  - Snow spray and snow powder read only one tick of digging per frame and lumps lit as grey dots. They now sum all the snow moved, keep a third of the car's speed, and are lit like the ground.
+  - Night: lamp light on snow and trees rolls off earlier, so ruts stay visible in the beam; flakes in the beam are brighter and streak longer.
+  - Checked headless: whole stage at up to 104 km/h in 282 s, no reset, spin or jolt (dry SHAKEDOWN 272 s). From a full-brake dive into the bank, reverse got out in 6 of 6 (2 to 13 s), first gear in 4 of 6. No M1 frame time since these changes, no drive verdict.
+- Regression harness cleanup. The standalone collision test printed 144,000 missing action errors despite passing. Register the same inputs as the game and free the setup world in both collision and puncture tests.
+
 ## 2027-01-02 (the road no longer launches the car or stops it dead, both shakedown stages)
 
 Grep words: *launches the car in the air*, *stops completely for no reason*, *tires clip the road*, *invisible kerb*, *hits nothing and stops*, *rolls on a smooth road*,

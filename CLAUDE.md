@@ -31,6 +31,8 @@ in its own area well clear of the legacy map, which stays untouched as the calib
 one side, a valley on the other, and a wall of trees at its edge. The two stages share one `StageArea`, and only
 ONE is loaded at a time (`StageArea.load_stage`). Plain "SHAKEDOWN" always means the first one.
 
+**SNOW SHAKEDOWN** is the sixth [B] stage entry. It shares SHAKEDOWN’s route and adds a soft snow layer.
+
 ## Conventions
 - **Functions over constants**: improve realism/fun via physical functions, not by tuning magic-number constants. Always prefer a physical model, and say so.
 - Expose new tunables as `@export` vars; add sliders to `tuning_panel.gd` (Tab in-game) when useful.
@@ -38,7 +40,7 @@ ONE is loaded at a time (`StageArea.load_stage`). Plain "SHAKEDOWN" always means
 - **Update `CHANGELOG.md`** when a plan phase closes, a bug is fixed, or a measured finding changes what we believe about the car — including the user's drive verdicts, which are otherwise lost in chat. `docs/ROADMAP.md` stays the authoritative state; the changelog is how it got there. **It is a forensic tool** — when something breaks or an old bug returns, GREP IT FIRST for hints before touching code, and write every entry so that works: name the symptom in driving words ("pogos above 400 km/h", "inside rear cooking on gentle turns"), not just the fix, and record the measured numbers so a recurrence is recognisable when they drift back.
 
 ## Surface-effect names - use these EXACTLY, never mix them
-Four separate effects, four separate systems (`scripts/effects.gd`). They have been confused
+Six separate effects, six separate systems (`scripts/effects.gd`). They have been confused
 before; the user named them so that a future session cannot blur them together:
 
 | Name | Surface | What it is | LAYERS key |
@@ -47,6 +49,8 @@ before; the user named them so that a future session cannot blur them together:
 | **asphalt tire tracks** | tarmac | the dark rubber marks laid on the road (a MultiMesh, not particles) | marks |
 | **dirt/dust plumes** | gravel/dirt | the big billowing dust cloud the car trails | `plume` |
 | **dirt/gravel particles** | gravel/dirt | small stones and sand thrown ballistically from the tyre | `gravel` |
+| **snow spray** | snow | ballistic clumps from tyres and body | spray |
+| **snow powder** | snow | lingering fine cloud | powder |
 
 Never call the plume "smoke", never call the gravel particles "dust", and never call the tire
 tracks "skid marks" in a way that could be read as the dust layer. When the user reports a problem
