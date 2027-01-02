@@ -20,6 +20,23 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2027-01-02, later (GREECE SHAKEDOWN: lower oaks, mountains, villages and a sea)
+
+Grep words: *backdrop*, *background*, *far view*, *oaks too high*, *see the sky between the oaks*, *chase view slow on greece*, *road looks blurry*, *soft stones*, *textureGrad*.
+
+- **sagi:** "i want the oaks to be lower and crowd the view more to help improve the performance / also make the some better backgrounds/backdrops for the greece stage".
+- **Oaks:** lowest leaves over the road 4.5 m (was 6.4), one every 6 m (was 8.5) on 85 % of the stage (was 45 %). Where they close the sky, the last row of tall spruces is
+  left out. **They closed the view but saved no measurable drawing time** in the cloud (same within noise at six spots).
+- **Far view** (`scripts/stage_backdrop.gd`, GREECE SHAKEDOWN only): ridged limestone mountains with scrub and olive groves, a bay with islands on the -z side, and up to five white
+  villages placed where a gap in the trees or the outside of a hairpin looks at them (windows lit at night). Two draw calls, no shadows. Its haze follows the time of day. The open
+  valley side near the road has dry grass and scrub instead of green. Checked in pictures at noon, morning, evening and night.
+- The start and finish tunnels showed as white slabs on the mountains once the old fog no longer hid them: on this stage they are drawn only within 600 m of their middle.
+- **Why the chase view is the slow one:** in the cloud about 40 % of its frame is the ground's detail pictures, because it shows far more ground than the dash.
+  The ground now reads the gravel and verge pictures only where they can show. Cloud frame time, best of three: SHAKEDOWN 1133 to 852 ms and 734 to 686 ms; GREECE SHAKEDOWN
+  only 1 to 4 % (792/666/767 to 764/662/747 ms, new far view included), which is inside the noise. Not measured on the M1.
+- **Trap:** a first version read them with `textureGrad` and looked 15 to 30 % faster, but the stones in the road went soft: it drops the sharpening at low angles
+  (fine grain down 30 to 50 %). Compare fine grain, not only the average difference. With plain `texture()` the picture is the same (largest difference 6 of 255).
+
 ## 2027-01-02 (the road no longer launches the car or stops it dead, both shakedown stages)
 
 Grep words: *launches the car in the air*, *stops completely for no reason*, *tires clip the road*, *invisible kerb*, *hits nothing and stops*, *rolls on a smooth road*,

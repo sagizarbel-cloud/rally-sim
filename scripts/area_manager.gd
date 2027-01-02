@@ -172,6 +172,12 @@ func _build_portals() -> void:
 			Callable(stage, "_height"), float(stage._height(edge_c.x, edge_c.z)), din_cal)
 	pad_w = 70.0
 
+	if stage_area.hill != null:
+		# GREECE SHAKEDOWN's clear far view showed the tunnels as white slabs lying on the mountains. 600 m from
+		# a tube's middle is 200 m from its mouth at the nearest, where the trees hide it.
+		for k in [1, 2]:
+			for mi: MeshInstance3D in (_portals[k]["body"] as Node).find_children("*", "MeshInstance3D", true, false):
+				mi.visibility_range_end = 600.0
 	_portals[0]["links_to"] = 1
 	_portals[1]["links_to"] = 0
 	_portals[2]["links_to"] = 1

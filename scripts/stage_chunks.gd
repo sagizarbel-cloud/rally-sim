@@ -243,10 +243,23 @@ void fragment() {
 	vec2 px = dFdx(p);
 	vec2 py = dFdy(p);
 	float n_fine;                                    // ~0.4 m: individual stones / tufts
+	float edge = edge_d;
+	if (hillside > 0.5) { edge += 0.22 + (vnoise(p * 0.8) - 0.5) * 1.1; }
+	// What this pixel can be, from the edge alone: `ragged` below moves the edge by less than 0.9. Plain road reads
+	// no verge picture and verge no gravel picture, and neither computes the other's colour. These pictures are
+	// the most expensive thing in the chase view, which is half ground (CHANGELOG 2027-01-02).
+	float e0 = edge + (n_mid - 0.5) * 0.8;
+	bool has_verge = e0 + 0.9 > 0.0;
+	bool has_road = e0 - 0.9 < blend_m;
+	bool has_earth = hillside > 0.5 && has_verge && (up_n.y + (n_mid - 0.5) * 0.12 < 0.92 || (bank > 0.0 && abs(edge_d - 1.15) < 1.9));
 	if (detail > 0.5) {
-		gr = texture(gravel_tex, p * 0.25);
+		// Plain texture(), not textureGrad: that one lost the sharpness at a low angle (stones in the road went soft).
+		// Its mip level is undefined only in the 2x2 pixels on a branch's border, and the 0.9 m of margin above
+		// means the picture counts for nothing there.
+		vec2 p4 = p * 0.25;
+		if (has_road || has_earth) { gr = texture(gravel_tex, p4); }
 		gr2 = texture(gravel_tex, vec2(p.y - p.x * 0.31, -p.x - p.y * 0.31) * 0.079);
-		ve = texture(verge_tex, p * 0.25);
+		if (has_verge) { ve = texture(verge_tex, p4); }
 		n_fine = 0.5 + (gr2.b - 0.5) * 2.2;
 		// Asphalt is a few short stretches, so its two readings are only paid for where it is. textureGrad,
 		// because a plain texture() has no defined mip level inside a branch that differs between pixels.
@@ -259,14 +272,20 @@ void fragment() {
 		n_fine = vnoise(p * 2.7 + 1.9);
 	}
 	// --- verge and forest floor ---
-	vec3 g = grass_col * mix(0.82, 1.12, n_big) * mix(0.9, 1.08, n_mid);
+	vec3 g = vec3(0.0);
+	if (has_verge) {
+	g = grass_col * mix(0.82, 1.12, n_big) * mix(0.9, 1.08, n_mid);
 	g = mix(g, g * vec3(1.08, 1.02, 0.80), smoothstep(0.55, 0.8, n_mid));    // dry yellow tufts
 	// under the trees the grass gives way to needle litter and moss
 	float wood = smoothstep(forest_edge - 1.0, forest_edge + 4.0, edge_d);
 	vec3 floor_c = mix(litter_col, moss_col, smoothstep(0.35, 0.7, n_mid)) * mix(0.8, 1.15, n_fine);
 	g = mix(g, floor_c, wood * 0.85);
-	float edge = edge_d;
-	if (hillside > 0.5) {
+	if (hillside > 0.5 && edge_d > 6.0 && bank < 1.0) {
+		vec3 dry = mix(vec3(0.36, 0.285, 0.145), vec3(0.27, 0.235, 0.115), n_mid) * mix(0.85, 1.1, n_fine);
+		dry = mix(dry, vec3(0.085, 0.105, 0.042), smoothstep(0.50, 0.68, vnoise(p * 0.55) * 0.4 + n_mid * 0.35 + n_big * 0.35) * 0.9);
+		g = mix(g, dry, smoothstep(6.0, 11.0, edge_d) * (1.0 - bank));       // the open valley side: dry grass and scrub
+	}
+	if (has_earth) {
 		// too steep for grass: bare earth in beds, with the stones of the gravel picture in it
 		float cut = 1.0 - smoothstep(0.74, 0.86, up_n.y + (n_mid - 0.5) * 0.12 + (ve.a - 0.5) * 0.12);
 		float beds = vnoise(vec2(wpos.y * 2.6 + n_mid * 2.0, (p.x + p.y) * 0.16));
@@ -275,7 +294,7 @@ void fragment() {
 		g = mix(g, earth, cut);
 		float dd = (edge_d - 1.15 + (n_mid - 0.5) * 0.4) / 0.6;              // the ditch's damp floor
 		g = mix(g, earth * vec3(0.52, 0.55, 0.58), exp(-dd * dd) * 0.9 * bank);
-		edge += 0.22 + (vnoise(p * 0.8) - 0.5) * 1.1;
+	}
 	}
 	// --- the road ---
 	vec3 gravel = road_col * mix(0.86, 1.10, n_big) * mix(0.84, 1.12, n_fine);
@@ -425,6 +444,8 @@ void fragment() {
 }
 """
 var _backdrop: MeshInstance3D
+const Far := preload("res://scripts/stage_backdrop.gd")      ## GREECE SHAKEDOWN's mountains, sea and villages
+var _haze := Vector3(-1, 0, 0)
 
 ## BAKED SHADOWS (2026-11-18, the perf plan's step 4/5). The 2026-11-18 bench measured the live sun
 ## shadow at 2.8 ms of a 15.3 ms frame on the M1, almost none of it the trees' casters - it is the
@@ -458,9 +479,22 @@ func _set_u(name: String, v: Variant) -> void:
 var _bake_us := 0                         ## cumulative bake time, for probes and the bench
 var _baked := 0
 
+func _tint_haze() -> void:
+	## The far view does its own haze; it takes the colour of the scene's fog, which follows the time of day.
+	var env: Environment = get_world_3d().environment
+	if env == null:
+		return
+	var c: Color = env.fog_light_color.srgb_to_linear()
+	var now := Vector3(c.r, c.g, c.b) * env.fog_light_energy
+	if now == _haze:
+		return
+	_haze = now
+	for mi: MeshInstance3D in [_backdrop] + _backdrop.get_children():
+		(mi.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("haze_col", now)
+
 func _build_backdrop() -> void:
 	var t0 := Time.get_ticks_usec()
-	var cells := 96
+	var cells: int = 96 if area.hill == null else Far.CELLS
 	var size: float = area._size * 1.6        # past the area's own edge, so the horizon is not a cliff
 	var c0: Vector3 = area._origin - Vector3(size * 0.5, 0.0, size * 0.5)
 	var step: float = size / float(cells)
@@ -480,7 +514,10 @@ func _build_backdrop() -> void:
 			drop = maxf(drop, mid - real)
 	drop += 1.0
 	if area.hill != null:
-		_raise_hills(hs, n, c0, step)
+		Far.shape(hs, n, c0, step, area)
+		for i in hs.size():
+			hs[i] = maxf(hs[i] - drop, Far.SEA_Y)     # as low as the sheet will lie
+		drop = 0.0
 	var verts := PackedVector3Array(); verts.resize(n * n)
 	var norms := PackedVector3Array(); norms.resize(n * n)
 	for j in range(n):
@@ -503,12 +540,23 @@ func _build_backdrop() -> void:
 	arr[Mesh.ARRAY_VERTEX] = verts
 	arr[Mesh.ARRAY_NORMAL] = norms
 	arr[Mesh.ARRAY_INDEX] = idxs
+	if area.hill != null:                  # UV.x: how near the sheet's own end, which must be lost in the haze
+		var uvs := PackedVector2Array(); uvs.resize(n * n)
+		for j in range(n):
+			for i in range(n):
+				var out: float = maxf(absf(float(i) / cells - 0.5), absf(float(j) / cells - 0.5)) * 2.0
+				uvs[j * n + i] = Vector2(smoothstep(0.80, 0.99, out), 0.0)
+		arr[Mesh.ARRAY_TEX_UV] = uvs
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	var sh := Shader.new()
-	sh.code = BACKDROP_SHADER
-	var m := ShaderMaterial.new()
-	m.shader = sh
+	var m: ShaderMaterial
+	if area.hill != null:
+		m = Far.material()
+	else:
+		var sh := Shader.new()
+		sh.code = BACKDROP_SHADER
+		m = ShaderMaterial.new()
+		m.shader = sh
 	mesh.surface_set_material(0, m)
 	_backdrop = MeshInstance3D.new()
 	_backdrop.name = "Backdrop"
@@ -517,42 +565,14 @@ func _build_backdrop() -> void:
 	_backdrop.visible = false            # _scan() shows it once the car is on the stage
 	_backdrop.add_to_group("fog_hides")  # close_fog.gd: only ever seen past the fog
 	add_child(_backdrop)
+	if area.hill != null:
+		var v: MeshInstance3D = Far.villages(hs, n, c0, step, area)
+		if v != null:
+			v.add_to_group("fog_hides")
+			_backdrop.add_child(v)
 	_backdrop_info = {"drop": drop, "ms": float(Time.get_ticks_usec() - t0) / 1000.0}
 
 var _backdrop_info := {}
-
-func _raise_hills(hs: PackedFloat32Array, n: int, c0: Vector3, step: float) -> void:
-	## GREECE SHAKEDOWN's far view: the sheet goes down under the valley beside the road, and rises into mountains
-	## away from it. `hs` is changed in place. Distance to the road is counted in cells, outward from the road.
-	var ring := PackedInt32Array()
-	ring.resize(n * n)
-	ring.fill(99)
-	var front: Array = []
-	var cl = area.gen.centreline
-	var s := 0.0
-	while s <= cl.length():
-		var p: Vector3 = cl.point_at(s)["pos"]
-		var k := Vector2i(int(round((p.x - c0.x) / step)), int(round((p.z - c0.z) / step)))
-		if k.x >= 0 and k.y >= 0 and k.x < n and k.y < n and ring[k.y * n + k.x] != 0:
-			ring[k.y * n + k.x] = 0
-			front.append(k)
-		s += step * 0.4
-	while not front.is_empty():
-		var k: Vector2i = front.pop_front()
-		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-			var q: Vector2i = k + d
-			if q.x >= 0 and q.y >= 0 and q.x < n and q.y < n and ring[q.y * n + q.x] == 99:
-				ring[q.y * n + q.x] = ring[k.y * n + k.x] + 1
-				front.append(q)
-	var ridge := FastNoiseLite.new()
-	ridge.seed = int(area.def.seed) + 11
-	ridge.frequency = 0.0016
-	ridge.fractal_octaves = 4
-	for j in range(n):
-		for i in range(n):
-			var far: int = ring[j * n + i]
-			hs[j * n + i] += -22.0 if far < 3 else smoothstep(2.0, 11.0, float(far)) \
-					* (95.0 + 190.0 * ridge.get_noise_2d(c0.x + float(i) * step, c0.z + float(j) * step))
 
 func _ready() -> void:
 	var sh := Shader.new()
@@ -847,6 +867,8 @@ func update(p: Vector3) -> void:
 		# clips the starting area, and has no hitbox" (2026-11-18). It is only ever needed from
 		# inside the stage, so it is drawn only while the car is on (or just off) the stage ground.
 		_backdrop.visible = StageDef.depth_in(area._gb, p.x, p.z) > -2.0 * span
+		if area.hill != null:
+			_tint_haze()
 	if _needs_prime:
 		_needs_prime = false
 		_drain_task()
