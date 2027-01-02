@@ -323,6 +323,8 @@ func _material(code: String, picture: String) -> ShaderMaterial:
 	var sh := Shader.new()
 	if area.def.snow and code == PLANT_SHADER:
 		code = code.replace("vec4 c = texture(tex, UV);", "vec4 c = texture(tex, UV); c.rgb = vec3(0.48,0.35,0.22)*c.g;")
+	if area.def.snow and picture.ends_with("boards.png"):
+		code = code.replace("ALBEDO = texture(tex, UV).rgb * 0.86;", "ALBEDO = mix(texture(tex, UV).rgb*0.86, vec3(0.8,0.84,0.91), 1.0-smoothstep(0.01,0.045,UV.y));")
 	if area.def.snow and code == ROCK_SHADER:
 		code = code.replace("ROUGHNESS =", "ALBEDO = mix(ALBEDO,vec3(0.71,0.78,0.85), smoothstep(0.1,0.55,n.y)); ROUGHNESS =")
 	sh.code = code

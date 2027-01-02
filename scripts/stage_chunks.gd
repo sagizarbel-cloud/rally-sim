@@ -509,6 +509,9 @@ func _build_backdrop() -> void:
 	sh.code = BACKDROP_SHADER
 	var m := ShaderMaterial.new()
 	m.shader = sh
+	if area.def.snow:
+		m.set_shader_parameter("canopy_col",Color(0.36,0.44,0.53))
+		m.set_shader_parameter("canopy_hi",Color(0.73,0.80,0.88))
 	mesh.surface_set_material(0, m)
 	_backdrop = MeshInstance3D.new()
 	_backdrop.name = "Backdrop"
@@ -574,7 +577,7 @@ func _ready() -> void:
 	if area.snow != null:
 		# Filmic shoulder on bright headlamp pools. Keep blue ambient in
 		# the shadows while the near-white diffuse snow reflects warm bulbs.
-		shb.code = shb.code.replace("a = ATTENUATION;", "a = ATTENUATION; if (!LIGHT_IS_DIRECTIONAL) { a /= 1.0 + 0.18*a*LIGHT_COLOR.r; }")
+		shb.code = shb.code.replace("a = ATTENUATION;", "a = ATTENUATION; if (!LIGHT_IS_DIRECTIONAL) { a /= 1.0 + 0.27*a*LIGHT_COLOR.r; }")
 	_mat_baked = ShaderMaterial.new()
 	_mat_baked.shader = shb
 	sun_cache = SunCache.new()
@@ -612,6 +615,8 @@ func configure() -> void:
 	if area.gen != null:
 		_set_u("track_pos", area.gen.line_half_car_m)
 	_set_u("track_w", area.track_width)
+	if area.snow != null:
+		_set_u("snow_tex",load("res://assets/stage/snow.png"))
 	_set_u("gravel_tex", load("res://assets/ground/gravel.png"))
 	_set_u("verge_tex", load("res://assets/ground/verge.png"))
 	_set_u("asphalt_tex", load("res://assets/ground/asphalt.png"))
@@ -1799,7 +1804,7 @@ func _finalise() -> void:
 			uvs[idx] = Vector2(e[aj * ax + ai], m[aj * ax + ai])
 			uv2s[idx] = Vector2(q[aj * ax + ai], v[aj * ax + ai] if hilly else 0.0)
 			if area.snow != null:
-				var snow: Vector4 = area.snow.grid[Vector2i(bx+i*lod,bz+j*lod)]
+				var snow: Vector4 = area.snow.grid.get(Vector2i(bx+i*lod,bz+j*lod),area.snow.OUTSIDE)
 				uvs[idx] = Vector2(snow.x,snow.y)
 				uv2s[idx] = Vector2(snow.z,snow.w)
 			# TRUE central difference at every vertex INCLUDING the border, because the apron

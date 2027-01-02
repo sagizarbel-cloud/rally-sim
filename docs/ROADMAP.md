@@ -10,6 +10,10 @@ Native Apple-Silicon (M1) realistic rally sim in **Godot 4.4 + Jolt** (4.6.3 was
 
 ---
 
+## Winter stage · 2027-01-02
+
+SNOW SHAKEDOWN is the sixth map on `astra/snow-shakedown`. It shares SHAKEDOWN’s route with separate records, persistent wheel and body displacement, studded grip, snow spray, snow powder and headlight-lit snowfall. [Measurements and limitations](SNOW-SHAKEDOWN.md). Awaiting the driver’s verdict.
+
 ## Where the project is (systems in place)
 
 - **Vehicle** (`scripts/vehicle_m2.gd`): RigidBody3D + raycast suspension. Full **slip-ratio drivetrain** (per-wheel ω, Magic-Formula longitudinal via slip ratio + lateral via slip angle, **combined-slip friction ellipse**, load-sensitive grip `_mu_load`, viscous LSD, centre diff, AWD/RWD/FWD, manual 6-speed + reverse). Anti-roll bars, camber, emergent weight transfer.

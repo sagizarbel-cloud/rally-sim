@@ -38,27 +38,34 @@ func _init(a):
 			patches.append(Vector3(start, span, [0,1,0,-1][i%4]))
 
 func sync(car) -> void:
+	if road == car.snow_road and fresh == car.snow_fresh and bank == car.snow_bank:
+		return
 	road = car.snow_road
 	fresh = car.snow_fresh
 	bank = car.snow_bank
 	area.chunks._set_u("depths", Vector3(road, fresh, bank))
 
+const OUTSIDE := Vector4(0.88,0,10,0)
+
 func vertex(x: float, z: float, edge: float, line: float) -> Vector4:
 	var key := Vector2i(roundi(x/cell), roundi(z/cell))
-	var v := Vector4(0.88, 0, 10, 0)
-	if edge < 9.0:
-		var np: Dictionary = area._nearest(x,z)
-		var s: float = np.s
-		var bend := clampf(area.gen.bank_curvature_at(s) / area.def.max_curvature(), -1, 1)
-		var ridge := smoothstep(-0.45, 1.65, edge)
-		var lee := maxf(0, signf(np.lateral)*bend)
-		var crest := 1.0 + 0.28*lee + 0.09*sin(s*0.83) + 0.06*cos(s*1.7)
-		v = Vector4(ridge * lerpf(crest, 0.88, smoothstep(2,6,edge)), 0, line, absf(bend))
-		for p in patches:
-			var d := minf(s-p.x,p.x+p.y-s)
-			if d > 0:
-				v.y = smoothstep(0,7,d) * (1.0 if p.z == 0 else smoothstep(-1,1,np.lateral*p.z))
-				break
+	if edge >= 9.0:
+		return OUTSIDE
+	if grid.has(key):
+		return grid[key]
+	var v := OUTSIDE
+	var np: Dictionary = area._nearest(x,z)
+	var s: float = np.s
+	var bend := clampf(area.gen.bank_curvature_at(s) / area.def.max_curvature(), -1, 1)
+	var ridge := smoothstep(-0.45, 1.65, edge)
+	var lee := maxf(0, signf(np.lateral)*bend)
+	var crest := 1.0 + 0.28*lee + 0.09*sin(s*0.83) + 0.06*cos(s*1.7)
+	v = Vector4(ridge * lerpf(crest, 0.88, smoothstep(2,6,edge)), 0, line, absf(bend))
+	for p in patches:
+		var d := minf(s-p.x,p.x+p.y-s)
+		if d > 0:
+			v.y = smoothstep(0,7,d) * (1.0 if p.z == 0 else smoothstep(-1,1,np.lateral*p.z))
+			break
 	grid[key] = v
 	return v
 
@@ -93,16 +100,18 @@ func grip(p: Vector2) -> float:
 # for the run, mirror only a 16x16 window to the GPU (one layer per dirty tile).
 const DX := 0.05
 const N := 128
+const STRIDE := N+2 # one-texel apron shared by bilinear filtering across tile edges
+var populated := {}
 class Tile:
 	var h := PackedFloat32Array()
 	func _init():
-		h.resize(N*N)
+		h.resize(STRIDE*STRIDE)
 
 var tiles := {}
 var dirty := {}
 var pages := Texture2DArray.new()
 var centre := Vector2i(100000,100000)
-var blank := Image.create_empty(N,N,false,Image.FORMAT_RF)
+var blank := Image.create_empty(STRIDE,STRIDE,false,Image.FORMAT_RF)
 var removed := 0.0
 var packed := 0.0
 var piled := 0.0
@@ -144,8 +153,13 @@ func upload(pos: Vector3):
 		if d.x < -8 or d.x >= 8 or d.y < -8 or d.y >= 8:
 			continue
 		var tile: Tile = tiles.get(k)
-		var img := blank if tile == null else Image.create_from_data(N,N,false,Image.FORMAT_RF,tile.h.to_byte_array())
-		pages.update_layer(img,(k.x&15)+16*(k.y&15))
+		var layer: int = (k.x&15)+16*(k.y&15)
+		if tile == null:
+			if populated.erase(layer):
+				pages.update_layer(blank,layer)
+		else:
+			pages.update_layer(Image.create_from_data(STRIDE,STRIDE,false,Image.FORMAT_RF,tile.h.to_byte_array()),layer)
+			populated[layer] = true
 	dirty.clear()
 
 func change(p: Vector2, add := 0.0) -> float:
@@ -158,11 +172,38 @@ func change(p: Vector2, add := 0.0) -> float:
 			return 0
 		t = Tile.new()
 		tiles[k] = t
-	var idx := (x&127)+N*(z&127)
+	var u := x&127
+	var v := z&127
+	var idx := u+1+STRIDE*(v+1)
 	if add != 0:
 		t.h[idx] += add
 		dirty[k] = true
+		var i := -1 if u == 0 else (1 if u == N-1 else 0)
+		var j := -1 if v == 0 else (1 if v == N-1 else 0)
+		if i: _apron(k,idx,i,0,t.h[idx])
+		if j: _apron(k,idx,0,j,t.h[idx])
+		if i and j: _apron(k,idx,i,j,t.h[idx])
 	return t.h[idx]
+
+func _apron(k: Vector2i, idx: int, i: int, j: int, value: float):
+	var key := k+Vector2i(i,j)
+	var tile: Tile = tiles.get(key)
+	if tile == null:
+		tile = Tile.new()
+		tiles[key] = tile
+	tile.h[idx-N*(i+j*STRIDE)] = value
+	dirty[key] = true
+
+func deposit(p: Vector2, amount: float):
+	# Split between adjacent cell centres. A fan should form a continuous
+	# windrow even where the blade is almost parallel to a grid axis.
+	var uv := p/DX-Vector2(0.5,0.5)
+	var f := uv-uv.floor()
+	var q := (uv.floor()+Vector2(0.5,0.5))*DX
+	change(q, amount*(1-f.x)*(1-f.y))
+	change(q+Vector2(DX,0),amount*f.x*(1-f.y))
+	change(q+Vector2(0,DX),amount*(1-f.x)*f.y)
+	change(q+Vector2(DX,DX),amount*f.x*f.y)
 
 func loose(p: Vector2) -> float:
 	return maxf(0,depth(profile(p))+change(p))
@@ -194,7 +235,7 @@ func sweep(id, p: Vector2, direction: Vector2, width: float, floor_h: float, com
 		if lip > 0:
 			for sign_side in [-1,1]:
 				for j in 3:
-					change(at+side*(sign_side*(half+1+j)*DX),lip/3)
+					deposit(at+side*(sign_side*(half+1+j)*DX),lip/3)
 					piled += lip/3*DX*DX
 		total += cut*DX*DX
 	removed += total
@@ -283,10 +324,13 @@ func _face(car,p: Vector2,n: Vector2,axis: Vector2,reach: float,half: float,vel:
 		return
 	var count := 8 if bumper else 16
 	var width := 2*half/count
-	var pressure: float = car.snow_stiffness*(car.snow_yield+0.5*car.snow_density*speed*speed)
+	# The face stops the incident normal momentum (mass flux times
+	# relative velocity). Add the depth-averaged pressure of the snow
+	# wedge. Passive pressure factor 3 estimates 30° internal friction.
+	var pressure: float = car.snow_yield+car.snow_density*speed*speed
 	var steps := ceili(speed*dt/DX)
 	var samples := ceili(width/DX)
-	var area_sum := 0.0
+	var load_sum := 0.0
 	var moment := Vector2.ZERO
 	for i in count:
 		var x := width*(i+0.5)-half
@@ -296,11 +340,14 @@ func _face(car,p: Vector2,n: Vector2,axis: Vector2,reach: float,half: float,vel:
 		if bumper and absf(x) < half*0.44:
 			floor_h -= 0.025 # sump below bumper, estimated 25 mm
 		var base := depth(profile(at))
-		var bite := base+change(at)-floor_h
+		# At walking speed the blade can spend several ticks in one
+		# already-cleared cell. Read the leading edge of its footprint.
+		var bite := base+change(at+n*(DX*0.5))-floor_h
 		if bite <= 0:
 			continue
-		area_sum += width*bite
-		moment += off*width*bite
+		var reaction: float = width*bite*car.snow_stiffness*(pressure+1.5*car.snow_density*9.81*bite)
+		load_sum += reaction
+		moment += off*reaction
 		var cut := 0.0
 		for j in steps:
 			var row := at-vel*(dt*j/steps)
@@ -316,11 +363,11 @@ func _face(car,p: Vector2,n: Vector2,axis: Vector2,reach: float,half: float,vel:
 		# outside the body, never into the next bumper sample.
 		var out := axis*signf(x) if bumper else n
 		var lip := p+off+(out*(half-absf(x)) if bumper else Vector2.ZERO)
-		var grains := maxi(4,ceili(cut/0.22))
+		var grains := maxi(4,ceili(cut/0.16))
 		for j in grains:
-			var t := (j+0.5)/grains
-			var target := lip+out*(0.18+t*0.86)-vel*dt*fmod(t*4.0,1.0)
-			change(target,cut*0.5/grains)
+			var t := fmod((j+0.5)/grains+i*0.61803,1.0)
+			var target := lip+out*(0.18+t*0.86)-vel*dt*fmod(j*0.61803+i*0.38,1.0)
+			deposit(target,cut*0.5/grains)
 			piled += 0.5*cut*DX*DX/grains
 		var volume := cut*DX*DX
 		removed += volume
@@ -328,7 +375,7 @@ func _face(car,p: Vector2,n: Vector2,axis: Vector2,reach: float,half: float,vel:
 		body_flow += volume/dt
 		flow += volume
 		spray_origin += (car.global_position+Vector3(off.x,0,off.y))*(volume/dt)
-	if area_sum > 0:
-		moment /= area_sum
-		var drag := -n*pressure*area_sum*smoothstep(0,2,speed)
+	if load_sum > 0:
+		moment /= load_sum
+		var drag := -n*load_sum*smoothstep(0,2,speed)
 		resist(car,Vector3(drag.x,0,drag.y),Vector3(moment.x,0,moment.y))

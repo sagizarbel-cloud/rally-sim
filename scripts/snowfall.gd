@@ -10,7 +10,7 @@ func _ready():
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
 	mm.mesh = QuadMesh.new()
-	mm.instance_count = 24000
+	mm.instance_count = 40000
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2827
 	for i in mm.instance_count:
@@ -27,7 +27,7 @@ func _process(_dt):
 	visible = rate > 0 and get_parent().in_area(pos.x,pos.z)
 	if visible:
 		global_position = pos
-		multimesh.visible_instance_count = mini(multimesh.instance_count,roundi(12000*rate))
-		material.set_shader_parameter("car_inv",car.global_transform.affine_inverse())
+		multimesh.visible_instance_count = mini(multimesh.instance_count,roundi(20000*rate))
+		material.set_shader_parameter("car_inv",Projection(car.global_transform.affine_inverse()))
 		material.set_shader_parameter("velocity",car.linear_velocity)
 		material.set_shader_parameter("daylight",0.0 if car._stage_night else 1.0)

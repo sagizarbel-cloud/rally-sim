@@ -207,6 +207,16 @@ func _make_portal(edge_xz: Vector3, inward: Vector3, pname: String, height_fn: C
 	_slab(body, Vector3(0.6, tube_h, tube_len), Vector3(half_w, tube_h * 0.5, -tube_len * 0.5), _wall_mat)
 	_slab(body, Vector3(tube_w + 4.0, 1.4, 1.2), Vector3(0.0, tube_h + 0.7, -0.6), _wall_mat)
 
+	if stage_area.def.snow and pname != "PortalCalibration":
+		var cap := MeshInstance3D.new()
+		var cover := BoxMesh.new()
+		cover.size = Vector3(tube_w+4.2,0.28,1.5)
+		var frost := StandardMaterial3D.new()
+		frost.albedo_color = Color(0.85,0.9,0.96)
+		cover.material = frost
+		cap.mesh = cover
+		cap.position = Vector3(0,tube_h+1.48,-0.6)
+		body.add_child(cap)
 	_light_tube(body)
 	# The pad's REAL reach and width, recorded rather than left to be guessed. A probe that assumed a
 	# generic footprint reported 245 m of road buried under a pad that had already been shortened.

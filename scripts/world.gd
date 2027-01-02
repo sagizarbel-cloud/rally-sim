@@ -19,6 +19,7 @@ var _stage                        # RallyStage, for the base surface type (skid 
 var _sun: DirectionalLight3D      # M10: the sun, cycled by time-of-day
 var _env: Environment
 var _sky_mat: ShaderMaterial      # Arc E: procedural sky WITH clouds (was ProceduralSkyMaterial)
+var _winter := false
 var _tod := 0                     # time-of-day preset index
 # --- Right-stick look. The LEFT stick steers, so looking around lives on the right one. The
 # mapping is ABSOLUTE (stick deflection = view angle) rather than accumulating, so letting go
@@ -117,6 +118,10 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if _car == null:
 		return
+	var cold: bool = _stage_area.snow != null and _stage_area.in_area(_car.global_position.x,_car.global_position.z)
+	if cold != _winter:
+		_winter = cold
+		_apply_tod(_tod)
 	_void_rescue()
 	if Input.is_action_just_pressed("time_of_day"):
 		_tod = (_tod + 1) % TOD.size()
@@ -664,6 +669,15 @@ func _update_car_shadow() -> void:
 
 func _apply_tod(i: int) -> void:
 	var p: Dictionary = TOD[i]
+	if _winter and i != 3:
+		p = p.duplicate()
+		p["col"] = [Color(1,0.96,0.90),Color(1,0.90,0.77),Color(1,0.78,0.64)][i]
+		p["top"] = Color(0.34,0.54,0.86)
+		p["horizon"] = Color(0.74,0.84,0.98)
+		if i == 0:
+			p["energy"] = 0.90
+			p["ambient"] = 1.15
+	_env.fog_density = 0.0026 if _winter else 0.0011
 	if _car != null:
 		_car.set_stage_night(p["name"] == "NIGHT")
 	_sun.rotation_degrees = p["rot"]

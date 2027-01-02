@@ -31,6 +31,10 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 - Part 5. Night snowfall is world-space with projected relative motion and a car exclusion volume. Tab −1 follows time of day.
 
+- Part 6. A deep bank let the car creep through cells the blade had just cleared. Sampling the leading edge and accounting for stopped momentum and wedge pressure brought 50/90/130 km/h down to walking speed in 14.3/22.3/35.3 m. The revised coast from 80 lost 0.96/12.61/2.68 km/h on driven/fresh/repeat snow. No rollover in 72 angled entries. The 175 m uphill reached 4.624 m/s vertical, 1.057 m/s above the estimated climb. Both timed runs finished in 424.442 s.
+- Smoothed dotted piles and gave GPU pages shared borders. The winter trees use a generated picture and bare forks. The M1 at 2880 × 1800 measured 16.99 ms SHAKEDOWN and 16.44 ms winter day. Night snowfall added 1.05–1.42 ms median, 2.30 ms p95. [Test details and limits](docs/SNOW-SHAKEDOWN.md).
+- Regression harness cleanup. The standalone collision test printed 144,000 missing action errors despite passing. Register the same inputs as the game and free the setup world in both collision and puncture tests.
+
 ## 2027-01-02 (the road no longer launches the car or stops it dead, both shakedown stages)
 
 Grep words: *launches the car in the air*, *stops completely for no reason*, *tires clip the road*, *invisible kerb*, *hits nothing and stops*, *rolls on a smooth road*,

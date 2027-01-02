@@ -20,6 +20,11 @@ func go():
 	root.add_child(world)
 	car = world._car
 	area = world._stage_area
+	for flag in OS.get_cmdline_user_args():
+		if flag == "--map=rally-loop" or flag == "--map=shakedown":
+			await legacy(flag.substr(6))
+			quit(int(bad>0))
+			return
 	var tt = world.get_node("TimeTrial")
 	for i in 5: await physics_frame
 	tt._switch_circuit(5)
@@ -27,15 +32,39 @@ func go():
 	snow = area.snow
 	cl = area.gen.centreline
 	ok(car.car_model == 3 and snow != null,"winter v6")
+	var dry := StageGen.new(StageDef.named("SHAKEDOWN"))
+	dry.generate()
+	ok(cl.fingerprint() == dry.centreline.fingerprint(),"same winter road")
+	ok(area.def.duplicate_def().snow,"winter definition copy")
+	ok(world.get_node("PaceNotes").notes_of("SNOW SHAKEDOWN").size()>10,"winter pace notes")
 	await banks()
+	await deep_banks()
 	await snow_passes()
 	if OS.get_cmdline_user_args().has("--banks-only"):
+		print("PASS SNOW BANKS" if bad==0 else "%d FAILED" % bad)
 		quit(int(bad>0))
 		return
 	await drive(tt,0)
 	await drive(tt,3)
 	print("PASS SNOW SHAKEDOWN" if bad == 0 else "%d FAILED" % bad)
 	quit(int(bad > 0))
+
+# These are the complete 720-position traces printed by Godot 4.4
+# at e376b27 on Apple Silicon, including the initial map transition.
+func legacy(name_of_map: String):
+	var baseline := {
+		"rally-loop": "2bbf05d0da13239449bc28e7439be3b6debf187516cdfab011835ed033e9ea90",
+		"shakedown": "81147279cfea62491938e4528a76dfea22fd06d92b7c216ff32c029814497579"
+	}
+	var trace := ""
+	for i in 720:
+		await physics_frame
+		if i == 150: Input.action_press("throttle",0.55)
+		if i == 460: Input.action_press("steer_left",0.18)
+		trace += "PATH %d %s\n" % [i,car.global_position]
+	ok(trace.sha256_text() == baseline[name_of_map],"path differs on "+name_of_map)
+	if bad == 0:
+		print("PASS ",name_of_map," matches 720 ticks")
 
 func drive(tt, hour: int):
 	world._tod = hour
@@ -126,7 +155,7 @@ func banks():
 						if v < 0.7*kmh/3.6 or absf(cl.nearest_point(p.x,p.z).lateral) > half+2.5:
 							break
 					print("BANK %d %d %d %d g %.3f up %.3f kick %.3f upright %.3f distance %.2f end %.1f body %.3f" % [s,side,angle,kmh,peak,up,rise,upright,distance,3.6*v,moved])
-					ok(peak < 3 and rise <= 1.5 and upright > 0.5,"bank impulse or roll")
+					ok(peak > 0.1 and peak < 3 and rise <= 1.5 and upright > 0.5,"bank impulse or roll")
 					ok(moved > 0 and v < 0.95*kmh/3.6 and distance < 45,"bank slows car")
 					ok(absf(snow.piled+snow.packed-snow.removed)<snow.removed*0.15,"volume")
 
@@ -158,11 +187,8 @@ func snow_passes():
 			cut = -snow.change(q)
 		if snow.change(q)<-0.002:
 			width += 0.05
-	ok(cut > 0.003 and cut < 0.036 and width>0.25,"rolling ruts")
-	var net := 0.0
-	for tile in snow.tiles.values():
-		for value in tile.h:
-			net += value*0.0025
+	ok(cut > 0.012 and cut < 0.032 and width>0.25,"rolling ruts")
+	var net := stored_volume()
 	ok(snow.piled > 0 and absf(net+snow.packed)<0.15*snow.piled,"stored volume")
 	print("VOLUME ",snow.removed," packed ",snow.packed," lips ",snow.piled," net ",net)
 	# Evict and reload the start with no respawn.
@@ -176,6 +202,10 @@ func snow_passes():
 	await physics_frame
 	Input.action_release("reset")
 	ok(snow.change(deepest)==0,"R clears")
+	var before: float = snow.grip(deepest)
+	snow.change(deepest,-cut)
+	ok(snow.grip(deepest) > before,"studs reach packed surface")
+	snow.reset()
 	await coast(108,0.53)
 	var fan := 0.0
 	for i in range(-60,61):
@@ -190,3 +220,36 @@ func snow_passes():
 	var second: float = await coast(225)
 	print("COAST km/h loss road ",road," fresh ",first," repeat ",second)
 	ok(first > road and first > second,"packing work")
+
+func stored_volume() -> float:
+	# Integrate only the interiors. The one-pixel aprons are duplicates.
+	var net := 0.0
+	for tile in snow.tiles.values():
+		for z in range(1,snow.N+1):
+			for x in range(1,snow.N+1):
+				net += tile.h[x+snow.STRIDE*z]*0.0025
+	return net
+
+func deep_banks():
+	# Drive along the shoulder, far enough outside the carriageway to
+	# bury the bumper, inside the first trunks. Measure to walking pace.
+	for side in [-1,1]:
+		for kmh in [50,90,130]:
+			snow.reset()
+			place(88,side*5.85,0,kmh/3.6)
+			var half := 0.0
+			var d := 0.0
+			var worst := 0.0
+			for i in 700:
+				await physics_frame
+				var v: float = car.linear_velocity.length()
+				worst = maxf(worst,snow.force_sum/car.mass/9.81)
+				d += v/120
+				if v*3.6 < kmh/2.0 and half == 0:
+					half = d
+				if v < 1.0 or d > 47:
+					break
+			var error := absf(stored_volume()+snow.packed)/maxf(0.0001,snow.piled)
+			print("DEEP ",side," ",kmh," half ",half," below 1 m/s ",d," g ",worst," moved ",snow.removed," piled ",snow.piled," volume error ",error)
+			ok(worst < 3 and half > 1 and d < 45 and car.linear_velocity.length()<1,"deep stop")
+			ok(snow.piled > 0.5 and error < 0.15,"bank volume stored")

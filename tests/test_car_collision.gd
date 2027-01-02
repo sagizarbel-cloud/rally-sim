@@ -14,6 +14,10 @@ func _initialize():
 	call_deferred("go")
 
 func go():
+	# Standalone cars poll actions that the main scene normally registers.
+	var world = preload("res://scripts/world.gd").new()
+	world._setup_input()
+	world.free()
 	var b := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	cs.shape = WorldBoundaryShape3D.new()

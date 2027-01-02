@@ -10,7 +10,7 @@ varying float brightness;
 void vertex() {
 	vec3 seed = INSTANCE_CUSTOM.xyz;
 	vec3 wind = vec3(0.54+seed.x*0.28,-0.85-0.85*seed.y,0.32);
-	vec3 span = vec3(56.0,16.0,56.0);
+	vec3 span = vec3(50.0,10.0,50.0);
 	vec3 centre = MODEL_MATRIX[3].xyz;
 	vec3 rel = mod(seed*span+wind*TIME-centre+span*0.5,span)-span*0.5;
 	vec3 world = centre+rel;
@@ -22,15 +22,15 @@ void vertex() {
 	float cabin = step(1.0,max(max(abs(local.x)/1.05,abs(local.z)/2.35),abs(local.y-0.4)/0.91));
 	vec3 view = (VIEW_MATRIX*vec4(world,1.0)).xyz;
 	float dist = length(view);
-	float fade = smoothstep(1.9,4.3,dist)*(1.0-smoothstep(17.0,27.5,dist));
-	brightness = fade*cabin*mix(0.018+beam*0.86,0.6,daylight);
+	float fade = smoothstep(1.9,4.3,dist)*(1.0-smoothstep(17.0,24.9,dist));
+	brightness = fade*cabin*mix(0.022+beam*1.15,0.6,daylight);
 	vec3 motion = (VIEW_MATRIX*vec4(wind-velocity,0.0)).xyz;
 	vec2 tangent = motion.xy-motion.z*view.xy/min(-0.2,view.z);
 	float speed = length(tangent);
 	vec2 along = tangent/max(0.001,speed);
-	float size = (0.012+0.027*seed.z)*clamp(dist/7.0,0.65,1.6);
+	float size = (0.018+0.031*seed.z)*clamp(dist/7.0,0.65,1.6);
 	// Apparent motion during a short exposure, limited for readability.
-	view.xy += vec2(-along.y,along.x)*VERTEX.x*size + along*VERTEX.y*(size+min(0.23,speed*0.009));
+	view.xy += vec2(-along.y,along.x)*VERTEX.x*size + along*VERTEX.y*(size+min(0.25,speed*0.016));
 	POSITION = PROJECTION_MATRIX*vec4(view,1.0);
 }
 void fragment() {
