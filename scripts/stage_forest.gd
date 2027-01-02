@@ -400,12 +400,16 @@ func _wall_trees(k: Vector2i) -> Dictionary:
 		if smp.z < 1.5 or _in_clearing(x, z):
 			continue
 		# one that stands on the bank is that much shorter, so that all of them meet at the same height over the road
-		var tall: float = maxf(1.0 - maxf(smp.x - float(t[3]), 0.0) * 0.075, 0.7) * float(t[4])
+		# - and what that leaves, it makes up by leaning out over the road (its tip is about 5.5 m from the trunk)
+		var rise: float = maxf(smp.x - float(t[3]), 0.0)
+		var low: float = maxf(1.0 - rise * 0.075, 0.7)
+		var lean: float = clampf((rise - (1.0 - low) * 4.7) / 5.5, 0.0, 0.45)
+		var tall: float = low * float(t[4])
 		var shade: float = t[5]
 		var v: float = lerpf(0.88, 1.12, shade)
-		StageScenery._put(arches, Basis(Vector3.UP, t[2]) * Basis.from_scale(Vector3(float(t[4]), tall, float(t[4]))), Vector3(x, smp.x, z),
+		StageScenery._put(arches, Basis(Vector3.UP, t[2]) * Basis(Vector3.BACK, -lean) * Basis.from_scale(Vector3(float(t[4]), tall, float(t[4]))), Vector3(x, smp.x, z),
 				Color(v * 1.03, v, v * 0.92), Color(1.0, 0.0, shade, 0.0))
-		occ.append_array([x, smp.x, z, 10.0 * tall, 9.0])
+		occ.append_array([x, smp.x, z, 6.5 * tall, 9.0])
 		trunks.append(Vector4(x, smp.x, z, 0.30))
 	return {"arches": arches, "xf": xf, "tint": tint, "trunks": trunks, "occ": occ, "cards": cards, "birch": [[], []], "bush": [[], []]}
 
