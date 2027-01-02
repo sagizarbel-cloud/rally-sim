@@ -20,6 +20,24 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 
 ---
 
+## 2027-01-02 (the road no longer launches the car or stops it dead, both shakedown stages)
+
+Grep words: *launches the car in the air*, *stops completely for no reason*, *tires clip the road*, *invisible kerb*, *hits nothing and stops*, *rolls on a smooth road*,
+*chunk seam*, *ghost collision*, *nose digs in*.
+
+- **sagi:** "when driving shakedown- mainly on greece, the tires sometimes clip road in a way that launches the car in the air or makes it stop completely with no
+  valid reason". Reproduced with a self-driving car in the middle of the road: GREECE SHAKEDOWN at 3629 m, 94 to 62 km/h in one tick and 4.5 m/s upwards; SHAKEDOWN at
+  2080 m, 96 to 60 km/h. Both then rolled over.
+- **It was the floor, not the tyres** (the wheels are rays). Two causes, both there before GREECE SHAKEDOWN; its narrow road and sharper dips only show them more:
+  1. *Seams.* Every 45 m ground chunk is its own collision shape, and the physics engine only smooths edges inside one shape. All the dead stops were 0.00 m from a
+     chunk border. The car's body now touches one seamless piece of ground that is copied from the chunks and moves with it (`StageChunks.lay_car_ground`, layer 8).
+     The wheels still read the chunks. Cost in the cloud: 11 us a tick on average, 0.6 ms in the tick it moves (every 22 m).
+  2. *A box for a floor.* The solid lower body was a box with an upright front 16 cm above the road, so it dug into rises. It now has a flat floor between the axles, and
+     a nose and tail that rise 25 cm (`_underbody`), like a rally car's sump guard. All cars. The front lip of the bumper can dip into the ground for a moment.
+- Measured with `tests/test_ground_seams.gd` (body pressed 10 cm into the road at 94 km/h, 600 m of each stage): 27 ticks where it was caught before (worst 26 m/s lost in one tick), 6 with only the seamless ground,
+  0 with both. It fails on the old code. Eight self-driven rides down the middle, 8.5 km, up to 142 km/h: no jolt at all.
+- Still solid, on purpose: tree trunks (from 1.9 m off the gravel), big rocks and the earth bank. Hitting those stops the car.
+
 ## 2027-01-01, late (GREECE SHAKEDOWN after the first drive: new road, chase view frames, oaks)
 
 Grep words: *every turn feels the same*, *every turn is a 3 or a 4*, *hairpin feels like a 2*, *no room at the apex*, *chase view drops frames*, *45 fps*,

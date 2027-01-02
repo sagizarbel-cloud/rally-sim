@@ -1,6 +1,6 @@
 # Commands you should know
 
-**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2027-01-01, late (GREECE SHAKEDOWN has a new road, oaks over it, and fewer and smaller braking boards; no command changed), after the new stage GREECE SHAKEDOWN
+**Updated after every PR or big change** (rule in `CLAUDE.md`). Last updated 2027-01-02 (one new test, `test_ground_seams.gd`), after 2027-01-01, late (GREECE SHAKEDOWN has a new road, oaks over it, and fewer and smaller braking boards; no command changed), after the new stage GREECE SHAKEDOWN
 (`--map=greece-shakedown`, last entry of [B] and of the Tab map row; branch to test: `claude/project-thread-pae7o2`; one new test), after 3D small trees on SHAKEDOWN (Tab "Stage plants" is now grass, ferns and flowers only), after WRC97 v6 as the default car
 (`--car=astra` for the one before), after foliage, rocks,
 braking boards and spectators on SHAKEDOWN (Tab: Stage plants, Stage braking boards, Stage spectators; bench rows `SCENERY` and
@@ -58,6 +58,7 @@ To test: `claude/project-thread-iwtq8q` (WRC97 v6 as the default car, with SHAKE
 | Test the WRC97 lights (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_wrc97_lights.gd` |
 | Test SHAKEDOWN's boards, rocks, plants and spectators (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_stage_scenery.gd` |
 | Test GREECE SHAKEDOWN: road width, bank and valley, trees, switching stages (prints PASS) | `"$G" --headless --path ~/rally-sim --script res://tests/test_greece_shakedown.gd` |
+| Test that the road never stops the car dead or launches it, about 20 s (prints PASS) | `"$G" --headless --path ~/rally-sim --fixed-fps 120 --script res://tests/test_ground_seams.gd` |
 | Test the punctures (prints PASS) | `"$G" --headless --fixed-fps 120 --path ~/rally-sim --script res://tests/test_puncture.gd` |
 | Test that a stopped car pulls away, holds and rolls (prints PASS) | `"$G" --headless --fixed-fps 120 --path ~/rally-sim --script res://tests/test_standstill.gd` |
 
