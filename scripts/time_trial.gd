@@ -265,6 +265,8 @@ func _rebind_roads() -> void:
 		if cl == null:
 			continue
 		var fp: int = cl.fingerprint()
+		if NAMES[i] == "SNOW SHAKEDOWN":
+			fp += 4294967296 # same road geometry, separate winter times
 		if fp == _road_fp[i]:
 			continue                                       # same road: keep the ghost you earned
 		if _road_fp[i] != 0:

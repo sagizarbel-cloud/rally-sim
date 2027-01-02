@@ -90,6 +90,8 @@ func _process(delta: float) -> void:
 	#     startup - measured: the startup road and a rebuild with untouched sliders had different
 	#     centrelines. That also made returning to a seed unable to reproduce its own stage.
 	# GDScript int and float are both 64-bit, so an Array carries all four exactly.
+	if snow != null and in_area(car.global_position.x,car.global_position.z):
+		snow.upload(car.global_position)
 	var now: Array = _params()
 	if _last_params.is_empty():
 		# First tick: the area is ALREADY built from these values by _ready(). Recording them without

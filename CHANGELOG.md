@@ -23,6 +23,7 @@ recognised by the numbers drifting back rather than by the symptom returning in 
 ## 2027-01-02 SNOW SHAKEDOWN
 
 - Part 1. Same route and width as SHAKEDOWN. No hidden hard berm under the soft verge. Estimated 35 mm driven, 200 mm fresh, 540 mm bank. Seeded hollows and existing traffic set local depth. Drive verdict pending.
+- Part 2. Wheels compress and displace snow on a persistent 5 cm grid. A 120 Hz straight launch moved 0.439 m³ by tick 600 (0.326 packed, 0.112 piled). R clears the tiles. Separate winter bests even when road fingerprints match.
 
 ## 2027-01-02 (the road no longer launches the car or stops it dead, both shakedown stages)
 
