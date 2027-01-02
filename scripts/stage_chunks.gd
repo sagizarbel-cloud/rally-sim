@@ -1606,6 +1606,78 @@ func _early_collider() -> void:
 	col.position = Vector3(o.x + span * 0.5, 0.0, o.z + span * 0.5)
 	area.add_child(col)
 	_job["early_col"] = col
+	_job["early_h"] = hh
+
+# ---------------------------------------------------------------- the ground the car's body touches
+
+## ONE PIECE OF GROUND UNDER THE CAR. Every chunk is a shape of its own, and the physics engine only knows which
+## edges lie inside a surface within one shape. The seam between two chunks is a free edge to it, so a car body
+## pressed into the ground there (a dip at 90 km/h is enough) met that edge like a kerb: 94 km/h to 62 in one tick
+## and thrown upwards, in the middle of a smooth road (sagi, 2027-01-02: "the tires sometimes clip road in a way
+## that launches the car in the air or makes it stop completely"). So the body does not touch the chunks at all.
+## It gets one shape copied from their heights, which moves along with the car; its own border is always at least
+## 30 m away. The wheels are rays and go on reading the chunks: same heights, same road.
+const CAR_GROUND_LAYER := 8
+const CG_CELLS := 64                      ## cells along one side: 90 m
+const CG_STEP := 16                       ## it moves in steps of this many cells
+
+var _cg_body: StaticBody3D
+var _cg_shape: CollisionShape3D
+var _cg_at := Vector2i(1 << 30, 0)        ## its corner, in cells
+var _cg_missing: Array = []               ## chunks that were not solid yet when it was last laid
+
+func lay_car_ground(p: Vector3) -> void:
+	var size: float = float(CG_STEP) * cell
+	var o := chunk_origin(Vector2i.ZERO)
+	var at := Vector2i(roundi((p.x - o.x) / size), roundi((p.z - o.z) / size)) * CG_STEP - Vector2i.ONE * (CG_CELLS / 2)
+	if at == _cg_at and not _cg_missing.any(func(k): return not _solid_heights(k).is_empty()):
+		return
+	_cg_at = at
+	_cg_missing.clear()
+	var c: int = chunk_cells
+	var nan_row := PackedFloat32Array(); nan_row.resize(c); nan_row.fill(NAN)
+	var k0 := Vector2i(floori(float(at.x) / c), floori(float(at.y) / c))
+	var k1 := Vector2i(floori(float(at.x + CG_CELLS) / c), floori(float(at.y + CG_CELLS) / c))
+	var map := PackedFloat32Array()
+	for kz in range(k0.y, k1.y + 1):
+		var row: Array = []
+		for kx in range(k0.x, k1.x + 1):
+			var h := _solid_heights(Vector2i(kx, kz))
+			if h.is_empty():
+				_cg_missing.append(Vector2i(kx, kz))
+			row.append(h)
+		# a chunk's last row and column are the next one's first, so each gives the `c` it starts with
+		for j in range(maxi(at.y - kz * c, 0), mini(at.y + CG_CELLS - kz * c, c - 1) + 1):
+			for i in row.size():
+				var from: int = maxi(at.x - (k0.x + i) * c, 0)
+				var to: int = mini(at.x + CG_CELLS - (k0.x + i) * c, c - 1) + 1
+				if (row[i] as PackedFloat32Array).is_empty():
+					map.append_array(nan_row.slice(from, to))          # a hole, as the missing chunk is one
+				else:
+					map.append_array((row[i] as PackedFloat32Array).slice(j * (c + 1) + from, j * (c + 1) + to))
+	if _cg_body == null:
+		_cg_body = StaticBody3D.new()
+		_cg_body.name = "CarGround"
+		_cg_body.collision_layer = CAR_GROUND_LAYER
+		_cg_body.collision_mask = 0
+		_cg_shape = CollisionShape3D.new()
+		_cg_body.add_child(_cg_shape)
+		add_child(_cg_body)
+	var shape := HeightMapShape3D.new()
+	shape.map_width = CG_CELLS + 1
+	shape.map_depth = CG_CELLS + 1
+	shape.map_data = map
+	_cg_shape.shape = shape
+	_cg_shape.scale = Vector3(cell, 1.0, cell)
+	_cg_shape.position = o + Vector3(float(at.x + CG_CELLS / 2) * cell, -o.y, float(at.y + CG_CELLS / 2) * cell)
+
+func _solid_heights(k: Vector2i) -> PackedFloat32Array:
+	## The heights of a chunk that is solid now; empty if it is not.
+	if _live.has(k) and _live[k]["col"] != null:
+		return _live[k]["h"]
+	if _job.has("early_col") and _job["k"] == k:
+		return _job["early_h"]
+	return PackedFloat32Array()
 
 func _free_early_collider() -> void:
 	if _job.has("early_col"):

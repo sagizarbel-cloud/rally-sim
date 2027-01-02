@@ -542,6 +542,9 @@ func attach_car(c) -> void:
 	## from the car's own top speed - re-gear the car and the streamer follows.
 	car = c
 	scenery.car = c
+	# its wheels feel the streamed chunks, its body only the seamless piece StageChunks keeps under it
+	c.add_collision_exception_with(self)
+	c.collision_mask |= StageChunks.CAR_GROUND_LAYER
 	if def.hillside:                       # started on it: the sliders still show SHAKEDOWN's numbers
 		_show_params()
 	if chunks != null:
@@ -587,6 +590,7 @@ func _physics_process(_d: float) -> void:
 		chunks.band_chunks = bc
 		chunks._derive()                     # ...and its price per metre from this
 	chunks.update(car.global_position)
+	chunks.lay_car_ground(car.global_position)
 
 
 func _build_markers() -> void:

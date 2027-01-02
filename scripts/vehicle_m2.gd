@@ -1080,11 +1080,31 @@ const SOLID_LEGACY := {
 	"Roof": [[0.55, 0.84, -0.92, 1.62], [0.80, 0.78, -0.55, 1.28], [1.00, 0.65, -0.24, 0.98], [1.06, 0.56, -0.10, 0.80]],
 	"Wing": [[0.74, 0.62, 1.72, 2.06], [0.82, 0.62, 1.72, 2.06]]}
 
+## Lowest point of the solid nose and tail, above the floor. A rally car has a flat floor between the axles and is cut
+## away in front and behind (approach and departure angle, here about 24 degrees from the tyre's contact patch), with a
+## sump guard that rides up on what it meets. As a plain box the car dug its upright front into every rise; on the
+## edge between two pieces of ground that front face met the edge head-on, and the car stopped dead or was thrown up.
+const NOSE_RISE := 0.25
+const SILL_IN := 0.16                      # the sills are rounded too: width lost per side at floor level...
+const SILL_UP := 0.18                      # ...over this height
+
+func _underbody() -> PackedVector3Array:
+	var h: Vector3 = body_size * 0.5
+	var axle: float = h.z * 0.58               # floor flat to just under the axles
+	var pts := PackedVector3Array()
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-1.0, 1.0]:
+			pts.append(Vector3(x * (h.x - SILL_IN), -h.y, z * axle))
+			pts.append(Vector3(x * h.x, -h.y + SILL_UP, z * axle))
+			pts.append(Vector3(x * (h.x - 0.10), -h.y + NOSE_RISE, z * h.z))
+			pts.append(Vector3(x * h.x, h.y, z * h.z))
+	return pts
+
 func _build_collision() -> void:
 	var low := CollisionShape3D.new()
-	var box := BoxShape3D.new(); box.size = body_size
+	var under := ConvexPolygonShape3D.new(); under.points = _underbody()
 	low.name = "SolidLower"
-	low.shape = box; add_child(low)
+	low.shape = under; add_child(low)
 	var parts: Dictionary = SOLID_WRC97 if body_profile == 1 else SOLID_LEGACY
 	for part: String in parts:
 		var pts := PackedVector3Array()
